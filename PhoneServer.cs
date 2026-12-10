@@ -1,0 +1,257 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
+
+namespace GameHUD;
+
+/// <summary>
+/// The "second screen": a small web page on this PC that a phone on the same Wi-Fi opens (QR code), showing
+/// the HUD live. Only the local network can reach it (firewall rule limited to the local subnet), and the
+/// address carries a random token so nobody else on the network can guess it. Nothing goes to the internet.
+/// </summary>
+public sealed class PhoneServer : IDisposable
+{
+    const string RuleName = "GameHUD phone screen";
+    readonly Settings _s;
+    readonly Func<object> _snapshot;
+    HttpListener? _http;
+    public string? Error { get; private set; }
+    public bool Running => _http?.IsListening == true;
+    public int Viewers { get { lock (_seen) return _seen.Count(kv => (DateTime.UtcNow - kv.Value).TotalSeconds < 5); } }
+    /// <summary>True when only this PC can open it (no admin rights to listen on the network) — used by test runs.</summary>
+    public bool LocalOnly { get; private set; }
+    readonly Dictionary<string, DateTime> _seen = new();
+
+    public PhoneServer(Settings s, Func<object> snapshot) { _s = s; _snapshot = snapshot; }
+
+    public string? Url => LanAddress() is { } ip ? $"http://{ip}:{_s.PhonePort}/{_s.PhoneToken}/" : null;
+
+    public bool Start()
+    {
+        if (Running) return true;
+        Error = null;
+        try
+        {
+            _http = new HttpListener();
+            _http.Prefixes.Add($"http://+:{_s.PhonePort}/{_s.PhoneToken}/");
+            _http.Start();
+            LocalOnly = false;
+        }
+        catch (HttpListenerException) when (!Environment.IsPrivilegedProcess)
+        {
+            // Without admin rights Windows only lets us listen on this PC itself.
+            _http = new HttpListener();
+            _http.Prefixes.Add($"http://localhost:{_s.PhonePort}/{_s.PhoneToken}/");
+            _http.Start();
+            LocalOnly = true;
+        }
+        catch (Exception ex)
+        {
+            _http = null;
+            Error = "ما قدرت شغّل شاشة الموبايل: " + ex.Message;
+            return false;
+        }
+        if (!LocalOnly) OpenFirewall(true);
+        _ = Task.Run(Loop);
+        return true;
+    }
+
+    public void Stop()
+    {
+        try { _http?.Stop(); _http?.Close(); } catch { }
+        _http = null;
+        OpenFirewall(false);
+    }
+
+    public void Dispose() => Stop();
+
+    /// <summary>Allow phones on the local network (only) to reach the port; removed again when switched off.</summary>
+    void OpenFirewall(bool open)
+    {
+        try
+        {
+            Run("netsh", $"advfirewall firewall delete rule name=\"{RuleName}\"");
+            if (open)
+                Run("netsh", $"advfirewall firewall add rule name=\"{RuleName}\" dir=in action=allow protocol=TCP localport={_s.PhonePort} remoteip=localsubnet profile=any");
+        }
+        catch { }
+    }
+
+    static void Run(string exe, string args)
+    {
+        using var p = Process.Start(new ProcessStartInfo(exe, args) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true })!;
+        p.WaitForExit(5000);
+    }
+
+    /// <summary>This PC's address on the home network (not the VPN's).</summary>
+    public static string? LanAddress()
+    {
+        foreach (var n in NetworkInterface.GetAllNetworkInterfaces())
+        {
+            if (n.OperationalStatus != OperationalStatus.Up || n.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel) continue;
+            if (NetUtil.IsVpn(n)) continue; // the phone is on the home network, not inside the VPN
+            var props = n.GetIPProperties();
+            if (!props.GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any))) continue;
+            var ip = props.UnicastAddresses.FirstOrDefault(u => u.Address.AddressFamily == AddressFamily.InterNetwork)?.Address;
+            if (ip != null && !NetUtil.IsPublic(ip)) return ip.ToString();
+        }
+        return null;
+    }
+
+    async Task Loop()
+    {
+        while (_http?.IsListening == true)
+        {
+            HttpListenerContext ctx;
+            try { ctx = await _http.GetContextAsync(); }
+            catch { break; }
+            _ = Task.Run(() => Serve(ctx));
+        }
+    }
+
+    void Serve(HttpListenerContext ctx)
+    {
+        try
+        {
+            var path = ctx.Request.Url?.AbsolutePath ?? "";
+            byte[] body;
+            if (path.EndsWith("/api", StringComparison.Ordinal))
+            {
+                lock (_seen) _seen[ctx.Request.RemoteEndPoint?.Address.ToString() ?? "?"] = DateTime.UtcNow;
+                body = JsonSerializer.SerializeToUtf8Bytes(_snapshot());
+                ctx.Response.ContentType = "application/json; charset=utf-8";
+                ctx.Response.Headers["Cache-Control"] = "no-store";
+            }
+            else
+            {
+                body = Encoding.UTF8.GetBytes(Page);
+                ctx.Response.ContentType = "text/html; charset=utf-8";
+            }
+            ctx.Response.ContentLength64 = body.Length;
+            ctx.Response.OutputStream.Write(body);
+        }
+        catch { }
+        finally { try { ctx.Response.Close(); } catch { } }
+    }
+
+    const string Page = """
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<title>GameHUD</title>
+<style>
+  :root { --bg:#0f1115; --card:#171b21; --line:#262c35; --text:#eceef2; --dim:#8e97a6; --acc:#8b5cf6; --cy:#22d3ee;
+          --good:#34d399; --warm:#ffc857; --hot:#ff5c5c; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;
+         padding:16px 16px calc(16px + env(safe-area-inset-bottom)); min-height:100vh; }
+  header { display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; gap:12px; }
+  h1 { font-size:18px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .status { font-size:12px; color:var(--dim); display:flex; align-items:center; gap:6px; flex-shrink:0; }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--good); }
+  .dot.off { background:var(--hot); }
+  .hero { background:linear-gradient(135deg,#1d1640,#0c1424); border:1px solid var(--line); border-radius:16px;
+          padding:16px; margin-bottom:12px; }
+  .hero .row { display:flex; align-items:baseline; justify-content:space-between; direction:ltr; }
+  .big { font-size:56px; font-weight:700; line-height:1; font-variant-numeric:tabular-nums; }
+  .unit { font-size:14px; color:var(--dim); margin-left:4px; }
+  .sub { font-size:13px; color:var(--dim); direction:ltr; text-align:right; }
+  canvas { width:100%; height:56px; display:block; margin-top:10px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:12px 14px; min-width:0; }
+  .label { font-size:12px; color:var(--dim); margin-bottom:6px; display:flex; justify-content:space-between; gap:6px; }
+  .label b { color:var(--text); font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; direction:ltr; }
+  .val { font-size:28px; font-weight:600; direction:ltr; text-align:right; font-variant-numeric:tabular-nums; }
+  .val small { font-size:12px; color:var(--dim); font-weight:400; }
+  .meta { font-size:12px; color:var(--dim); direction:ltr; text-align:right; margin-top:2px; font-variant-numeric:tabular-nums; }
+  .wide { grid-column:1 / -1; }
+  .warn { display:none; background:#3a1616; border:1px solid var(--hot); border-radius:12px; padding:10px 12px;
+          margin-bottom:12px; font-size:14px; line-height:1.6; white-space:pre-line; }
+  .warm { color:var(--warm); } .hot { color:var(--hot); } .good { color:var(--good); }
+  footer { margin-top:14px; font-size:11px; color:var(--dim); text-align:center; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="game">GameHUD</h1>
+  <div class="status"><span class="dot" id="dot"></span><span id="conn">متصل</span></div>
+</header>
+<div class="warn" id="warn"></div>
+<section class="hero">
+  <div class="row"><div><span class="big" id="fps">—</span><span class="unit">FPS</span></div>
+  <div class="sub" id="fpsSub"></div></div>
+  <canvas id="fpsChart"></canvas>
+</section>
+<div class="grid">
+  <div class="card"><div class="label">كرت الشاشة <b id="gpuName"></b></div>
+    <div class="val" id="gpuTemp">—</div><div class="meta" id="gpuMeta"></div></div>
+  <div class="card"><div class="label">المعالج <b id="cpuName"></b></div>
+    <div class="val" id="cpuTemp">—</div><div class="meta" id="cpuMeta"></div></div>
+  <div class="card"><div class="label">البينغ <b id="pingWho"></b></div>
+    <div class="val" id="ping">—</div><div class="meta" id="pingMeta"></div></div>
+  <div class="card"><div class="label">النت</div>
+    <div class="val" style="font-size:20px" id="net">—</div><div class="meta" id="netMeta"></div></div>
+  <div class="card wide"><div class="label">الحرارة · آخر دقيقتين <b><span class="warm">■</span> GPU &nbsp; <span style="color:var(--cy)">■</span> CPU</b></div>
+    <canvas id="tempChart" style="height:70px"></canvas></div>
+  <div class="card"><div class="label">VRAM</div><div class="val" style="font-size:22px" id="vram">—</div></div>
+  <div class="card"><div class="label">RAM</div><div class="val" style="font-size:22px" id="ram">—</div></div>
+</div>
+<footer>GameHUD · على نفس الشبكة بس — ما في شي بيطلع عالإنترنت</footer>
+<script>
+const $ = id => document.getElementById(id);
+const hist = { fps: [], gpu: [], cpu: [] }, N = 120;
+function push(a, v) { a.push(v); if (a.length > N) a.shift(); }
+function cls(v, warm, hot) { return v == null ? '' : v >= hot ? 'hot' : v >= warm ? 'warm' : ''; }
+function num(v, d = 0) { return v == null ? '—' : Number(v).toFixed(d); }
+function rate(b) { return b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB/s' : (b / 1024).toFixed(0) + ' KB/s'; }
+function draw(canvas, series) {
+  const dpr = devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
+  canvas.width = w * dpr; canvas.height = h * dpr;
+  const g = canvas.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, w, h);
+  const all = series.flatMap(s => s.data.filter(v => v != null));
+  if (!all.length) return;
+  let lo = Math.min(...all), hi = Math.max(...all); if (hi - lo < 10) { lo -= 5; hi += 5; }
+  for (const s of series) {
+    g.beginPath(); g.lineWidth = 2; g.strokeStyle = s.color; g.lineJoin = 'round';
+    s.data.forEach((v, i) => { if (v == null) return; const x = w - (s.data.length - 1 - i) * (w / (N - 1)), y = h - 2 - (v - lo) / (hi - lo) * (h - 4);
+      i && s.data[i - 1] != null ? g.lineTo(x, y) : g.moveTo(x, y); });
+    g.stroke();
+  }
+}
+async function tick() {
+  try {
+    const r = await fetch('api', { cache: 'no-store' }); const d = await r.json();
+    $('dot').className = 'dot'; $('conn').textContent = 'متصل';
+    $('game').textContent = d.game || 'GameHUD';
+    $('fps').textContent = num(d.fps); $('fps').className = 'big ' + (d.fpsLow ? 'warm' : '');
+    $('fpsSub').textContent = d.fps ? `${num(d.frameMs, 1)} ms · 1% low ${num(d.low1)}` : 'ما في لعبة شغّالة';
+    $('gpuName').textContent = d.gpuName || ''; $('cpuName').textContent = d.cpuName || '';
+    $('gpuTemp').innerHTML = `<span class="${cls(d.gpuTemp, 75, 84)}">${num(d.gpuTemp)}</span><small>°C</small>`;
+    $('gpuMeta').textContent = `${num(d.gpuLoad)}% · ${num(d.gpuPower)} W`;
+    $('cpuTemp').innerHTML = `<span class="${cls(d.cpuTemp, 80, 90)}">${num(d.cpuTemp)}</span><small>°C</small>`;
+    $('cpuMeta').textContent = `${num(d.cpuLoad)}% · ${num(d.cpuPower)} W`;
+    const pc = d.ping == null ? 'hot' : d.ping >= d.pingWarn ? 'hot' : d.ping >= Math.min(100, d.pingWarn / 2) ? 'warm' : 'good';
+    $('ping').innerHTML = `<span class="${pc}">${d.ping == null ? '✕' : (d.pingApprox ? '≈' : '') + num(d.ping)}</span><small>ms</small>`;
+    $('pingWho').textContent = d.pingGame ? '🎮 سيرفر اللعبة' : (d.pingHost || '');
+    $('pingMeta').textContent = `jitter ${num(d.jitter)} · loss ${num(d.loss)}%`;
+    $('net').textContent = '↓ ' + rate(d.down); $('netMeta').textContent = '↑ ' + rate(d.up) + (d.wifi ? ' · Wi-Fi' : '') + (d.vpn ? ' · VPN' : '');
+    $('vram').textContent = d.vramUsed != null ? `${(d.vramUsed / 1024).toFixed(1)} / ${(d.vramTotal / 1024).toFixed(0)} GB` : '—';
+    $('ram').textContent = `${num(d.ramUsed, 1)} / ${num(d.ramTotal)} GB`;
+    const w = $('warn'); w.style.display = d.warning ? 'block' : 'none'; w.textContent = d.warning || '';
+    push(hist.fps, d.fps); push(hist.gpu, d.gpuTemp); push(hist.cpu, d.cpuTemp);
+    draw($('fpsChart'), [{ data: hist.fps, color: '#8b5cf6' }]);
+    draw($('tempChart'), [{ data: hist.gpu, color: '#ffc857' }, { data: hist.cpu, color: '#22d3ee' }]);
+  } catch (e) { $('dot').className = 'dot off'; $('conn').textContent = 'انقطع الاتصال'; }
+}
+tick(); setInterval(tick, 1000);
+</script>
+</body>
+</html>
+""";
+}

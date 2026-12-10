@@ -36,7 +36,7 @@ public sealed class SessionReportWindow : Window
 
         var tiles = new UniformGrid { Columns = 4, Margin = new Thickness(-5, 0, -5, 0) };
         tiles.Children.Add(Tile("متوسط الفريمات", $"{s.AvgFps:0}", "FPS", Delta(s.AvgFps, previous?.AvgFps, " FPS")));
-        tiles.Children.Add(Tile("\u202A1% low\u202C", $"{s.Low1:0}", "FPS", Delta(s.Low1, previous?.Low1, "")));
+        tiles.Children.Add(Tile("1% low", $"{s.Low1:0}", "FPS", Delta(s.Low1, previous?.Low1, "")));
         tiles.Children.Add(Tile("تقطيع", $"{s.Stutters}", "مرة", null, s.Stutters >= 10 ? "#FFC857" : null));
         tiles.Children.Add(Tile(s.GamePing ? "بينغ سيرفر اللعبة" : "البينغ", s.AvgPing is double ap ? $"{ap:0}" : "—", "ms", s.PingSpikes > 0 ? $"عِلي {s.PingSpikes} مرة" : null));
         tiles.Children.Add(Tile("أعلى حرارة للكرت", s.MaxGpuTemp > 0 ? $"{s.MaxGpuTemp:0}" : "—", "°C", null, s.MaxGpuTemp >= 85 ? "#FF5C5C" : s.MaxGpuTemp >= 78 ? "#FFC857" : null));
@@ -91,6 +91,8 @@ public sealed class SessionReportWindow : Window
         if (s.MaxGpuTemp >= 85) t.Add("حرارة الكرت عليت كتير. نظّف الغبار وتأكد إنه في هوا داخل للكيس.");
         if (s.MaxCpuTemp >= 92) t.Add("حرارة المعالج عليت كتير. تأكد من المبرّد والمعجون الحراري.");
         if (s.PingSpikes >= 3) t.Add($"البينغ عِلي {s.PingSpikes} مرات. تنبيهات GameHUD وقتها كانت بتقلّك السبب.");
+        if (s.Stutters >= 5 && settings.GpuDriverChangedAt != default && (s.Start - settings.GpuDriverChangedAt).TotalDays is >= 0 and < 21)
+            t.Add("تعريف الكرت تحدّث من فترة قريبة، والتقطيع ممكن يكون من كاش الشيدرات القديم. نظّفه من صفحة «أدوات».");
         return t;
     }
 
@@ -108,7 +110,7 @@ public sealed class SessionReportWindow : Window
     static FrameworkElement Tile(string label, string value, string unit, string? sub, string? color = null)
     {
         var sp = new StackPanel();
-        sp.Children.Add(new TextBlock { Text = label, Style = Res<Style>("DimText"), TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis });
+        sp.Children.Add(new TextBlock { Text = label, Style = Res<Style>("DimText"), TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis, FlowDirection = UiExt.DirectionOf(label), HorizontalAlignment = HorizontalAlignment.Right });
         var v = new TextBlock { FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 4, 0, 0) };
         v.Inlines.Add(new System.Windows.Documents.Run(value) { FontSize = 24, FontWeight = FontWeights.SemiBold, Foreground = color != null ? OverlayWindow.B(color) : Res<Brush>("Text") });
         v.Inlines.Add(new System.Windows.Documents.Run(" " + unit) { FontSize = 12, Foreground = Res<Brush>("Dim") });

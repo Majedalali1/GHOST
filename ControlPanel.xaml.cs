@@ -21,6 +21,15 @@ public interface IHudHost
     SessionTracker Sessions { get; }
     List<CheckResult> RunSystemCheck();
     void ShowReport(SessionStats s);
+    SettingsLab Lab { get; }
+    string LabToggle();
+    DualNet Dual { get; }
+    bool SetDualNet(bool on);
+    PhoneServer Phone { get; }
+    bool SetPhone(bool on);
+    ReleaseInfo? AvailableUpdate { get; }
+    Task<ReleaseInfo?> CheckForUpdate();
+    Task<string?> InstallUpdate(IProgress<double> progress);
     /// <summary>Saves settings and refreshes the HUD; rebuildLook = colors/layout/size changed.</summary>
     void SettingsChanged(bool rebuildLook);
     bool StartupEnabled();
@@ -67,7 +76,14 @@ public partial class ControlPanel : Window
         LoadValues();
         NavApps.IsChecked = true;
 
-        _appsTimer.Tick += (_, _) => { RefreshApps(); UpdateGameServerText(); };
+        _appsTimer.Tick += (_, _) =>
+        {
+            RefreshApps();
+            UpdateGameServerText();
+            RefreshLab();
+            if (PageNet.Visibility == Visibility.Visible) UpdateDual();
+            if (PagePhone.Visibility == Visibility.Visible) UpdatePhone();
+        };
         _appsTimer.Start();
         Loaded += (_, _) => RefreshApps();
         Closed += (_, _) => _appsTimer.Stop();
@@ -99,6 +115,17 @@ public partial class ControlPanel : Window
         PageBoost.Visibility = NavBoost.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageCheck.Visibility = NavCheck.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageSessions.Visibility = NavSessions.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PageLab.Visibility = NavLab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PageHealth.Visibility = NavHealth.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PageNet.Visibility = NavNet.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PageTools.Visibility = NavTools.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PagePhone.Visibility = NavPhone.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        if (NavLab.IsChecked == true) { _labCount = -1; RefreshLab(); }
+        if (NavHealth.IsChecked == true) BuildHealth();
+        if (NavNet.IsChecked == true) { BuildSpeed(); UpdateDual(); }
+        if (NavTools.IsChecked == true) { BuildStartup(); UpdateShaderInfo(); }
+        if (NavPhone.IsChecked == true) UpdatePhone();
+        if (NavGeneral.IsChecked == true) RefreshUpdate();
         if (NavGeneral.IsChecked == true) BuildGamesList();
         if (NavApps.IsChecked == true || NavBoost.IsChecked == true) RefreshApps();
         if (NavBoost.IsChecked == true) { BuildFreezeList(); UpdateBoostStatus(); }
@@ -111,7 +138,8 @@ public partial class ControlPanel : Window
         (page switch
         {
             "look" => NavLook, "alerts" => NavAlerts, "general" => NavGeneral,
-            "boost" => NavBoost, "check" => NavCheck, "sessions" => NavSessions, _ => NavApps,
+            "boost" => NavBoost, "check" => NavCheck, "sessions" => NavSessions,
+            "lab" => NavLab, "health" => NavHealth, "net" => NavNet, "tools" => NavTools, "phone" => NavPhone, _ => NavApps,
         }).IsChecked = true;
     }
 
@@ -177,6 +205,7 @@ public partial class ControlPanel : Window
             ("Ctrl + Shift + L", "تبديل الشكل: طولي / عرضي"),
             ("Ctrl + Shift + G", "اعتبر التطبيق الحالي لعبة / لا تعتبره"),
             ("Ctrl + Shift + H", "فتح هالنافذة"),
+            ("Ctrl + Shift + B", "مختبر الإعدادات: ابدأ تجربة A / B"),
         })
         {
             var row = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
@@ -310,6 +339,12 @@ public partial class ControlPanel : Window
         BoostPrioritySwitch.IsEnabled = BoostDownloadsSwitch.IsEnabled = S.BoostEnabled;
         StutterSwitch.IsChecked = S.StutterAlerts;
         ReportSwitch.IsChecked = S.ShowSessionReport;
+        AlertsOffSwitch.IsChecked = S.AlertsOff;
+        CaptureSwitch.IsChecked = S.HideFromCapture;
+        UpdateSwitch.IsChecked = S.CheckUpdates;
+        DualSwitch.IsChecked = S.DualNetEnabled;
+        DualPauseSwitch.IsChecked = S.DualNetPauseInGame;
+        PhoneSwitch.IsChecked = S.PhoneEnabled;
         BuildColorGrid();
         _loading = false;
     }
@@ -450,6 +485,459 @@ public partial class ControlPanel : Window
     }
 
     void Exit_Click(object sender, RoutedEventArgs e) => _host.ExitApp();
+
+    // ---------- Settings lab ----------
+
+    public void RefreshLab()
+    {
+        if (LabStatus == null) return;
+        var lab = _host.Lab;
+        (LabStatus.Text, LabButton.Content) = lab.State switch
+        {
+            SettingsLab.Phase.RecordingA => ($"🧪 عم نسجّل تجربة A ({lab.Game}) — باقي {lab.Remaining:0} ثانية", "الغي"),
+            SettingsLab.Phase.WaitingForB => ("✅ خلصت A. غيّر إعداد واحد باللعبة وابدأ B.", "ابدأ تجربة B"),
+            SettingsLab.Phase.RecordingB => ($"🧪 عم نسجّل تجربة B ({lab.Game}) — باقي {lab.Remaining:0} ثانية", "الغي"),
+            _ => ("جاهز. افتح اللعبة واضغط Ctrl+Shift+B، أو اضغط الزر وارجع للعبة.", "ابدأ تجربة A"),
+        };
+        if (PageLab.Visibility == Visibility.Visible && _labCount != lab.History.Count) BuildLabList();
+    }
+
+    int _labCount = -1;
+
+    void Lab_Click(object sender, RoutedEventArgs e)
+    {
+        LabStatus.Text = _host.LabToggle();
+    }
+
+    void BuildLabList()
+    {
+        var lab = _host.Lab;
+        _labCount = lab.History.Count;
+        LabList.Children.Clear();
+        if (lab.History.Count == 0)
+        {
+            LabList.Children.Add(new TextBlock { Text = "لسا ما عملت تجارب.", Style = (Style)FindResource("DimText") });
+            return;
+        }
+        foreach (var r in lab.History.Take(40))
+        {
+            var res = r;
+            var g = new Grid();
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var left = new StackPanel();
+            var label = new TextBox { Text = r.Label, FontWeight = FontWeights.SemiBold, ToolTip = "شو غيّرت؟ اكتب هون (مثلاً: الظلال Ultra ← High)", HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 260 };
+            label.LostFocus += (_, _) => lab.Rename(res, label.Text.Trim());
+            label.KeyDown += (_, e) => { if (e.Key == Key.Enter) Keyboard.ClearFocus(); };
+            left.Children.Add(label);
+            left.Children.Add(new TextBlock { Text = $"{r.Game} · {r.At:yyyy/MM/dd HH:mm}", Style = (Style)FindResource("DimText"), Margin = new Thickness(2, 4, 0, 6) });
+            left.Children.Add(new TextBlock
+            {
+                Text = $"A: {r.A.AvgFps:0} FPS · 1% low {r.A.Low1:0} · تقطيع {r.A.Stutters}      B: {r.B.AvgFps:0} FPS · 1% low {r.B.Low1:0} · تقطيع {r.B.Stutters}",
+                Style = (Style)FindResource("DimText"), FlowDirection = FlowDirection.RightToLeft,
+            });
+            g.Children.Add(left);
+
+            var right = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+            var verdictColor = Math.Abs(r.FpsPct) < 3 ? "#8E97A6" : r.FpsDelta > 0 ? "#34D399" : "#FF8FA3";
+            right.Children.Add(new TextBlock { Text = r.Verdict, FontSize = 18, FontWeight = FontWeights.SemiBold, Foreground = OverlayWindow.B(verdictColor), HorizontalAlignment = HorizontalAlignment.Right, FlowDirection = UiExt.DirectionOf(r.Verdict) });
+            var del = new Button { Style = (Style)FindResource("DangerBtn"), Content = "امسح", HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0), Padding = new Thickness(10, 3, 10, 3) };
+            del.Click += (_, _) => { lab.Delete(res); BuildLabList(); };
+            right.Children.Add(del);
+            Grid.SetColumn(right, 1);
+            g.Children.Add(right);
+            LabList.Children.Add(CardOf(g));
+        }
+    }
+
+    Border CardOf(UIElement child, Thickness? margin = null) => new()
+    {
+        Background = (Brush)FindResource("Card"), BorderBrush = (Brush)FindResource("Stroke"), BorderThickness = new Thickness(1),
+        CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 12, 14, 12), Margin = margin ?? new Thickness(0, 0, 0, 8), Child = child,
+    };
+
+    TextBlock H2(string text) => new() { Text = text, Style = (Style)FindResource("H2") };
+    TextBlock Dim(string text) => new() { Text = text, Style = (Style)FindResource("DimText") };
+
+    // ---------- Weekly report (top of the Sessions page) ----------
+
+    UIElement? WeeklyCard()
+    {
+        var w = Insights.LastWeek(_host.Sessions.History);
+        if (w == null) return null;
+        var sp = new StackPanel();
+        sp.Children.Add(H2("آخر 7 أيام"));
+        var tiles = new UniformGrid { Columns = 4 };
+        tiles.Children.Add(Stat2("وقت اللعب", Insights.Hours(w.Minutes),
+            w.PrevMinutes > 0 ? (w.Minutes >= w.PrevMinutes ? $"▲ أكتر من الأسبوع الماضي ({Insights.Hours(w.PrevMinutes)})" : $"▼ أقل من الأسبوع الماضي ({Insights.Hours(w.PrevMinutes)})") : $"{w.Sessions} جلسات"));
+        tiles.Children.Add(Stat2("أكتر لعبة", w.TopGame ?? "—", Insights.Hours(w.TopGameMinutes)));
+        tiles.Children.Add(Stat2("متوسط الفريمات", w.AvgFps is double f ? $"{f:0} FPS" : "—", $"تقطيع {w.Stutters} مرة"));
+        tiles.Children.Add(Stat2("أعلى حرارة", $"{w.MaxGpuTemp:0}° / {w.MaxCpuTemp:0}°", "الكرت / المعالج"));
+        sp.Children.Add(tiles);
+        if (w.PingSpikes > 0) sp.Children.Add(Dim($"البينغ عِلي {w.PingSpikes} مرات هالأسبوع.").WithMargin(0, 8, 0, 0));
+        return CardOf(sp, new Thickness(0, 0, 0, 12));
+    }
+
+    UIElement Stat2(string label, string value, string? sub)
+    {
+        var sp = new StackPanel { Margin = new Thickness(0, 0, 12, 0) };
+        sp.Children.Add(Dim(label));
+        sp.Children.Add(new TextBlock { Text = value, FontSize = 17, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 3, 0, 0) });
+        if (sub != null) sp.Children.Add(new TextBlock { Text = sub, FontSize = 11, Foreground = (Brush)FindResource("Dim"), TextWrapping = TextWrapping.Wrap });
+        return sp;
+    }
+
+    // ---------- Health ----------
+
+    bool _disksLoading;
+    List<Insights.Disk>? _disks;
+
+    void BuildHealth()
+    {
+        HealthBody.Children.Clear();
+        var history = _host.Sessions.History;
+        HealthBody.Children.Add(TrendCard("حرارة الكرت وهو شغّال عالآخر", Insights.TempTrend(history, s => s.GpuTempAtLoad), Insights.WeeklySeries(history, s => s.GpuTempAtLoad), 6, "نظّف الغبار من الكيس والكرت، وتأكد إنه المراوح شغّالة."));
+        HealthBody.Children.Add(TrendCard("حرارة المعالج وقت اللعب", Insights.TempTrend(history, s => s.CpuTempAvg), Insights.WeeklySeries(history, s => s.CpuTempAvg), 6, "نظّف المبرّد، وإذا صار له أكتر من سنتين جدّد المعجون الحراري."));
+
+        // Disks
+        var disks = new StackPanel();
+        disks.Children.Add(H2("الهاردات"));
+        if (_disks == null)
+        {
+            disks.Children.Add(Dim("عم نقرا صحة الهاردات…"));
+            if (!_disksLoading)
+            {
+                _disksLoading = true;
+                Task.Run(Insights.ReadDisks).ContinueWith(t => Dispatcher.Invoke(() =>
+                {
+                    _disks = t.IsCompletedSuccessfully ? t.Result : new();
+                    _disksLoading = false;
+                    if (PageHealth.Visibility == Visibility.Visible) BuildHealth();
+                }));
+            }
+        }
+        else if (_disks.Count == 0) disks.Children.Add(Dim("ما قدرنا نقرا معلومات الهاردات."));
+        else
+            foreach (var d in _disks)
+            {
+                var row = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
+                string life = d.LifePct is double l ? $"صحته {l:0}%" : "الصحة غير معروفة";
+                string color = d.LifePct is double l2 ? (l2 < 50 ? "#FF5C5C" : l2 < 80 ? "#FFC857" : "#34D399") : "#8E97A6";
+                var right = new TextBlock { Text = life, Foreground = OverlayWindow.B(color), FontWeight = FontWeights.SemiBold };
+                DockPanel.SetDock(right, Dock.Right);
+                row.Children.Add(right);
+                var info = new StackPanel();
+                info.Children.Add(new TextBlock { Text = d.Name, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Left });
+                info.Children.Add(Dim(string.Join(" · ", new[] { d.TempC is double t ? $"{t:0}°C" : null, d.WrittenTB is double w ? $"انكتب عليه {w:0.0} TB" : null }.Where(x => x != null))));
+                row.Children.Add(info);
+                disks.Children.Add(row);
+            }
+        HealthBody.Children.Add(CardOf(disks, new Thickness(0, 0, 0, 12)));
+
+        // Upgrade advisor
+        var adv = new StackPanel();
+        adv.Children.Add(H2("مستشار الترقية"));
+        var a = Insights.Upgrade(history);
+        if (a == null)
+            adv.Children.Add(Dim("محتاج تلعب شي 20 دقيقة على الأقل (من بعد هالتحديث) لحتى نعرف شو القطعة اللي حادّة أداءك."));
+        else
+        {
+            adv.Children.Add(new TextBlock { Text = a.Headline, FontSize = 17, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 4) });
+            adv.Children.Add(new TextBlock { Text = a.Detail, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) });
+            adv.Children.Add(Bar("الكرت كان الحد", a.GpuPct, "#8B5CF6"));
+            adv.Children.Add(Bar("المعالج / اللعبة كان الحد", a.CpuPct, "#22D3EE"));
+            adv.Children.Add(Bar("واصل لحد الشاشة", a.CappedPct, "#34D399"));
+            foreach (var x in a.Extras) adv.Children.Add(Dim("• " + x).WithMargin(0, 6, 0, 0));
+            adv.Children.Add(Dim($"من {Insights.Hours(a.Minutes)} لعب بآخر شهرين.").WithMargin(0, 8, 0, 0));
+        }
+        HealthBody.Children.Add(CardOf(adv, new Thickness(0, 0, 0, 12)));
+    }
+
+    UIElement TrendCard(string title, Insights.Trend t, List<double?> weeks, double warnDelta, string tip)
+    {
+        var sp = new StackPanel();
+        sp.Children.Add(H2(title));
+        if (t.Recent == null)
+        {
+            sp.Children.Add(Dim("لسا ما في جلسات كافية. كل ما تلعب أكتر، بتصير المقارنة أدق."));
+            return CardOf(sp, new Thickness(0, 0, 0, 12));
+        }
+        var head = new DockPanel();
+        var chart = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom, FlowDirection = FlowDirection.LeftToRight, Height = 44 };
+        double max = weeks.Where(w => w != null).Select(w => w!.Value).DefaultIfEmpty(1).Max();
+        double min = weeks.Where(w => w != null).Select(w => w!.Value).DefaultIfEmpty(0).Min() - 5;
+        foreach (var w in weeks)
+            chart.Children.Add(new Border
+            {
+                Width = 12, Margin = new Thickness(2, 0, 2, 0), CornerRadius = new CornerRadius(3), VerticalAlignment = VerticalAlignment.Bottom,
+                Height = w is double v ? Math.Max(4, (v - min) / Math.Max(1, max - min) * 44) : 4,
+                Background = w == null ? (Brush)FindResource("Hover") : (Brush)FindResource("Accent"),
+                ToolTip = w is double v2 ? $"{v2:0}°C" : "ما في لعب هالأسبوع",
+            });
+        DockPanel.SetDock(chart, Dock.Right);
+        head.Children.Add(chart);
+        var nums = new StackPanel();
+        nums.Children.Add(new TextBlock { Text = $"{t.Recent:0}°C", FontSize = 26, FontWeight = FontWeights.SemiBold, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Right });
+        nums.Children.Add(Dim("متوسط آخر أسبوعين"));
+        head.Children.Add(nums);
+        sp.Children.Add(head);
+        if (t.Delta is double d)
+        {
+            string text = d >= warnDelta ? $"⚠ صارت أسخن بـ{d:0} درجات من قبل. {tip}"
+                        : d <= -3 ? $"✅ صارت أبرد بـ{-d:0} درجات من قبل."
+                        : $"✅ ثابتة تقريباً متل قبل ({(d >= 0 ? "+" : "")}{d:0}°).";
+            sp.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0), Foreground = d >= warnDelta ? OverlayWindow.B("#FFC857") : (Brush)FindResource("Text") });
+        }
+        else sp.Children.Add(Dim("بعد كم أسبوع لعب بنقارنلك مع اللي قبل.").WithMargin(0, 10, 0, 0));
+        return CardOf(sp, new Thickness(0, 0, 0, 12));
+    }
+
+    UIElement Bar(string label, double pct, string color)
+    {
+        var g = new Grid { Margin = new Thickness(0, 3, 0, 3) };
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(190) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
+        g.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
+        var bar = new ProgressBar { Style = (Style)FindResource("Meter"), Maximum = 100, Value = pct, Foreground = OverlayWindow.B(color), VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(bar, 1); g.Children.Add(bar);
+        var v = new TextBlock { Text = $"{pct:0}%", HorizontalAlignment = HorizontalAlignment.Right, FlowDirection = FlowDirection.LeftToRight };
+        Grid.SetColumn(v, 2); g.Children.Add(v);
+        return g;
+    }
+
+    // ---------- Network: speed test + dual network ----------
+
+    bool _speedRunning;
+
+    async void Speed_Click(object sender, RoutedEventArgs e)
+    {
+        if (_speedRunning) return;
+        _speedRunning = true;
+        SpeedButton.IsEnabled = false;
+        try
+        {
+            var r = await SpeedTest.Run(new Progress<string>(m => SpeedStatus.Text = m), _host.Dual.Running && !_host.Dual.Paused);
+            SpeedStatus.Text = "خلص ✅" + (r.ViaDualNet ? " (من خلال دمج الخطين)" : "");
+        }
+        catch (Exception ex) { SpeedStatus.Text = "ما زبط الفحص: " + ex.Message; }
+        finally { _speedRunning = false; SpeedButton.IsEnabled = true; BuildSpeed(); }
+    }
+
+    void BuildSpeed()
+    {
+        SpeedTiles.Children.Clear();
+        SpeedHistory.Children.Clear();
+        var last = SpeedTest.History.FirstOrDefault();
+        if (last == null) return;
+        SpeedTiles.Children.Add(Stat2("التنزيل", $"{last.DownMbps:0.0} Mbps", $"≈ {last.DownMbps / 8:0.0} MB/s"));
+        SpeedTiles.Children.Add(Stat2("الرفع", $"{last.UpMbps:0.0} Mbps", $"≈ {last.UpMbps / 8:0.0} MB/s"));
+        SpeedTiles.Children.Add(Stat2("البينغ", $"{last.PingMs:0} ms", null));
+        SpeedTiles.Children.Add(Stat2("التذبذب", $"{last.JitterMs:0} ms", null));
+        foreach (var r in SpeedTest.History.Skip(1).Take(5))
+            SpeedHistory.Children.Add(Dim($"{r.At:MM/dd HH:mm} · ↓ {r.DownMbps:0.0} · ↑ {r.UpMbps:0.0} Mbps · {r.PingMs:0} ms{(r.ViaDualNet ? " · دمج" : "")}"));
+    }
+
+    void Dual_Click(object sender, RoutedEventArgs e)
+    {
+        if (ReferenceEquals(sender, DualSwitch))
+        {
+            bool ok = _host.SetDualNet(DualSwitch.IsChecked == true);
+            DualSwitch.IsChecked = _host.Settings.DualNetEnabled;
+            if (!ok) _dualError = _host.Dual.Error;
+        }
+        else
+        {
+            S.DualNetPauseInGame = DualPauseSwitch.IsChecked == true;
+            _host.SettingsChanged(false);
+        }
+        UpdateDual();
+    }
+
+    string? _dualError;
+
+    void UpdateDual()
+    {
+        if (DualBox == null) return;
+        DualBox.Children.Clear();
+        var d = _host.Dual;
+        var lines = d.Running ? d.Lines : DualNet.DetectLines();
+        if (DualNet.VpnActive())
+            DualBox.Children.Add(new TextBlock { Text = "⚠ الـVPN شغّال: بيمرّق كل النت من خطه، فالدمج ما رح يفرق وهو شغّال.", Foreground = OverlayWindow.B("#FFC857"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) });
+        if (_dualError != null && !d.Running)
+            DualBox.Children.Add(new TextBlock { Text = _dualError, Foreground = OverlayWindow.B("#FF8FA3"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) });
+        DualBox.Children.Add(new TextBlock
+        {
+            Text = d.Running ? (d.Paused ? "⏸ واقف مؤقتاً وقت اللعب" : $"✅ شغّال على {d.Lines.Count} خطوط") : $"الخطوط اللي لقيناها: {lines.Count}",
+            FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 6),
+        });
+        foreach (var l in lines)
+        {
+            var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
+            var speed = new TextBlock { Text = d.Running ? $"{OverlayWindow.Rate(l.Bps).value}{OverlayWindow.Rate(l.Bps).unit} · {l.Active} اتصال" : "", FlowDirection = FlowDirection.LeftToRight, Foreground = (Brush)FindResource("Dim") };
+            DockPanel.SetDock(speed, Dock.Right);
+            row.Children.Add(speed);
+            row.Children.Add(new TextBlock { Text = $"{(l.Wifi ? "📶" : "🔌")} {l.Name} — {l.Local}", FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Left });
+            DualBox.Children.Add(row);
+        }
+        if (d.Running)
+        {
+            List<string> who;
+            lock (d.Clients) who = d.Clients.OrderByDescending(kv => kv.Value).Take(6).Select(kv => $"{kv.Key} ×{kv.Value}").ToList();
+            if (who.Count > 0) DualBox.Children.Add(Dim("مين عم يستفيد: " + string.Join("، ", who)).WithMargin(0, 6, 0, 0));
+        }
+    }
+
+    // ---------- Tools ----------
+
+    void BuildStartup()
+    {
+        StartupList.Children.Clear();
+        StartupList.Children.Add(Dim("عم نجمع…"));
+        Task.Run(StartupApps.List).ContinueWith(t => Dispatcher.Invoke(() =>
+        {
+            StartupList.Children.Clear();
+            var items = t.IsCompletedSuccessfully ? t.Result : new();
+            if (items.Count == 0) { StartupList.Children.Add(Dim("ما في برامج.")); return; }
+            foreach (var it in items)
+            {
+                var item = it;
+                var sw = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = it.Enabled, Margin = new Thickness(0, 4, 0, 4) };
+                var label = new StackPanel();
+                label.Children.Add(new TextBlock { Text = it.Name, FontWeight = FontWeights.SemiBold });
+                label.Children.Add(Dim($"{it.Where}{(it.RamBytes > 0 ? $" · شغّال هلق وآكل {Gb(it.RamBytes)}" : "")}"));
+                sw.Content = label;
+                sw.ToolTip = it.Command;
+                sw.Click += (_, _) =>
+                {
+                    try { StartupApps.SetEnabled(item, sw.IsChecked == true); }
+                    catch (Exception ex) { sw.IsChecked = item.Enabled; MessageBox.Show(this, "ما زبط: " + ex.Message, "GameHUD"); }
+                };
+                StartupList.Children.Add(sw);
+            }
+        }));
+    }
+
+    void UpdateShaderInfo()
+    {
+        ShaderStatus.Text = "عم نحسب الحجم…";
+        Task.Run(ShaderCache.Size).ContinueWith(t => Dispatcher.Invoke(() =>
+        {
+            string size = Gb(t.IsCompletedSuccessfully ? t.Result : 0);
+            var changed = S.GpuDriverChangedAt;
+            ShaderStatus.Text = $"حجم الكاش هلق: {size}" +
+                (changed != default && (DateTime.Now - changed).TotalDays < 30 ? $" · تعريف الكرت تحدّث قبل {(int)(DateTime.Now - changed).TotalDays} يوم، فهلق وقت مناسب للتنظيف." : "");
+        }));
+    }
+
+    async void Shader_Click(object sender, RoutedEventArgs e)
+    {
+        if (_host.Boost.Active) { ShaderStatus.Text = "سكّر اللعبة أول، وبعدين نظّف."; return; }
+        ShaderButton.IsEnabled = false;
+        ShaderStatus.Text = "عم ننظّف…";
+        var (freed, skipped) = await Task.Run(ShaderCache.Clean);
+        ShaderStatus.Text = $"✅ نظّفنا {Gb(freed)}" + (skipped > 0 ? $" ({skipped} ملف مستعمل هلق، تركناه)" : "");
+        ShaderButton.IsEnabled = true;
+    }
+
+    // ---------- Phone ----------
+
+    void Phone_Click(object sender, RoutedEventArgs e)
+    {
+        bool ok = _host.SetPhone(PhoneSwitch.IsChecked == true);
+        PhoneSwitch.IsChecked = S.PhoneEnabled;
+        PhoneError.Visibility = ok ? Visibility.Collapsed : Visibility.Visible;
+        PhoneError.Text = _host.Phone.Error ?? "";
+        UpdatePhone();
+    }
+
+    string? _qrFor;
+
+    void UpdatePhone()
+    {
+        if (PhoneOnPanel == null) return;
+        var phone = _host.Phone;
+        PhoneOnPanel.Visibility = phone.Running ? Visibility.Visible : Visibility.Collapsed;
+        if (!phone.Running) return;
+        var url = phone.Url;
+        if (url == null) { PhoneUrl.Text = "ما لقيت عنوان الجهاز على الشبكة المحلية."; return; }
+        PhoneUrl.Text = url;
+        int viewers = phone.Viewers;
+        PhoneViewers.Text = viewers > 0 ? $"📱 في {viewers} جهاز فاتح الشاشة هلق" : "ما في موبايل فاتحها هلق.";
+        if (_qrFor != url)
+        {
+            _qrFor = url;
+            using var gen = new QRCoder.QRCodeGenerator();
+            using var data = gen.CreateQrCode(url, QRCoder.QRCodeGenerator.ECCLevel.M);
+            var png = new QRCoder.PngByteQRCode(data).GetGraphic(8);
+            var img = new BitmapImage();
+            img.BeginInit();
+            img.StreamSource = new System.IO.MemoryStream(png);
+            img.CacheOption = BitmapCacheOption.OnLoad;
+            img.EndInit();
+            img.Freeze();
+            PhoneQr.Source = img;
+        }
+    }
+
+    // ---------- Alerts / privacy / updates ----------
+
+    void AlertsOff_Click(object sender, RoutedEventArgs e)
+    {
+        S.AlertsOff = AlertsOffSwitch.IsChecked == true;
+        _host.SettingsChanged(false);
+    }
+
+    void Capture_Click(object sender, RoutedEventArgs e)
+    {
+        S.HideFromCapture = CaptureSwitch.IsChecked == true;
+        _host.SettingsChanged(true);
+    }
+
+    void UpdateSwitch_Click(object sender, RoutedEventArgs e)
+    {
+        S.CheckUpdates = UpdateSwitch.IsChecked == true;
+        _host.SettingsChanged(false);
+    }
+
+    public void RefreshUpdate()
+    {
+        if (UpdateText == null) return;
+        var u = _host.AvailableUpdate;
+        if (u == null)
+        {
+            UpdateText.Text = $"عندك آخر نسخة ({Updater.Current.ToString(3)}).";
+            UpdateButton.Content = "افحص هلق";
+        }
+        else
+        {
+            UpdateText.Text = $"🎉 في نسخة جديدة {u.Tag} (عندك {Updater.Current.ToString(3)}). اضغط وبيتحدّث لحاله ويرجع يفتح.";
+            UpdateButton.Content = "نزّل وحدّث";
+        }
+    }
+
+    async void Update_Click(object sender, RoutedEventArgs e)
+    {
+        UpdateButton.IsEnabled = false;
+        try
+        {
+            if (_host.AvailableUpdate == null)
+            {
+                UpdateText.Text = "عم نفحص…";
+                await _host.CheckForUpdate();
+                RefreshUpdate();
+                return;
+            }
+            UpdateProgress.Visibility = Visibility.Visible;
+            UpdateText.Text = "عم ننزّل التحديث…";
+            var err = await _host.InstallUpdate(new Progress<double>(p => UpdateProgress.Value = p));
+            if (err != null) { UpdateText.Text = err; UpdateProgress.Visibility = Visibility.Collapsed; }
+        }
+        catch (Exception ex) { UpdateText.Text = "ما زبط: " + ex.Message; }
+        finally { UpdateButton.IsEnabled = true; }
+    }
+
 
     // ---------- Game mode ----------
 
@@ -624,6 +1112,11 @@ public partial class ControlPanel : Window
     void BuildSessions()
     {
         SessionList.Children.Clear();
+        if (WeeklyCard() is { } week)
+        {
+            if (week is FrameworkElement fe) fe.Margin = new Thickness(10, 4, 10, 10);
+            SessionList.Children.Add(week);
+        }
         var list = _host.Sessions.History;
         if (list.Count == 0)
         {
@@ -647,12 +1140,12 @@ public partial class ControlPanel : Window
             {
                 var sp = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
                 sp.Children.Add(new TextBlock { Text = v, FontWeight = FontWeights.SemiBold, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Right });
-                sp.Children.Add(new TextBlock { Text = label, Style = (Style)FindResource("DimText") });
+                sp.Children.Add(new TextBlock { Text = label, Style = (Style)FindResource("DimText"), FlowDirection = UiExt.DirectionOf(label), HorizontalAlignment = HorizontalAlignment.Right });
                 Grid.SetColumn(sp, col);
                 return sp;
             }
             g.Children.Add(Stat($"{s.AvgFps:0}", "متوسط FPS", 1));
-            g.Children.Add(Stat($"{s.Low1:0}", "\u202A1% low\u202C", 2));
+            g.Children.Add(Stat($"{s.Low1:0}", "1% low", 2));
             g.Children.Add(Stat($"{s.Stutters}", "تقطيع", 3));
             var row = new Border { Child = g, Background = Brushes.Transparent, CornerRadius = new CornerRadius(8), Margin = new Thickness(6, 0, 6, 0), Cursor = Cursors.Hand };
             row.MouseEnter += (_, _) => row.Background = (Brush)FindResource("Card2");
@@ -808,4 +1301,17 @@ public partial class ControlPanel : Window
     }
 
     static string Gb(long bytes) => bytes >= 1L << 30 ? $"{bytes / 1073741824.0:0.0} GB" : $"{bytes / 1048576.0:0} MB";
+}
+
+static class UiExt
+{
+    /// <summary>Text that starts with a Latin letter, digit or sign reads left-to-right (e.g. "1% low", "+18 FPS").</summary>
+    public static FlowDirection DirectionOf(string text) =>
+        text.Length > 0 && (char.IsAsciiLetterOrDigit(text[0]) || text[0] is '+' or '-' or '(') ? FlowDirection.LeftToRight : FlowDirection.RightToLeft;
+
+    public static T WithMargin<T>(this T el, double l, double t, double r, double b) where T : FrameworkElement
+    {
+        el.Margin = new Thickness(l, t, r, b);
+        return el;
+    }
 }

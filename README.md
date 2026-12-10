@@ -16,6 +16,8 @@
 |---|---|
 | ![HUD vertical](docs/hud-vertical.png) | ![HUD horizontal](docs/hud-horizontal.png) |
 | ![Apps panel](docs/panel-apps.png) | ![Look panel](docs/panel-look.png) |
+| ![Settings lab](docs/panel-lab.png) | ![Health](docs/panel-health.png) |
+| ![Session report](docs/report.png) | ![Phone screen](docs/phone-page.png) |
 
 ---
 
@@ -29,6 +31,18 @@
 - **الشكل:** طولي أو عرضي، ألوان قابلة للتعديل وثيمات جاهزة (نيون، أحمر غيمنغ، ماتريكس، ذهبي…).
 - بيكتشف اللعبة لحاله وبيطلع وقت تلعب بس (أو دايماً، أو مطفي).
 
+#### الجديد بنسخة 1.2
+- **مختبر الإعدادات:** جرّب إعداد قبل وبعد (A/B) وبيقلّك بالأرقام قديش فرق بالفريمات والـ1% low والتقطيع.
+- **شاشة الموبايل:** امسح QR وشوف الحرارة والفريمات والبينغ على موبايلك (على نفس الواي فاي بس، ما في شي بيطلع عالإنترنت).
+- **وضع اللعب التلقائي:** أولوية عالية للعبة، وتجميد برامج التنزيل والبرامج اللي بتختارها وقت اللعب، وبيرجّعهم بعدها.
+- **كاشف التقطيع + تقرير الجلسة + تقرير أسبوعي:** شو سبب كل تقطيع، وملخص بعد كل جلسة، ومقارنة مع المرة الماضية.
+- **صحة الجهاز ومستشار الترقية:** هل القطع صارت أسخن من قبل؟ صحة الـSSD، وأي قطعة فعلاً حادّة أداءك.
+- **فحص الجهاز بكبسة:** الشاشة على الكرت؟ على أعلى Hz؟ EXPO؟ Game Bar؟ HAGS؟ وبيصلّح اللي بينصلّح.
+- **النت:** فحص سرعة، تنبيه لما سيرفر اللعبة مزدحم، والبينغ لسيرفر اللعبة نفسه، و**دمج خطّين نت** لتنزيل أسرع (Steam والمتصفح).
+- **أدوات:** البرامج اللي بتشتغل مع ويندوز، وتنظيف كاش الشيدرات.
+- **إيقاف كل التنبيهات** بكبسة، والـHUD **ما بيبين بالتسجيل والبث والسكرينشوت**.
+- **تحديث تلقائي:** لما تطلع نسخة جديدة هون، البرنامج بيقلّك وبيحدّث حاله بكبسة.
+
 ### اختصارات الكيبورد
 | الاختصار | شو بيعمل |
 |---|---|
@@ -37,6 +51,7 @@
 | `Ctrl+Shift+L` | طولي / عرضي |
 | `Ctrl+Shift+G` | اعتبر البرنامج الحالي لعبة (أو شيله) |
 | `Ctrl+Shift+H` | فتح لوحة التحكم |
+| `Ctrl+Shift+B` | مختبر الإعدادات: تجربة A ثم B |
 
 ### المتطلبات
 - ويندوز 10 أو 11 (64-bit).
@@ -59,6 +74,18 @@
 - **Looks:** vertical or horizontal layout, custom colors and presets.
 - Auto-detects games and shows only while you play (or always, or off).
 
+#### New in 1.2
+- **Settings lab:** A/B-test one game setting and get the real difference in FPS, 1% low and stutters.
+- **Phone screen:** scan a QR code to see temps, FPS and ping on your phone (local network only — nothing goes to the internet).
+- **Auto game mode:** High priority for the game; background downloaders and apps you pick are frozen while you play and resumed afterwards.
+- **Stutter detector, session report and weekly report:** the cause of each hitch, a summary after every session, and a comparison with last time.
+- **Hardware health & upgrade advisor:** are parts running hotter than they used to, SSD health, and which part actually limits your FPS.
+- **One-click system check:** display on the GPU, max refresh rate, EXPO/XMP, Game Bar capture, HAGS — with safe fixes.
+- **Network:** speed test, busy-game-server alert, ping to the game's own server, and **dual-network downloads** (spread Steam/browser downloads over two internet lines).
+- **Tools:** startup apps manager and shader-cache cleanup.
+- **Turn off all alerts** in one switch, and the HUD is **hidden from recordings, streams and screenshots**.
+- **Auto-update:** new releases here are offered in the app and installed with one click.
+
 ### Hotkeys
 | Hotkey | Action |
 |---|---|
@@ -67,6 +94,7 @@
 | `Ctrl+Shift+L` | Vertical / horizontal |
 | `Ctrl+Shift+G` | Mark / unmark current app as a game |
 | `Ctrl+Shift+H` | Open control panel |
+| `Ctrl+Shift+B` | Settings lab: run A, then B |
 
 ### Requirements
 - Windows 10/11 x64.
@@ -94,6 +122,8 @@ For UI work without UAC (no CPU temps / FPS), build with `-p:NoAdmin=true`; `Gam
 - [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (LibreHardwareMonitorLib) — MPL-2.0
 - [Microsoft.Diagnostics.Tracing.TraceEvent](https://github.com/microsoft/perfview) — MIT
 - [PawnIO](https://pawnio.eu) — CPU sensor driver (installed separately)
+- [QRCoder](https://github.com/codebude/QRCoder) — MIT
+- Speed test uses Cloudflare's public endpoints (speed.cloudflare.com)
 
 ## License
 [MIT](LICENSE)

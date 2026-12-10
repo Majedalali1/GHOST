@@ -24,6 +24,20 @@ public sealed class SessionStats
     public bool GamePing { get; set; }
     /// <summary>"cause" → how many stutters it explained.</summary>
     public Dictionary<string, int> StutterCauses { get; set; } = new();
+
+    // For the health monitor and the upgrade advisor
+    /// <summary>Average GPU temperature while the GPU was working hard (≥ 85% load) — comparable across weeks.</summary>
+    public double? GpuTempAtLoad { get; set; }
+    public double? CpuTempAvg { get; set; }
+    /// <summary>Share of playing time where the graphics card was the limit (≥ 90% busy).</summary>
+    public double GpuBoundPct { get; set; }
+    /// <summary>Share of time where the card had room to spare and FPS was below the screen's refresh: CPU / game engine limit.</summary>
+    public double CpuBoundPct { get; set; }
+    /// <summary>Share of time already at the screen's refresh rate (nothing to gain).</summary>
+    public double CappedPct { get; set; }
+    public double VramPeakPct { get; set; }
+    public int RamPeakPct { get; set; }
+    public int RefreshHz { get; set; }
     public double Minutes => (End - Start).TotalMinutes;
 }
 
@@ -52,6 +66,10 @@ public sealed class SessionTracker
     DateTime _lastMessage;
     double _gpuLoadSum, _cpuLoadSum; int _loadSamples;
     double _pingSum; int _pingSamples; bool _pingHigh;
+    int _gpuBound, _cpuBound, _capped, _classified;
+    double _gpuTempLoadSum; int _gpuTempLoadN;
+    double _cpuTempSum; int _cpuTempN;
+    int _refresh;
 
     public SessionTracker(Settings s, EtwService etw) { _s = s; _etw = etw; }
 
@@ -91,10 +109,14 @@ public sealed class SessionTracker
         }
 
         string? message = null;
+        int tickFrames = 0;
+        double tickMs = 0;
         foreach (var (at, ms) in _etw.FramesSince(_pid, _lastFrameAt))
         {
             _lastFrameAt = at;
             if (ms > 1000) continue; // paused / minimized
+            tickFrames++;
+            tickMs += ms;
             _frames++;
             _frameMsTotal += ms;
             _hist[Math.Min(1000, (int)(ms * 4))]++;
@@ -105,7 +127,7 @@ public sealed class SessionTracker
             if (normal <= 0 || _recent.Count < 30) continue;
 
             // A stutter: clearly longer than the frames around it, and long enough to feel (> ~2 frames at 60).
-            bool stutter = ms > 33 && ms > normal * 2.5 && ms > normal + 20;
+            bool stutter = ms >= 45 && ms > normal * 2.5 && ms > normal + 25;
             if (!stutter || at - _lastStutterAt < 1000) continue; // one hitch = one stutter
             _lastStutterAt = at;
             _cur.Stutters++;
@@ -118,7 +140,31 @@ public sealed class SessionTracker
                 message = $"⚡ تقطيع ({ms:0} ms) — {cause}";
             }
         }
+        Classify(tickFrames, tickMs, hw);
         return (message, finished);
+    }
+
+    /// <summary>What limited the FPS during this second.</summary>
+    void Classify(int frames, double ms, HwSnapshot hw)
+    {
+        if (_cur == null || frames < 5 || ms <= 0) return;
+        double fps = frames / (ms / 1000.0);
+        float gpu = hw.GpuLoad ?? 0;
+        _classified++;
+        if (gpu >= 90) _gpuBound++;
+        else if (_refresh > 0 && fps >= _refresh * 0.93) _capped++;
+        else if (gpu < 80) _cpuBound++;
+
+        if (gpu >= 85 && hw.GpuTemp is float gt) { _gpuTempLoadSum += gt; _gpuTempLoadN++; }
+        if (hw.CpuTemp is float ct) { _cpuTempSum += ct; _cpuTempN++; }
+        if (hw.VramUsedMB is float u && hw.VramTotalMB is float t && t > 0) _cur.VramPeakPct = Math.Max(_cur.VramPeakPct, u / t * 100);
+        _cur.RamPeakPct = Math.Max(_cur.RamPeakPct, hw.RamLoad);
+    }
+
+    static int PrimaryRefreshHz()
+    {
+        var dm = new Native.DEVMODE { dmSize = (short)System.Runtime.InteropServices.Marshal.SizeOf<Native.DEVMODE>() };
+        return Native.EnumDisplaySettings(null, Native.ENUM_CURRENT_SETTINGS, ref dm) ? dm.dmDisplayFrequency : 0;
     }
 
     double Median()
@@ -157,6 +203,9 @@ public sealed class SessionTracker
         Array.Clear(_hist);
         _recent.Clear();
         _gpuLoadSum = _cpuLoadSum = _pingSum = 0; _loadSamples = _pingSamples = 0; _pingHigh = false;
+        _gpuBound = _cpuBound = _capped = _classified = 0;
+        _gpuTempLoadSum = _cpuTempSum = 0; _gpuTempLoadN = _cpuTempN = 0;
+        _refresh = PrimaryRefreshHz();
     }
 
     /// <summary>Ends the current session (if any). Short sessions aren't kept.</summary>
@@ -178,6 +227,15 @@ public sealed class SessionTracker
         s.AvgGpuLoad = _loadSamples > 0 ? _gpuLoadSum / _loadSamples : 0;
         s.AvgCpuLoad = _loadSamples > 0 ? _cpuLoadSum / _loadSamples : 0;
         s.AvgPing = _pingSamples > 0 ? _pingSum / _pingSamples : null;
+        s.RefreshHz = _refresh;
+        if (_classified > 0)
+        {
+            s.GpuBoundPct = 100.0 * _gpuBound / _classified;
+            s.CpuBoundPct = 100.0 * _cpuBound / _classified;
+            s.CappedPct = 100.0 * _capped / _classified;
+        }
+        s.GpuTempAtLoad = _gpuTempLoadN >= 30 ? _gpuTempLoadSum / _gpuTempLoadN : null;
+        s.CpuTempAvg = _cpuTempN > 0 ? _cpuTempSum / _cpuTempN : null;
 
         History.Insert(0, s);
         if (History.Count > 200) History.RemoveRange(200, History.Count - 200);

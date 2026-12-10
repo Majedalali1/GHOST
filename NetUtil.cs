@@ -6,6 +6,12 @@ namespace GameHUD;
 
 public static class NetUtil
 {
+    static readonly System.Text.RegularExpressions.Regex VpnRx = new(
+        @"VPN|WireGuard|Wintun|TAP-Windows|OpenVPN|Proton|Nord|Express|Mullvad|Surfshark|WARP|Windscribe|Tailscale|ZeroTier",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    public static bool IsVpn(NetworkInterface n) => VpnRx.IsMatch(n.Name) || VpnRx.IsMatch(n.Description);
+
     static HashSet<IPAddress> _local = new();
     static DateTime _localAt;
     static readonly object Lock = new();
@@ -47,6 +53,34 @@ public static class NetUtil
         }
         if (ip.IsIPv6LinkLocal || ip.IsIPv6Multicast || ip.IsIPv6SiteLocal) return false;
         return (b[0] & 0xFE) != 0xFC; // unique-local fc00::/7
+    }
+
+    [System.Runtime.InteropServices.DllImport("iphlpapi.dll")]
+    static extern uint GetExtendedTcpTable(IntPtr table, ref int size, bool sort, int af, int tableClass, uint reserved);
+
+    /// <summary>Which process owns the local TCP port (IPv4) — e.g. who connected to our local proxy.</summary>
+    public static int PidForLocalTcpPort(int port)
+    {
+        const int AF_INET = 2, TCP_TABLE_OWNER_PID_ALL = 5;
+        int size = 0;
+        GetExtendedTcpTable(IntPtr.Zero, ref size, false, AF_INET, TCP_TABLE_OWNER_PID_ALL, 0);
+        var buf = System.Runtime.InteropServices.Marshal.AllocHGlobal(size);
+        try
+        {
+            if (GetExtendedTcpTable(buf, ref size, false, AF_INET, TCP_TABLE_OWNER_PID_ALL, 0) != 0) return 0;
+            int count = System.Runtime.InteropServices.Marshal.ReadInt32(buf);
+            // MIB_TCPROW_OWNER_PID: state, localAddr, localPort, remoteAddr, remotePort, pid (6 × 4 bytes)
+            for (int i = 0; i < count; i++)
+            {
+                IntPtr row = buf + 4 + i * 24;
+                int localPort = (ushort)IPAddress.NetworkToHostOrder((short)System.Runtime.InteropServices.Marshal.ReadInt32(row + 8));
+                uint localAddr = (uint)System.Runtime.InteropServices.Marshal.ReadInt32(row + 4);
+                if (localPort == port && (localAddr & 0xFF) == 127)
+                    return System.Runtime.InteropServices.Marshal.ReadInt32(row + 20);
+            }
+            return 0;
+        }
+        finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(buf); }
     }
 
     /// <summary>ETW payload → address. Handles the shapes TraceEvent may hand back.</summary>

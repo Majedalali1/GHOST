@@ -31,8 +31,13 @@ public partial class App : Application, IHudHost
     int _ticks;
     GameBoost? _boost;
     SessionTracker? _sessions;
+    readonly SettingsLab _lab = new();
     string? _stutterWarn;
     DateTime _stutterWarnUntil;
+    string? _lastWarning;
+    DualNet? _dual;
+    PhoneServer? _phone;
+    ReleaseInfo? _update;
 
     // Game server detection: which internet server the game exchanges the most packets with.
     readonly Queue<Dictionary<(System.Net.IPAddress Ip, bool Udp), long>> _endpointHistory = new();
@@ -40,7 +45,7 @@ public partial class App : Application, IHudHost
     DateTime _gameSeen;
     System.Net.IPAddress? _gameServer;
 
-    const int HK_MODE = 1, HK_DETAILS = 2, HK_GAME = 3, HK_LAYOUT = 4, HK_PANEL = 5;
+    const int HK_MODE = 1, HK_DETAILS = 2, HK_GAME = 3, HK_LAYOUT = 4, HK_PANEL = 5, HK_LAB = 6;
 
     // ---------- IHudHost ----------
 
@@ -50,6 +55,77 @@ public partial class App : Application, IHudHost
     public NetSnapshot Net => _net?.Latest ?? new NetSnapshot();
     public GameBoost Boost => _boost!;
     public SessionTracker Sessions => _sessions!;
+    public SettingsLab Lab => _lab;
+    public DualNet Dual => _dual!;
+    public PhoneServer Phone => _phone!;
+    public ReleaseInfo? AvailableUpdate => _update;
+
+    public bool SetDualNet(bool on)
+    {
+        bool ok = true;
+        if (on) ok = _dual!.Start();
+        else _dual!.Stop();
+        _settings.DualNetEnabled = on && ok;
+        _settings.Save();
+        return ok;
+    }
+
+    public bool SetPhone(bool on)
+    {
+        bool ok = true;
+        if (on) ok = _phone!.Start();
+        else _phone!.Stop();
+        _settings.PhoneEnabled = on && ok;
+        _settings.Save();
+        return ok;
+    }
+
+    public async Task<ReleaseInfo?> CheckForUpdate()
+    {
+        try { _update = await Updater.Check(); }
+        catch (Exception ex) { Log(ex); }
+        return _update;
+    }
+
+    public async Task<string?> InstallUpdate(IProgress<double> progress)
+    {
+        if (_update == null) return "ما في تحديث.";
+        var err = await Updater.Install(_update, progress);
+        if (err == null) ExitApp();
+        return err;
+    }
+
+    /// <summary>What the phone page shows (called from the web server's thread; only reads immutable snapshots).</summary>
+    object PhoneSnapshot()
+    {
+        var hw = Hw;
+        var net = Net;
+        var fg = _fg;
+        bool game = fg is { IsGame: true };
+        var fps = game ? _etw.GetFps(fg!.Pid) : default;
+        var ping = net.Active(_settings);
+        return new
+        {
+            game = game ? (string.IsNullOrWhiteSpace(fg!.Title) ? fg.ProcName : fg.Title) : null,
+            fps = fps.Fps, frameMs = fps.FrameTimeMs, low1 = fps.Low1,
+            fpsLow = fps.Fps is double f && _settings.FpsWarn > 0 && f < _settings.FpsWarn,
+            gpuName = hw.GpuName, gpuTemp = hw.GpuTemp, gpuLoad = hw.GpuLoad, gpuPower = hw.GpuPower,
+            cpuName = hw.CpuName, cpuTemp = hw.CpuTemp, cpuLoad = hw.CpuLoad, cpuPower = hw.CpuPower,
+            ping = ping.Ms, pingApprox = ping.Approx, pingGame = ping.Game, pingHost = net.PingHost, pingWarn = _settings.PingWarnMs,
+            jitter = ping.Jitter, loss = ping.LossPct, down = net.DownBps, up = net.UpBps, wifi = net.Wifi, vpn = net.Vpn != null,
+            vramUsed = hw.VramUsedMB, vramTotal = hw.VramTotalMB, ramUsed = hw.RamUsedGB, ramTotal = hw.RamTotalGB,
+            warning = _settings.AlertsOff ? null : _lastWarning,
+        };
+    }
+
+    /// <summary>Start A / start B / cancel — from the hotkey or the Lab page.</summary>
+    public string LabToggle()
+    {
+        string game = _fg is { IsGame: true } fg ? (string.IsNullOrWhiteSpace(fg.Title) ? fg.ProcName : fg.Title) : "";
+        var msg = _lab.Toggle(_gamePid, game);
+        _panel?.RefreshLab();
+        return msg;
+    }
     public List<CheckResult> RunSystemCheck() => SystemCheck.Run(_settings, Net, PawnIoInstalled);
 
     public void ShowReport(SessionStats s)
@@ -71,7 +147,11 @@ public partial class App : Application, IHudHost
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        bool testRun = e.Args.Contains("--shots") || e.Args.Contains("--nettest") || e.Args.Contains("--boosttest");
+        int wp = Array.IndexOf(e.Args, "--wait-pid");
+        if (wp >= 0 && wp + 1 < e.Args.Length && int.TryParse(e.Args[wp + 1], out int oldPid))
+            try { using var old = Process.GetProcessById(oldPid); old.WaitForExit(15000); } catch { }
+
+        bool testRun = e.Args.Contains("--shots") || e.Args.Contains("--nettest") || e.Args.Contains("--boosttest") || e.Args.Contains("--dualtest") || e.Args.Contains("--phonetest") || e.Args.Contains("--updatetest");
         if (testRun) EtwService.SessionName = "GameHUD-Test";
         _mutex = new Mutex(true, testRun ? @"Global\GameHUD_Test" : @"Global\GameHUD_SingleInstance", out bool first);
         if (!first)
@@ -96,6 +176,9 @@ public partial class App : Application, IHudHost
         _net = new NetworkService(_settings);
         _etw.Start();
         _sessions = new SessionTracker(_settings, _etw);
+        DualNet.RestoreSaved(_settings); // if we didn't exit cleanly, put Windows' proxy settings back first
+        _dual = new DualNet(_settings);
+        _phone = new PhoneServer(_settings, PhoneSnapshot);
 
         _overlay = new OverlayWindow();
         _overlay.ApplyLook(_settings);
@@ -106,6 +189,7 @@ public partial class App : Application, IHudHost
         Native.RegisterHotKey(_overlay.Handle, HK_GAME, mods, 0x47);    // G
         Native.RegisterHotKey(_overlay.Handle, HK_LAYOUT, mods, 0x4C);  // L
         Native.RegisterHotKey(_overlay.Handle, HK_PANEL, mods, 0x48);   // H
+        Native.RegisterHotKey(_overlay.Handle, HK_LAB, mods, 0x42);     // B — settings lab
 
         SetupTray();
         if (!testRun) ListenForShowRequests();
@@ -115,6 +199,43 @@ public partial class App : Application, IHudHost
         StartWatchdog();
         _timer.Tick += (_, _) => Tick();
         _timer.Start();
+
+        int pt = Array.IndexOf(e.Args, "--phonetest");
+        if (pt >= 0 && pt + 1 < e.Args.Length && int.TryParse(e.Args[pt + 1], out int phoneSecs))
+        {
+            // Serve the phone page for a while (to check it in a browser), then exit.
+            _phone!.Start();
+            File.WriteAllText(Path.Combine(Path.GetTempPath(), "gamehud-phone-url.txt"), $"http://localhost:{_settings.PhonePort}/{_settings.PhoneToken}/");
+            var stop = new DispatcherTimer { Interval = TimeSpan.FromSeconds(phoneSecs) };
+            stop.Tick += (_, _) => { stop.Stop(); ExitApp(); };
+            stop.Start();
+            return;
+        }
+
+        int ut = Array.IndexOf(e.Args, "--updatetest");
+        if (ut >= 0 && ut + 1 < e.Args.Length)
+        {
+            // Fetch the latest release, download it and verify it — without installing anything.
+            string outFile = Path.Combine(e.Args[ut + 1], "updatetest.txt");
+            _ = Task.Run(async () =>
+            {
+                var log = new StringBuilder($"current {Updater.Current}" + Environment.NewLine);
+                try
+                {
+                    var r = await Updater.Check(evenIfNotNewer: true);
+                    log.AppendLine(r == null ? "no exe in latest release" : $"latest {r.Tag} size {r.Size} sha256 {r.Sha256 ?? "(none)"} {r.AssetUrl}");
+                    log.AppendLine("newer than this copy: " + (await Updater.Check() != null));
+                    if (r != null) log.AppendLine("download+verify: " + (await Updater.Install(r, new Progress<double>(), downloadOnly: true) ?? "OK"));
+                }
+                catch (Exception ex) { log.AppendLine("error: " + ex.Message); }
+                File.WriteAllText(outFile, log.ToString());
+                await Dispatcher.InvokeAsync(ExitApp);
+            });
+            return;
+        }
+
+        int dt = Array.IndexOf(e.Args, "--dualtest");
+        if (dt >= 0 && dt + 1 < e.Args.Length) { DualTest(e.Args[dt + 1], dt + 2 < e.Args.Length && int.TryParse(e.Args[dt + 2], out var secs) ? secs : 60); return; }
 
         int bt = Array.IndexOf(e.Args, "--boosttest");
         if (bt >= 0 && bt + 1 < e.Args.Length) { BoostTest(e.Args[bt + 1]); return; }
@@ -126,6 +247,9 @@ public partial class App : Application, IHudHost
         if (shots >= 0 && shots + 1 < e.Args.Length) { Screenshots(e.Args[shots + 1]); return; }
 
         RepairStartupTask();
+        if (_settings.DualNetEnabled && !_dual.Start()) { _settings.DualNetEnabled = false; _settings.Save(); }
+        if (_settings.PhoneEnabled) _phone.Start();
+        _ = BackgroundChecks(e.Args.Contains("--updated"));
         bool silent = e.Args.Contains("--tray");
         if (_settings.FirstRun)
         {
@@ -219,17 +343,28 @@ public partial class App : Application, IHudHost
         var hw = _hw.Latest;
 
         Step("boost");
-        if (_boost!.Update(_gamePid, _netHistory) is string boostMsg) Flash(boostMsg, 5);
+        if (_boost!.Update(_gamePid, _netHistory) is string boostMsg && !_settings.AlertsOff) Flash(boostMsg, 5);
         Step("session");
         var (stutterMsg, finished) = _sessions!.Update(_gamePid, _fg, hw, net);
         if (stutterMsg != null) { _stutterWarn = stutterMsg; _stutterWarnUntil = DateTime.UtcNow.AddSeconds(6); }
         if (finished != null && _settings.ShowSessionReport) ShowReport(finished);
+        Step("lab");
+        var (labLine, labDone) = _lab.Update(_gamePid, _fg.IsGame && _fg.Pid == _gamePid, hw, _etw);
+        if (labDone != null || (labLine != null && _lab.State == SettingsLab.Phase.Idle))
+        {
+            Flash(labLine!, 10); // final result / cancelled: show it for a while, then it's gone
+            labLine = null;
+            _panel?.RefreshLab();
+        }
 
         Step("diagnose");
         var fps = _fg.Pid > 0 ? _etw.GetFps(_fg.Pid) : default;
         string? stutter = DateTime.UtcNow < _stutterWarnUntil ? _stutterWarn : null;
         string? warning = JoinWarnings(JoinWarnings(DiagnosePing(net, _fg), DiagnoseFps(fps, hw, _fg)), stutter);
-        string? status = DateTime.UtcNow < _statusUntil ? _status : null;
+        if (_settings.AlertsOff) warning = null; // the master switch: numbers only, no messages
+        _lastWarning = warning;
+        _dual?.SetPaused(_settings.DualNetPauseInGame && _gamePid != 0);
+        string? status = DateTime.UtcNow < _statusUntil ? _status : labLine; // the lab countdown is asked for, so it shows even with alerts off
         bool panelOpen = _panel is { IsVisible: true };
 
         // "Hidden" always wins; only the brief hotkey message ("طريقة العرض: مخفي") may still flash.
@@ -308,6 +443,50 @@ public partial class App : Application, IHudHost
         _settings.Save();
     }
 
+    /// <summary>Things checked once after start and then now and then: driver updates, the weekly report, app updates.</summary>
+    async Task BackgroundChecks(bool justUpdated)
+    {
+        if (justUpdated) Balloon("تم التحديث ✅", $"GameHUD صار على النسخة {Updater.Current.ToString(3)}.", () => OpenPanel("general"));
+        await Task.Delay(TimeSpan.FromSeconds(20));
+
+        var driver = await Task.Run(ShaderCache.GpuDriverVersion);
+        if (driver != null && driver != _settings.LastGpuDriver)
+        {
+            if (_settings.LastGpuDriver != null) _settings.GpuDriverChangedAt = DateTime.Now;
+            _settings.LastGpuDriver = driver;
+            _settings.Save();
+        }
+
+        while (true)
+        {
+            if (_gamePid == 0)
+            {
+                var week = Insights.LastWeek(_sessions!.History);
+                if (!_settings.AlertsOff && week != null && (DateTime.Now - _settings.LastWeeklyReport).TotalDays >= 7)
+                {
+                    _settings.LastWeeklyReport = DateTime.Now;
+                    _settings.Save();
+                    Balloon("تقريرك الأسبوعي جاهز 📅", $"لعبت {Insights.Hours(week.Minutes)} هالأسبوع، أكتر شي {week.TopGame}. اضغط لتشوف التفاصيل.", () => OpenPanel("sessions"));
+                }
+                if (_settings.CheckUpdates && await CheckForUpdate() is { } upd && upd.Tag != _settings.SkipVersion)
+                {
+                    _panel?.RefreshUpdate();
+                    Balloon($"في نسخة جديدة من GameHUD ({upd.Tag})", "اضغط لتشوف شو الجديد وتحدّث بكبسة.", () => OpenPanel("general"));
+                }
+            }
+            await Task.Delay(TimeSpan.FromHours(6));
+        }
+    }
+
+    Action? _balloonClick;
+
+    void Balloon(string title, string text, Action onClick)
+    {
+        if (_tray == null) return;
+        _balloonClick = onClick;
+        _tray.ShowBalloonTip(8000, title, text, Forms.ToolTipIcon.Info);
+    }
+
     static string? JoinWarnings(string? a, string? b) => a == null ? b : b == null ? a : a + "\n\n" + b;
 
     // ---------- High ping diagnosis ----------
@@ -321,7 +500,30 @@ public partial class App : Application, IHudHost
             _pingWarn = BuildPingDiagnosis(net, fg);
             _pingWarnUntil = DateTime.UtcNow.AddSeconds(6);
         }
+        else if (BusyServer(net) is string busy)
+        {
+            _pingWarn = busy;
+            _pingWarnUntil = DateTime.UtcNow.AddSeconds(8);
+        }
         return DateTime.UtcNow < _pingWarnUntil ? _pingWarn : null;
+    }
+
+    DateTime _lastBusyServer;
+
+    /// <summary>
+    /// Ping is fine on average but the game server's replies swing a lot (jitter / loss) while the internet
+    /// and the router are steady: the server itself is busy — not something to fix at home.
+    /// </summary>
+    string? BusyServer(NetSnapshot net)
+    {
+        var view = net.Active(_settings);
+        if (!view.Game || view.Recent.Count < 8 || (DateTime.UtcNow - _lastBusyServer).TotalSeconds < 90) return null;
+        bool unsteady = view.Jitter >= 25 || view.LossPct >= 10;
+        bool homeSteady = net.Jitter < 10 && net.LossPct < 5 && (net.GatewayPingMs is not double gw || gw < 30);
+        if (!unsteady || !homeSteady) return null;
+        _lastBusyServer = DateTime.UtcNow;
+        string what = view.LossPct >= 10 ? $"عم يضيّع {view.LossPct:0}% من الباكيتات" : $"البينغ معه عم يطلع وينزل ±{view.Jitter:0} ms";
+        return $"⚠ سيرفر اللعبة مش مستقر — {what}\nالنت عندك والراوتر تمام، فالمشكلة من السيرفر (مزدحم). جرّب سيرفر أو منطقة تانية إذا بتقدر";
     }
 
     string BuildPingDiagnosis(NetSnapshot net, ForegroundInfo fg)
@@ -458,6 +660,9 @@ public partial class App : Application, IHudHost
             case HK_PANEL:
                 OpenPanel();
                 break;
+            case HK_LAB:
+                Flash(LabToggle(), 4);
+                break;
         }
         _panel?.Reload();
         Tick();
@@ -541,6 +746,7 @@ public partial class App : Application, IHudHost
         _tray.ContextMenuStrip.Opening += (_, _) => BuildMenu(_tray.ContextMenuStrip);
         BuildMenu(_tray.ContextMenuStrip);
         _tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) OpenPanel(); };
+        _tray.BalloonTipClicked += (_, _) => _balloonClick?.Invoke();
     }
 
     void BuildMenu(Forms.ContextMenuStrip menu)
@@ -553,6 +759,13 @@ public partial class App : Application, IHudHost
         menu.Items.Add(Item("تلقائي (بالألعاب بس)", () => SetMode(DisplayMode.Auto), _settings.Mode == DisplayMode.Auto));
         menu.Items.Add(Item("دايماً ظاهر", () => SetMode(DisplayMode.Always), _settings.Mode == DisplayMode.Always));
         menu.Items.Add(Item("مخفي", () => SetMode(DisplayMode.Off), _settings.Mode == DisplayMode.Off));
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add(Item("إيقاف كل التنبيهات", () =>
+        {
+            _settings.AlertsOff = !_settings.AlertsOff;
+            _settings.Save();
+            _panel?.Reload();
+        }, _settings.AlertsOff));
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add(Item("خروج", ExitApp));
     }
@@ -666,18 +879,49 @@ public partial class App : Application, IHudHost
                 _overlay.SavePng(Path.Combine(dir, "hud-horizontal.png"));
                 _overlay.Hide();
 
-                _settings = saved;
-                var panel = new ControlPanel(this) { Left = 40, Top = 40 };
-                panel.Show();
                 void Pump(double seconds)
                 {
                     var until = DateTime.Now.AddSeconds(seconds);
                     while (DateTime.Now < until) { Dispatcher.Invoke(() => { }, DispatcherPriority.Background); Thread.Sleep(50); }
                 }
-                foreach (var page in new[] { "apps", "boost", "check", "sessions", "look", "alerts", "general" })
+
+                // Is the HUD really invisible to screen capture? Grab its spot on the screen both ways.
+                _overlay.ApplyLook(_settings);
+                _overlay.Show();
+                _overlay.PlaceOn(GameDetector.Detect(_settings, _etw).Monitor, "TopLeft");
+                Pump(0.5);
+                Native.GetWindowRect(_overlay.Handle, out var hr);
+                void Grab(string name)
+                {
+                    using var bmp = new Drawing.Bitmap(Math.Max(1, hr.Width), Math.Max(1, hr.Height));
+                    using (var g = Drawing.Graphics.FromImage(bmp)) g.CopyFromScreen(hr.Left, hr.Top, 0, 0, bmp.Size);
+                    bmp.Save(Path.Combine(dir, name), Drawing.Imaging.ImageFormat.Png);
+                }
+                _overlay.SetHiddenFromCapture(false); Pump(0.5); Grab("capture-visible.png");
+                File.WriteAllText(Path.Combine(dir, "capture-affinity.txt"), "hide ok: " + _overlay.SetHiddenFromCapture(true) + " err=" + System.Runtime.InteropServices.Marshal.GetLastWin32Error());
+                Pump(0.5); Grab("capture-hidden.png");
+                _overlay.Hide();
+
+                // Sample data (in memory only — nothing is saved) so the pages show something.
+                _settings = saved;
+                var rnd = new Random(7);
+                for (int w = 0; w < 9; w++)
+                    _sessions!.History.Add(new SessionStats
+                    {
+                        Game = w % 2 == 0 ? "Battlefield™ 6" : "Counter-Strike 2", Exe = "x", Start = DateTime.Now.AddDays(-3 - 7 * w), End = DateTime.Now.AddDays(-3 - 7 * w).AddMinutes(70),
+                        AvgFps = 140 + rnd.Next(-10, 10), Low1 = 80, Stutters = rnd.Next(0, 8), MaxGpuTemp = 72, MaxCpuTemp = 82,
+                        GpuTempAtLoad = 64 - w * 0.9 + rnd.NextDouble(), CpuTempAvg = 70 - w * 0.4, GpuBoundPct = 58, CpuBoundPct = 27, CappedPct = 10, VramPeakPct = w == 1 ? 97 : 80, RefreshHz = 180,
+                    });
+                _lab.History.Add(new LabResult { Game = "Battlefield™ 6", Label = "الظلال Ultra ← High", At = DateTime.Now.AddHours(-2),
+                    A = new LabRun { AvgFps = 124, Low1 = 81, Stutters = 2 }, B = new LabRun { AvgFps = 142, Low1 = 92, Stutters = 1 } });
+                _phone!.Start();
+
+                var panel = new ControlPanel(this) { Left = 40, Top = 40 };
+                panel.Show();
+                foreach (var page in new[] { "apps", "boost", "lab", "sessions", "health", "check", "net", "tools", "phone", "look", "alerts", "general" })
                 {
                     panel.ShowPage(page);
-                    Pump(page is "apps" or "boost" or "check" ? 8 : 1.5);
+                    Pump(page is "apps" or "boost" or "check" or "health" or "tools" ? 8 : 2);
                     SaveWindowPng(panel, Path.Combine(dir, $"panel-{page}.png"));
                 }
                 panel.Close();
@@ -703,16 +947,33 @@ public partial class App : Application, IHudHost
     }
 
     /// <summary>Copies the window's pixels from the screen (exactly what the user sees).</summary>
+    /// <summary>Draws the window's content straight from WPF (works even when the display is asleep or covered).</summary>
     static void SaveWindowPng(Window w, string path)
     {
-        w.Topmost = true;
         w.UpdateLayout();
-        var h = new WindowInteropHelper(w).Handle;
-        Native.GetWindowRect(h, out var r);
-        using var bmp = new Drawing.Bitmap(r.Width, r.Height);
-        using (var g = Drawing.Graphics.FromImage(bmp))
-            g.CopyFromScreen(r.Left, r.Top, 0, 0, new Drawing.Size(r.Width, r.Height));
-        bmp.Save(path, Drawing.Imaging.ImageFormat.Png);
+        var root = (FrameworkElement)w.Content;
+        var m = root.Margin;
+        double width = root.ActualWidth + m.Left + m.Right, height = root.ActualHeight + m.Top + m.Bottom;
+        var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(w);
+        var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap(
+            (int)Math.Ceiling(width * dpi.DpiScaleX), (int)Math.Ceiling(height * dpi.DpiScaleY),
+            96 * dpi.DpiScaleX, 96 * dpi.DpiScaleY, System.Windows.Media.PixelFormats.Pbgra32);
+        var dv = new System.Windows.Media.DrawingVisual();
+        using (var dc = dv.RenderOpen())
+        {
+            dc.DrawRectangle(w.Background, null, new Rect(0, 0, width, height));
+            // The window mirrors right-to-left content itself; undo that so the picture reads like the screen.
+            bool rtl = root.FlowDirection == FlowDirection.RightToLeft;
+            if (rtl) dc.PushTransform(new System.Windows.Media.ScaleTransform(-1, 1, width / 2, 0));
+            dc.DrawRectangle(new System.Windows.Media.VisualBrush(root) { Stretch = System.Windows.Media.Stretch.None },
+                null, new Rect(rtl ? m.Right : m.Left, m.Top, root.ActualWidth, root.ActualHeight));
+            if (rtl) dc.Pop();
+        }
+        rtb.Render(dv);
+        var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(rtb));
+        using var fs = File.Create(path);
+        enc.Save(fs);
     }
 
     // ---------- Game-server detection check (--nettest <dir>) ----------
@@ -755,6 +1016,47 @@ public partial class App : Application, IHudHost
         t.Start();
     }
 
+    // ---------- Dual-network check (--dualtest <dir> [seconds]): who goes through the local proxy ----------
+
+    void DualTest(string dir, int seconds)
+    {
+        _timer!.Stop();
+        Directory.CreateDirectory(dir);
+        var log = new StringBuilder();
+        var dual = new DualNet(_settings);
+        log.AppendLine("lines: " + string.Join(" | ", DualNet.DetectLines().Select(l => $"{l.Name} {l.Local} wifi={l.Wifi}")));
+        log.AppendLine("vpn active: " + DualNet.VpnActive());
+        log.AppendLine("start: " + dual.Start(requireTwoLines: false) + " " + dual.Error);
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(1500);
+                using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var text = await http.GetStringAsync("http://www.msftconnecttest.com/connecttest.txt");
+                lock (log) log.AppendLine($"http via system proxy: '{text}' in {sw.ElapsedMilliseconds} ms");
+                sw.Restart();
+                var page = await http.GetStringAsync("https://www.cloudflare.com/cdn-cgi/trace");
+                lock (log) log.AppendLine($"https via system proxy: {page.Split('\n').FirstOrDefault(l => l.StartsWith("ip="))} in {sw.ElapsedMilliseconds} ms");
+            }
+            catch (Exception ex) { lock (log) log.AppendLine("request failed: " + ex.Message); }
+        });
+        var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(seconds) };
+        t.Tick += (_, _) =>
+        {
+            t.Stop();
+            lock (dual.Clients) log.AppendLine("clients: " + string.Join(", ", dual.Clients.Select(kv => $"{kv.Key}×{kv.Value}")));
+            log.AppendLine("bytes per line: " + string.Join(", ", dual.Lines.Append(dual.Fallback).Select(l => $"{l.Name}={l.Bytes / 1024} KB")));
+            dual.Stop();
+            using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings"))
+                log.AppendLine("after stop AutoConfigURL=" + (k?.GetValue("AutoConfigURL") ?? "(none)") + " ProxyEnable=" + k?.GetValue("ProxyEnable"));
+            lock (log) File.WriteAllText(Path.Combine(dir, "dualtest.txt"), log.ToString());
+            ExitApp();
+        };
+        t.Start();
+    }
+
     // ---------- Game mode check (--boosttest <dir>): freeze and unfreeze Notepad with a stand-in "game" ----------
 
     void BoostTest(string dir)
@@ -791,11 +1093,13 @@ public partial class App : Application, IHudHost
         _timer?.Stop();
         try { _panel?.Close(); } catch { }
         if (_overlay != null)
-            foreach (var id in new[] { HK_MODE, HK_DETAILS, HK_GAME, HK_LAYOUT, HK_PANEL })
+            foreach (var id in new[] { HK_MODE, HK_DETAILS, HK_GAME, HK_LAYOUT, HK_PANEL, HK_LAB })
                 Native.UnregisterHotKey(_overlay.Handle, id);
         if (_tray != null) { _tray.Visible = false; _tray.Dispose(); }
         try { _boost?.End(); } catch { }          // never leave apps frozen
         try { _sessions?.Finish(); } catch { }    // keep the session in the history
+        try { _dual?.Stop(); } catch { }          // give Windows its proxy settings back
+        try { _phone?.Stop(); } catch { }
         _etw.Dispose();
         _net?.Dispose();
         _hw?.Dispose();

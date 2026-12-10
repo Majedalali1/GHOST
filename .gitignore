@@ -4,3 +4,4 @@ test-out/
 publish/
 *.user
 .vs/
+.playwright-mcp/

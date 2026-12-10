@@ -42,6 +42,32 @@ public sealed class Settings
     /// <summary>Apps (process names) to freeze for the whole game session, chosen by the user.</summary>
     public List<string> BoostFreezeApps { get; set; } = new();
 
+    // ---- Alerts / privacy ----
+    /// <summary>Master switch: no warning boxes or status messages in game (the HUD numbers stay).</summary>
+    public bool AlertsOff { get; set; }
+    /// <summary>Keep the HUD out of screenshots, recordings and streams (only you see it).</summary>
+    public bool HideFromCapture { get; set; } = true;
+
+    // ---- Phone screen (LAN web page) ----
+    public bool PhoneEnabled { get; set; }
+    public int PhonePort { get; set; } = 8732;
+    public string PhoneToken { get; set; } = Guid.NewGuid().ToString("N")[..10];
+
+    // ---- Updates ----
+    public bool CheckUpdates { get; set; } = true;
+    public string? SkipVersion { get; set; }
+
+    // ---- Dual network (spread downloads over two internet lines) ----
+    public bool DualNetEnabled { get; set; }
+    public bool DualNetPauseInGame { get; set; } = true;
+    /// <summary>The proxy settings Windows had before we switched them on, restored when the feature stops.</summary>
+    public ProxyBackup? SavedProxy { get; set; }
+
+    // ---- Weekly report / driver tracking ----
+    public DateTime LastWeeklyReport { get; set; }
+    public string? LastGpuDriver { get; set; }
+    public DateTime GpuDriverChangedAt { get; set; }
+
     // ---- Stutter detector & session report ----
     public bool StutterAlerts { get; set; } = true;
     public bool ShowSessionReport { get; set; } = true;
@@ -72,6 +98,14 @@ public sealed class Settings
         }
         catch { }
     }
+}
+
+public sealed class ProxyBackup
+{
+    public int ProxyEnable { get; set; }
+    public string? ProxyServer { get; set; }
+    public string? ProxyOverride { get; set; }
+    public string? AutoConfigUrl { get; set; }
 }
 
 public sealed class HudColors

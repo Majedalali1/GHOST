@@ -126,8 +126,16 @@ public sealed class OverlayWindow : Window
     }
 
     /// <summary>Rebuilds the HUD for the current colors / layout / size.</summary>
+    /// <summary>
+    /// Keeps the HUD out of screenshots, recordings and streams (OBS, Discord, Game Bar, ShadowPlay):
+    /// it stays on your screen but captures see what's behind it. Returns false if Windows refused.
+    /// </summary>
+    public bool SetHiddenFromCapture(bool hide) =>
+        Native.SetWindowDisplayAffinity(Handle, hide ? Native.WDA_EXCLUDEFROMCAPTURE : Native.WDA_NONE);
+
     public void ApplyLook(Settings s)
     {
+        SetHiddenFromCapture(s.HideFromCapture);
         var col = s.Colors;
         var bg = (Color)ColorConverter.ConvertFromString(SafeHex(col.Background, "#0E1014"));
         _root.Background = new SolidColorBrush(Color.FromArgb((byte)(Math.Clamp(s.BackgroundOpacity, 0, 1) * 255), bg.R, bg.G, bg.B));
