@@ -37,6 +37,9 @@ public partial class App : Application, IHudHost
     string? _lastWarning;
     DualNet? _dual;
     PhoneServer? _phone;
+    RemoteTunnel? _tunnel;
+    PlayLog? _play;
+    DownloadWatcher? _downloads;
     ReleaseInfo? _update;
 
     // Game server detection: which internet server the game exchanges the most packets with.
@@ -58,6 +61,9 @@ public partial class App : Application, IHudHost
     public SettingsLab Lab => _lab;
     public DualNet Dual => _dual!;
     public PhoneServer Phone => _phone!;
+    public RemoteTunnel Tunnel => _tunnel!;
+    public PlayLog Play => _play!;
+    public DownloadWatcher Downloads => _downloads!;
     public ReleaseInfo? AvailableUpdate => _update;
 
     public bool SetDualNet(bool on)
@@ -77,7 +83,33 @@ public partial class App : Application, IHudHost
         else _phone!.Stop();
         _settings.PhoneEnabled = on && ok;
         _settings.Save();
+        if (_settings.PhoneEnabled && _settings.PhoneRemote) StartTunnel();
+        else _tunnel!.Stop();
         return ok;
+    }
+
+    /// <summary>Reach the phone screen from outside the home (Cloudflare quick tunnel).</summary>
+    public void SetPhoneRemote(bool on)
+    {
+        _settings.PhoneRemote = on;
+        _settings.Save();
+        if (on && _settings.PhoneEnabled) StartTunnel();
+        else _tunnel!.Stop();
+    }
+
+    void StartTunnel()
+    {
+        // The link becomes reachable from the internet: make sure its secret part is long enough.
+        if (_settings.PhoneToken.Length < 24) NewPhoneLink();
+        _tunnel!.Start();
+    }
+
+    /// <summary>New secret token: every link handed out so far stops working.</summary>
+    public void NewPhoneLink()
+    {
+        _settings.PhoneToken = Settings.NewToken();
+        _settings.Save();
+        if (_phone!.Running) { _phone.Stop(); _phone.Start(); }
     }
 
     public async Task<ReleaseInfo?> CheckForUpdate()
@@ -115,6 +147,16 @@ public partial class App : Application, IHudHost
             jitter = ping.Jitter, loss = ping.LossPct, down = net.DownBps, up = net.UpBps, wifi = net.Wifi, vpn = net.Vpn != null,
             vramUsed = hw.VramUsedMB, vramTotal = hw.VramTotalMB, ramUsed = hw.RamUsedGB, ramTotal = hw.RamTotalGB,
             warning = _settings.AlertsOff ? null : _lastWarning,
+            downloads = _downloads?.Current.Select(d => new
+            {
+                store = d.Store, title = d.Title, pct = d.Pct, done = d.Done, total = d.Total, bps = d.Bps, state = d.State,
+                eta = d.Eta is TimeSpan t ? DownloadWatcher.Eta(t) : null,
+            }),
+            play = _play?.Summarize() is { } pl ? new
+            {
+                buckets = pl.Buckets.Select(b => new { label = b.Label, minutes = Math.Round(b.Minutes, 1), top = b.TopGame }),
+                session = Math.Round(pl.SessionMinutes, 1), live = pl.SessionLive, sessionGame = pl.SessionGame,
+            } : null,
         };
     }
 
@@ -151,9 +193,11 @@ public partial class App : Application, IHudHost
         if (wp >= 0 && wp + 1 < e.Args.Length && int.TryParse(e.Args[wp + 1], out int oldPid))
             try { using var old = Process.GetProcessById(oldPid); old.WaitForExit(15000); } catch { }
 
-        bool testRun = e.Args.Contains("--shots") || e.Args.Contains("--nettest") || e.Args.Contains("--boosttest") || e.Args.Contains("--dualtest") || e.Args.Contains("--phonetest") || e.Args.Contains("--updatetest");
-        if (testRun) EtwService.SessionName = "GameHUD-Test";
-        _mutex = new Mutex(true, testRun ? @"Global\GameHUD_Test" : @"Global\GameHUD_SingleInstance", out bool first);
+        string[] testModes = { "--shots", "--nettest", "--boosttest", "--dualtest", "--phonetest", "--updatetest", "--dltest", "--remotetest" };
+        string? testMode = e.Args.FirstOrDefault(testModes.Contains);
+        bool testRun = testMode != null;
+        if (testRun) EtwService.SessionName = "GameHUD-Test" + testMode;   // different tests may run side by side
+        _mutex = new Mutex(true, testRun ? @"Global\GameHUD_Test" + testMode : @"Global\GameHUD_SingleInstance", out bool first);
         if (!first)
         {
             // Already running: ask the running copy to open its window.
@@ -179,6 +223,15 @@ public partial class App : Application, IHudHost
         DualNet.RestoreSaved(_settings); // if we didn't exit cleanly, put Windows' proxy settings back first
         _dual = new DualNet(_settings);
         _phone = new PhoneServer(_settings, PhoneSnapshot);
+        _tunnel = new RemoteTunnel(_settings);
+        _tunnel.Changed += () => Dispatcher.BeginInvoke(() => _panel?.UpdatePhone());
+        _play = new PlayLog(_settings, _sessions.History);
+        _downloads = new DownloadWatcher(_settings);
+        _downloads.Finished += (store, title) =>
+        {
+            if (_settings.AlertsOff || !_settings.DownloadDoneAlert) return;
+            Balloon("⬇ خلص التحميل", title != null ? $"{title} خلص تحميلها على {store}." : $"التحميل على {store} خلص (أو وقف).", () => OpenPanel());
+        };
 
         _overlay = new OverlayWindow();
         _overlay.ApplyLook(_settings);
@@ -204,6 +257,7 @@ public partial class App : Application, IHudHost
         if (pt >= 0 && pt + 1 < e.Args.Length && int.TryParse(e.Args[pt + 1], out int phoneSecs))
         {
             // Serve the phone page for a while (to check it in a browser), then exit.
+            _settings.PhoneToken = Settings.NewToken(); // in memory only: the installed copy may be serving the real one
             _phone!.Start();
             File.WriteAllText(Path.Combine(Path.GetTempPath(), "gamehud-phone-url.txt"), $"http://localhost:{_settings.PhonePort}/{_settings.PhoneToken}/");
             var stop = new DispatcherTimer { Interval = TimeSpan.FromSeconds(phoneSecs) };
@@ -211,6 +265,12 @@ public partial class App : Application, IHudHost
             stop.Start();
             return;
         }
+
+        int dlt = Array.IndexOf(e.Args, "--dltest");
+        if (dlt >= 0 && dlt + 1 < e.Args.Length) { DownloadTest(e.Args[dlt + 1]); return; }
+
+        int rt = Array.IndexOf(e.Args, "--remotetest");
+        if (rt >= 0 && rt + 2 < e.Args.Length && int.TryParse(e.Args[rt + 2], out int remoteSecs)) { RemoteTest(e.Args[rt + 1], remoteSecs); return; }
 
         int ut = Array.IndexOf(e.Args, "--updatetest");
         if (ut >= 0 && ut + 1 < e.Args.Length)
@@ -248,7 +308,7 @@ public partial class App : Application, IHudHost
 
         RepairStartupTask();
         if (_settings.DualNetEnabled && !_dual.Start()) { _settings.DualNetEnabled = false; _settings.Save(); }
-        if (_settings.PhoneEnabled) _phone.Start();
+        if (_settings.PhoneEnabled && _phone.Start() && _settings.PhoneRemote) StartTunnel();
         _ = BackgroundChecks(e.Args.Contains("--updated"));
         bool silent = e.Args.Contains("--tray");
         if (_settings.FirstRun)
@@ -331,7 +391,8 @@ public partial class App : Application, IHudHost
     {
         Step("net");
         _ticks++;
-        _netHistory.Enqueue(_etw.DrainNet());
+        var lastSecond = _etw.DrainNet();
+        _netHistory.Enqueue(lastSecond);
         while (_netHistory.Count > 5) _netHistory.Dequeue();
         if (_ticks % 30 == 0) _etw.CleanupDeadPids();
 
@@ -348,6 +409,9 @@ public partial class App : Application, IHudHost
         var (stutterMsg, finished) = _sessions!.Update(_gamePid, _fg, hw, net);
         if (stutterMsg != null) { _stutterWarn = stutterMsg; _stutterWarnUntil = DateTime.UtcNow.AddSeconds(6); }
         if (finished != null && _settings.ShowSessionReport) ShowReport(finished);
+        Step("play/downloads");
+        _play!.Update(_gamePid, _gamePid != 0 && _fg.IsGame && _fg.Pid == _gamePid ? (string.IsNullOrWhiteSpace(_fg.Title) ? _fg.ProcName : _fg.Title) : "");
+        _downloads!.Update(lastSecond);
         Step("lab");
         var (labLine, labDone) = _lab.Update(_gamePid, _fg.IsGame && _fg.Pid == _gamePid, hw, _etw);
         if (labDone != null || (labLine != null && _lab.State == SettingsLab.Phase.Idle))
@@ -384,7 +448,8 @@ public partial class App : Application, IHudHost
 
         Step("render");
         string title = _fg.IsGame ? (string.IsNullOrWhiteSpace(_fg.Title) ? _fg.ProcName : _fg.Title) : "";
-        _overlay.Render(hw, net, fps, title, _settings, warning, status);
+        var dl = _downloads!.Current.FirstOrDefault();
+        _overlay.Render(hw, net, fps, title, _settings, warning, status, dl == null ? null : DownloadWatcher.Short(dl));
         if (!_overlay.IsVisible) _overlay.Show();
         Step("place");
         _overlay.PlaceOn(_fg.Monitor, _settings.Corner);
@@ -848,10 +913,80 @@ public partial class App : Application, IHudHost
 
     // ---------- Screenshots for checking the design (--shots <dir>) ----------
 
+    /// <summary>Feeds a made-up Steam download log and byte counts to the download watcher and records what it reports.</summary>
+    void DownloadTest(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        string log = Path.Combine(dir, "content_log.txt");
+        File.WriteAllText(log, $"[{DateTime.Now.AddDays(-2):yyyy-MM-dd HH:mm:ss}] AppID 999 update started : download 5/10, store 0/0\r\n");
+        DownloadWatcher.SteamLogOverride = log;
+        var w = new DownloadWatcher(_settings);
+        var outp = new StringBuilder();
+        w.Finished += (st, t) => outp.AppendLine($"FINISHED event: {st} / {t}");
+        void L(string line) => File.AppendAllText(log, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {line}\r\n");
+        void Run(int secs, Dictionary<string, long> bytes)
+        {
+            for (int i = 0; i < secs; i++)
+            {
+                w.UpdateStores(bytes);
+                var cur = w.Current;
+                outp.AppendLine($"{DateTime.Now:HH:mm:ss} " + (cur.Length == 0 ? "(none)" : string.Join(" | ", cur.Select(d =>
+                    $"{d.Store} '{d.Title}' {d.State} {DownloadWatcher.Size(d.Done)}/{(d.Total is long t ? DownloadWatcher.Size(t) : "?")} {d.Pct:0.0}% {DownloadWatcher.Speed(d.Bps)} eta {(d.Eta is TimeSpan e ? DownloadWatcher.Eta(e) : "-")} hud='{DownloadWatcher.Short(d)}'"))));
+                Thread.Sleep(1000);
+            }
+        }
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                const long MB = 1 << 20;
+                outp.AppendLine("-- old entry only (should show nothing)"); Run(3, new() { ["Steam"] = 0 });
+                outp.AppendLine("-- steam download starts (1 of 7 GB done), 20 MB/s");
+                L("AppID 1278060 update started : download 1073741824/7516192768, store 0/0, reuse 0/0, delta 0/0, stage 0/15878415265");
+                L("AppID 1278060 App update changed : Running Update,Downloading,Staging,");
+                Run(10, new() { ["Steam"] = 20 * MB });
+                outp.AppendLine("-- committing"); L("AppID 1278060 App update changed : Running Update,Committing,");
+                Run(3, new() { ["Steam"] = 0 });
+                outp.AppendLine("-- finished"); L("AppID 1278060 finished update, 2 mounted depots"); L("AppID 1278060 App update changed : None");
+                Run(3, new() { ["Steam"] = 0 });
+                outp.AppendLine("-- epic download 6 MB/s, then quiet");
+                Run(8, new() { ["Epic Games"] = 6 * MB });
+                Run(50, new() { ["Epic Games"] = 0 });
+            }
+            catch (Exception ex) { outp.AppendLine("error: " + ex); }
+            File.WriteAllText(Path.Combine(dir, "dltest.txt"), outp.ToString());
+            Dispatcher.Invoke(ExitApp);
+        });
+    }
+
+    /// <summary>Phone page + outside link for a while (settings.json is put back afterwards), writing the link to a file.</summary>
+    void RemoteTest(string dir, int secs)
+    {
+        Directory.CreateDirectory(dir);
+        string backup = Path.Combine(dir, "settings.backup.json");
+        if (File.Exists(Settings.FilePath)) File.Copy(Settings.FilePath, backup, true);
+        _settings.PhoneToken = Settings.NewToken(); // in memory only
+        _phone!.Start();
+        _tunnel!.Start();
+        var started = DateTime.Now;
+        var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        t.Tick += (_, _) =>
+        {
+            File.WriteAllText(Path.Combine(dir, "remote.txt"), $"status: {_tunnel.Status}\nurl: {_tunnel.Url}\nlocal: http://localhost:{_settings.PhonePort}/{_settings.PhoneToken}/\nviewers: {_phone.Viewers}\n");
+            if ((DateTime.Now - started).TotalSeconds < secs) return;
+            t.Stop();
+            ExitApp();
+            if (File.Exists(backup)) File.Copy(backup, Settings.FilePath, true);
+        };
+        t.Start();
+    }
+
     void Screenshots(string dir)
     {
         _timer!.Stop();
         Directory.CreateDirectory(dir);
+        string backup = Path.Combine(dir, "settings.backup.json");
+        if (File.Exists(Settings.FilePath)) File.Copy(Settings.FilePath, backup, true);
         var saved = _settings;
         _settings = new Settings { Mode = DisplayMode.Always, Details = true, FirstRun = false };
         int n = 0;
@@ -914,7 +1049,13 @@ public partial class App : Application, IHudHost
                     });
                 _lab.History.Add(new LabResult { Game = "Battlefield™ 6", Label = "الظلال Ultra ← High", At = DateTime.Now.AddHours(-2),
                     A = new LabRun { AvgFps = 124, Low1 = 81, Stutters = 2 }, B = new LabRun { AvgFps = 142, Low1 = 92, Stutters = 1 } });
+                _settings.PhoneToken = Settings.NewToken(); // in memory only: the installed copy may be serving the real one
                 _phone!.Start();
+                _downloads!.SetSample(new[]
+                {
+                    new DownloadInfo("Steam", "Battlefield™ 6", 24.6 * (1 << 20), 19_650_000_000, 46_700_000_000, TimeSpan.FromMinutes(18), "عم ينزّل", false),
+                    new DownloadInfo("Epic Games", null, 7.9 * (1 << 20), 2_300_000_000, null, null, "عم ينزّل", false),
+                });
 
                 var panel = new ControlPanel(this) { Left = 40, Top = 40 };
                 panel.Show();
@@ -942,6 +1083,7 @@ public partial class App : Application, IHudHost
             }
             catch (Exception ex) { Log(ex); }
             ExitApp();
+            if (File.Exists(backup)) File.Copy(backup, Settings.FilePath, true); // test changes never stick
         };
         t.Start();
     }
@@ -1099,6 +1241,8 @@ public partial class App : Application, IHudHost
         try { _boost?.End(); } catch { }          // never leave apps frozen
         try { _sessions?.Finish(); } catch { }    // keep the session in the history
         try { _dual?.Stop(); } catch { }          // give Windows its proxy settings back
+        try { _play?.Stop(); } catch { }        // count the last minutes of play
+        try { _tunnel?.Stop(); } catch { }
         try { _phone?.Stop(); } catch { }
         _etw.Dispose();
         _net?.Dispose();

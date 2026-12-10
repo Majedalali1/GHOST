@@ -43,10 +43,19 @@ public sealed class PhoneServer : IDisposable
         catch (HttpListenerException) when (!Environment.IsPrivilegedProcess)
         {
             // Without admin rights Windows only lets us listen on this PC itself.
-            _http = new HttpListener();
-            _http.Prefixes.Add($"http://localhost:{_s.PhonePort}/{_s.PhoneToken}/");
-            _http.Start();
-            LocalOnly = true;
+            try
+            {
+                _http = new HttpListener();
+                _http.Prefixes.Add($"http://localhost:{_s.PhonePort}/{_s.PhoneToken}/");
+                _http.Start();
+                LocalOnly = true;
+            }
+            catch (Exception ex)
+            {
+                _http = null;
+                Error = "ما قدرت شغّل شاشة الموبايل: " + ex.Message;
+                return false;
+            }
         }
         catch (Exception ex)
         {
@@ -120,7 +129,9 @@ public sealed class PhoneServer : IDisposable
             byte[] body;
             if (path.EndsWith("/api", StringComparison.Ordinal))
             {
-                lock (_seen) _seen[ctx.Request.RemoteEndPoint?.Address.ToString() ?? "?"] = DateTime.UtcNow;
+                // Through the outside link every request comes from cloudflared on this PC; Cloudflare says who it really is.
+                string who = ctx.Request.Headers["Cf-Connecting-Ip"] ?? ctx.Request.RemoteEndPoint?.Address.ToString() ?? "?";
+                lock (_seen) _seen[who] = DateTime.UtcNow;
                 body = JsonSerializer.SerializeToUtf8Bytes(_snapshot());
                 ctx.Response.ContentType = "application/json; charset=utf-8";
                 ctx.Response.Headers["Cache-Control"] = "no-store";
@@ -130,6 +141,8 @@ public sealed class PhoneServer : IDisposable
                 body = Encoding.UTF8.GetBytes(Page);
                 ctx.Response.ContentType = "text/html; charset=utf-8";
             }
+            ctx.Response.Headers["Referrer-Policy"] = "no-referrer";
+            ctx.Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
             ctx.Response.ContentLength64 = body.Length;
             ctx.Response.OutputStream.Write(body);
         }
@@ -144,6 +157,8 @@ public sealed class PhoneServer : IDisposable
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f1115">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
 <title>GameHUD</title>
 <style>
   :root { --bg:#0f1115; --card:#171b21; --line:#262c35; --text:#eceef2; --dim:#8e97a6; --acc:#8b5cf6; --cy:#22d3ee;
@@ -174,6 +189,17 @@ public sealed class PhoneServer : IDisposable
   .warn { display:none; background:#3a1616; border:1px solid var(--hot); border-radius:12px; padding:10px 12px;
           margin-bottom:12px; font-size:14px; line-height:1.6; white-space:pre-line; }
   .warm { color:var(--warm); } .hot { color:var(--hot); } .good { color:var(--good); }
+  .bar { height:8px; border-radius:4px; background:var(--line); overflow:hidden; margin:8px 0 6px; direction:ltr; }
+  .bar i { display:block; height:100%; background:linear-gradient(90deg,var(--acc),var(--cy)); border-radius:4px; transition:width .8s; }
+  .dl + .dl { margin-top:12px; padding-top:12px; border-top:1px solid var(--line); }
+  .dlTitle { font-size:15px; font-weight:600; display:flex; justify-content:space-between; gap:8px; }
+  .dlTitle span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .play { display:grid; grid-template-columns:repeat(3,1fr); gap:10px 8px; }
+  .play div { min-width:0; }
+  .play b { display:block; font-size:17px; font-weight:600; font-variant-numeric:tabular-nums; }
+  .dlMeta { font-size:12px; color:var(--dim); margin-top:2px; font-variant-numeric:tabular-nums; }
+  .play .top { opacity:.75; }
+  .play span { font-size:11px; color:var(--dim); display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   footer { margin-top:14px; font-size:11px; color:var(--dim); text-align:center; }
 </style>
 </head>
@@ -201,8 +227,10 @@ public sealed class PhoneServer : IDisposable
     <canvas id="tempChart" style="height:70px"></canvas></div>
   <div class="card"><div class="label">VRAM</div><div class="val" style="font-size:22px" id="vram">—</div></div>
   <div class="card"><div class="label">RAM</div><div class="val" style="font-size:22px" id="ram">—</div></div>
+  <div class="card wide" id="dlCard" style="display:none"><div class="label">⬇ التحميلات</div><div id="dls"></div></div>
+  <div class="card wide" id="playCard" style="display:none"><div class="label">⏱ ساعات اللعب</div><div class="dlMeta" id="playSession" style="margin:-2px 0 10px"></div><div class="play" id="play"></div></div>
 </div>
-<footer>GameHUD · على نفس الشبكة بس — ما في شي بيطلع عالإنترنت</footer>
+<footer id="foot">GameHUD · على نفس الشبكة بس — ما في شي بيطلع عالإنترنت</footer>
 <script>
 const $ = id => document.getElementById(id);
 const hist = { fps: [], gpu: [], cpu: [] }, N = 120;
@@ -210,6 +238,10 @@ function push(a, v) { a.push(v); if (a.length > N) a.shift(); }
 function cls(v, warm, hot) { return v == null ? '' : v >= hot ? 'hot' : v >= warm ? 'warm' : ''; }
 function num(v, d = 0) { return v == null ? '—' : Number(v).toFixed(d); }
 function rate(b) { return b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB/s' : (b / 1024).toFixed(0) + ' KB/s'; }
+function esc(t) { return String(t ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c])); }
+function size(b) { return b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB' : (b / 1048576).toFixed(0) + ' MB'; }
+function hrs(m) { if (m < 1) return '0'; if (m < 60) return Math.round(m) + ' د'; const h = Math.floor(m / 60), r = Math.round(m % 60); return h + ' س' + (r && h < 100 ? ' ' + r + ' د' : ''); }
+if (location.protocol === 'https:') $('foot').textContent = 'GameHUD · رابط خاص فيك — لا تبعته لحدا';
 function draw(canvas, series) {
   const dpr = devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
   canvas.width = w * dpr; canvas.height = h * dpr;
@@ -243,6 +275,18 @@ async function tick() {
     $('net').textContent = '↓ ' + rate(d.down); $('netMeta').textContent = '↑ ' + rate(d.up) + (d.wifi ? ' · Wi-Fi' : '') + (d.vpn ? ' · VPN' : '');
     $('vram').textContent = d.vramUsed != null ? `${(d.vramUsed / 1024).toFixed(1)} / ${(d.vramTotal / 1024).toFixed(0)} GB` : '—';
     $('ram').textContent = `${num(d.ramUsed, 1)} / ${num(d.ramTotal)} GB`;
+    const dls = d.downloads || [];
+    $('dlCard').style.display = dls.length ? 'block' : 'none';
+    $('dls').innerHTML = dls.map(x => `<div class="dl"><div class="dlTitle"><span>${esc(x.title || x.store)}</span><span class="good">${x.pct != null ? x.pct.toFixed(0) + '%' : ''}</span></div>` +
+      (x.pct != null ? `<div class="bar"><i style="width:${x.pct.toFixed(1)}%"></i></div>` : '') +
+      `<div class="dlMeta">${[esc(x.state), esc(x.store), x.total ? size(x.done) + ' / ' + size(x.total) : size(x.done), x.bps > 0 ? rate(x.bps) : '', x.eta ? 'باقي ' + esc(x.eta) : '']
+        .filter(Boolean).map(t => `<bdi>${t}</bdi>`).join(' · ')}</div></div>`).join('');
+    const p = d.play;
+    $('playCard').style.display = p ? 'block' : 'none';
+    if (p) {
+      $('playSession').innerHTML = p.sessionGame ? `${p.live ? '🟢 الجلسة الحالية' : 'آخر جلسة'}: <bdi>${esc(p.sessionGame)}</bdi> · <bdi>${hrs(p.session)}</bdi>` : '';
+      $('play').innerHTML = p.buckets.map(b => `<div><b>${hrs(b.minutes)}</b><span>${esc(b.label)}</span>${b.top ? `<span class="top"><bdi>${esc(b.top)}</bdi></span>` : ''}</div>`).join('');
+    }
     const w = $('warn'); w.style.display = d.warning ? 'block' : 'none'; w.textContent = d.warning || '';
     push(hist.fps, d.fps); push(hist.gpu, d.gpuTemp); push(hist.cpu, d.cpuTemp);
     draw($('fpsChart'), [{ data: hist.fps, color: '#8b5cf6' }]);

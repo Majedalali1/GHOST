@@ -189,7 +189,7 @@ public sealed class OverlayWindow : Window
         try { ColorConverter.ConvertFromString(hex); return hex; } catch { return fallback; }
     }
 
-    public void Render(HwSnapshot hw, NetSnapshot net, FpsStats fps, string gameTitle, Settings s, string? warning, string? status)
+    public void Render(HwSnapshot hw, NetSnapshot net, FpsStats fps, string gameTitle, Settings s, string? warning, string? status, string? download = null)
     {
         _fps.Visible = s.ShowFps;
         _gpu.Visible = s.ShowGpu;
@@ -239,7 +239,7 @@ public sealed class OverlayWindow : Window
 
         // Network
         var ping = net.Active(s);
-        _net.Name.Text = (net.Wifi ? "Wi-Fi" : "Ethernet") + (net.Vpn != null ? " · VPN" : "") + (ping.Game ? " · Game server" : "");
+        _net.Name.Text = (net.Wifi ? "Wi-Fi" : "Ethernet") + (net.Vpn != null ? " · VPN" : "") + (ping.Game ? " · Game server" : "") + (download != null ? " · " + download : "");
         var (dv, du) = Rate(net.DownBps);
         var (uv, uu) = Rate(net.UpBps);
         _net.Cells[0].Set(dv, du, prefix: "↓ ");

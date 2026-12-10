@@ -31,6 +31,11 @@
 - **الشكل:** طولي أو عرضي، ألوان قابلة للتعديل وثيمات جاهزة (نيون، أحمر غيمنغ، ماتريكس، ذهبي…).
 - بيكتشف اللعبة لحاله وبيطلع وقت تلعب بس (أو دايماً، أو مطفي).
 
+#### الجديد بنسخة 1.3
+- **شاشة الموبايل من أي مكان:** رابط https سري عبر Cloudflare، بيفتح على نت الموبايل أو أي واي فاي، بدون حساب وبدون تعديل بالراوتر. والصفحة بتعرض أرقام بس.
+- **تحميلات المتاجر:** لما Steam أو Epic أو Battle.net أو EA أو Ubisoft أو GOG أو Xbox ينزّل، بتشوف قديش نزل والسرعة، وبستيم كمان اسم اللعبة والنسبة والوقت الباقي. بتطلع بالـHUD وباللوحة وعلى الموبايل، وبيوصلك تنبيه لما يخلص.
+- **ساعات اللعب:** آخر ساعة، الجلسة، اليوم، آخر 7 أيام، 30 يوم، سنة، ومن أول التثبيت، مع أكتر لعبة لعبتها بكل فترة.
+
 #### الجديد بنسخة 1.2
 - **مختبر الإعدادات:** جرّب إعداد قبل وبعد (A/B) وبيقلّك بالأرقام قديش فرق بالفريمات والـ1% low والتقطيع.
 - **شاشة الموبايل:** امسح QR وشوف الحرارة والفريمات والبينغ على موبايلك (على نفس الواي فاي بس، ما في شي بيطلع عالإنترنت).
@@ -73,6 +78,11 @@
 - **RAM/VRAM app manager:** see which apps use memory and close them right from the panel.
 - **Looks:** vertical or horizontal layout, custom colors and presets.
 - Auto-detects games and shows only while you play (or always, or off).
+
+#### New in 1.3
+- **Phone screen from anywhere:** a secret https link through a Cloudflare quick tunnel — works on mobile data or any Wi-Fi, no account, no router setup. The page only shows numbers.
+- **Store downloads:** Steam, Epic, Battle.net, EA, Ubisoft, GOG and Xbox downloads with amount and speed; for Steam also the game, percent and time left. Shown in the HUD, the panel and on the phone, with a notification when done.
+- **Play time:** last hour, session, today, last 7 / 30 days, last year and since install, with the top game for each.
 
 #### New in 1.2
 - **Settings lab:** A/B-test one game setting and get the real difference in FPS, 1% low and stutters.
@@ -124,6 +134,7 @@ For UI work without UAC (no CPU temps / FPS), build with `-p:NoAdmin=true`; `Gam
 - [PawnIO](https://pawnio.eu) — CPU sensor driver (installed separately)
 - [QRCoder](https://github.com/codebude/QRCoder) — MIT
 - Speed test uses Cloudflare's public endpoints (speed.cloudflare.com)
+- Remote phone link uses [cloudflared](https://github.com/cloudflare/cloudflared) (Apache-2.0), downloaded from Cloudflare's GitHub releases and checked against its published SHA-256 the first time you switch it on
 
 ## License
 [MIT](LICENSE)

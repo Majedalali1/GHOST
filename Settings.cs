@@ -51,7 +51,16 @@ public sealed class Settings
     // ---- Phone screen (LAN web page) ----
     public bool PhoneEnabled { get; set; }
     public int PhonePort { get; set; } = 8732;
-    public string PhoneToken { get; set; } = Guid.NewGuid().ToString("N")[..10];
+    public string PhoneToken { get; set; } = NewToken();
+    /// <summary>Also reachable from outside the home (secret https link through a Cloudflare quick tunnel).</summary>
+    public bool PhoneRemote { get; set; }
+    public static string NewToken() => Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
+
+    // ---- Play time / downloads ----
+    /// <summary>When GameHUD started counting play time (first install, or the first session we know of).</summary>
+    public DateTime? InstalledAt { get; set; }
+    /// <summary>Tray message when a store download finishes.</summary>
+    public bool DownloadDoneAlert { get; set; } = true;
 
     // ---- Updates ----
     public bool CheckUpdates { get; set; } = true;
@@ -74,7 +83,7 @@ public sealed class Settings
     /// <summary>Exe paths of games seen recently (the system check looks at which drive they're on).</summary>
     public List<string> RecentGames { get; set; } = new();
 
-    static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "GameHUD");
+    public static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "GameHUD");
     public static readonly string FilePath = Path.Combine(Dir, "settings.json");
     static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true };
 

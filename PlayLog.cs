@@ -1,0 +1,149 @@
+using System.IO;
+using System.Text.Json;
+
+namespace GameHUD;
+
+/// <summary>
+/// Every stretch of play (game name + start/end), kept forever in playtime.json, for
+/// "hours played in the last hour / today / week / month / year / since install".
+/// Unlike sessions.json (detailed, capped, short sessions skipped) this counts every minute.
+/// </summary>
+public sealed class PlayLog
+{
+    public sealed class Entry
+    {
+        public string G { get; set; } = "";
+        public DateTime S { get; set; }
+        public DateTime E { get; set; }
+    }
+
+    public sealed record Bucket(string Label, double Minutes, string? TopGame);
+    public sealed record Summary(Bucket[] Buckets, DateTime Since, double SessionMinutes, bool SessionLive, string? SessionGame);
+
+    static readonly string FilePath = Path.Combine(Settings.Dir, "playtime.json");
+    readonly object _lock = new();
+    readonly List<Entry> _entries;
+    Entry? _open;
+    int _openPid;
+    DateTime _lastSave;
+    Summary? _cache;
+    DateTime _cacheAt;
+
+    public DateTime Since { get; }
+
+    public PlayLog(Settings s, List<SessionStats> history)
+    {
+        _entries = Load();
+        if (_entries.Count == 0 && history.Count > 0)
+        {
+            // First run of this version: start from the sessions we already know about.
+            _entries.AddRange(history.OrderBy(h => h.Start).Select(h => new Entry { G = h.Game, S = h.Start, E = h.End }));
+            Save();
+        }
+        if (s.InstalledAt == null)
+        {
+            var first = _entries.Count > 0 ? _entries.Min(e => e.S) : DateTime.Now;
+            s.InstalledAt = first < DateTime.Now ? first : DateTime.Now;
+            s.Save();
+        }
+        Since = s.InstalledAt.Value;
+    }
+
+    /// <summary>Call every second with the current game (0 = none).</summary>
+    public void Update(int gamePid, string game)
+    {
+        var now = DateTime.Now;
+        lock (_lock)
+        {
+            if (gamePid != _openPid)
+            {
+                Close(now);
+                if (gamePid != 0)
+                {
+                    _open = new Entry { G = game, S = now, E = now };
+                    _openPid = gamePid;
+                    _entries.Add(_open);
+                }
+            }
+            if (_open == null) return;
+            _open.E = now;
+            if (!string.IsNullOrWhiteSpace(game)) _open.G = game; // the window title may show up a bit later
+            if ((now - _lastSave).TotalSeconds >= 60) Save(); // survive a crash or power cut
+        }
+    }
+
+    /// <summary>Ends the current stretch (app exit).</summary>
+    public void Stop() { lock (_lock) Close(DateTime.Now); }
+
+    void Close(DateTime now)
+    {
+        if (_open != null)
+        {
+            _open.E = now;
+            if ((_open.E - _open.S).TotalSeconds < 30) _entries.Remove(_open); // a launcher flash, not play
+            Save();
+        }
+        _open = null;
+        _openPid = 0;
+        _cache = null;
+    }
+
+    public Summary Summarize()
+    {
+        lock (_lock)
+        {
+            var now = DateTime.Now;
+            if (_cache != null && (now - _cacheAt).TotalSeconds < 5) return _cache;
+
+            Bucket B(string label, DateTime from)
+            {
+                var perGame = new Dictionary<string, double>();
+                double total = 0;
+                foreach (var e in _entries)
+                {
+                    var s = e.S < from ? from : e.S;
+                    var end = e.E > now ? now : e.E;
+                    double m = (end - s).TotalMinutes;
+                    if (m <= 0) continue;
+                    total += m;
+                    perGame[e.G] = perGame.GetValueOrDefault(e.G) + m;
+                }
+                string? top = perGame.Count > 0 ? perGame.MaxBy(kv => kv.Value).Key : null;
+                return new Bucket(label, total, top);
+            }
+
+            var buckets = new[]
+            {
+                B("آخر ساعة", now.AddHours(-1)),
+                B("اليوم", now.Date),
+                B("آخر 7 أيام", now.AddDays(-7)),
+                B("آخر 30 يوم", now.AddDays(-30)),
+                B("آخر سنة", now.AddYears(-1)),
+                B("من أول التثبيت", DateTime.MinValue),
+            };
+            var last = _open ?? _entries.LastOrDefault();
+            _cache = new Summary(buckets, Since, last == null ? 0 : (last.E - last.S).TotalMinutes, _open != null, last?.G);
+            _cacheAt = now;
+            return _cache;
+        }
+    }
+
+    static List<Entry> Load()
+    {
+        try { if (File.Exists(FilePath)) return JsonSerializer.Deserialize<List<Entry>>(File.ReadAllText(FilePath)) ?? new(); }
+        catch { }
+        return new();
+    }
+
+    void Save()
+    {
+        _lastSave = DateTime.Now;
+        try
+        {
+            string tmp = FilePath + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(_entries));
+            File.Move(tmp, FilePath, true);
+        }
+        catch { }
+    }
+}

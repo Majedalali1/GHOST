@@ -27,6 +27,11 @@ public interface IHudHost
     bool SetDualNet(bool on);
     PhoneServer Phone { get; }
     bool SetPhone(bool on);
+    RemoteTunnel Tunnel { get; }
+    void SetPhoneRemote(bool on);
+    void NewPhoneLink();
+    PlayLog Play { get; }
+    DownloadWatcher Downloads { get; }
     ReleaseInfo? AvailableUpdate { get; }
     Task<ReleaseInfo?> CheckForUpdate();
     Task<string?> InstallUpdate(IProgress<double> progress);
@@ -81,7 +86,8 @@ public partial class ControlPanel : Window
             RefreshApps();
             UpdateGameServerText();
             RefreshLab();
-            if (PageNet.Visibility == Visibility.Visible) UpdateDual();
+            if (PageNet.Visibility == Visibility.Visible) { UpdateDual(); BuildDownloads(); }
+            if (PageSessions.Visibility == Visibility.Visible) BuildPlay();
             if (PagePhone.Visibility == Visibility.Visible) UpdatePhone();
         };
         _appsTimer.Start();
@@ -122,7 +128,7 @@ public partial class ControlPanel : Window
         PagePhone.Visibility = NavPhone.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         if (NavLab.IsChecked == true) { _labCount = -1; RefreshLab(); }
         if (NavHealth.IsChecked == true) BuildHealth();
-        if (NavNet.IsChecked == true) { BuildSpeed(); UpdateDual(); }
+        if (NavNet.IsChecked == true) { BuildSpeed(); UpdateDual(); BuildDownloads(); }
         if (NavTools.IsChecked == true) { BuildStartup(); UpdateShaderInfo(); }
         if (NavPhone.IsChecked == true) UpdatePhone();
         if (NavGeneral.IsChecked == true) RefreshUpdate();
@@ -345,6 +351,8 @@ public partial class ControlPanel : Window
         DualSwitch.IsChecked = S.DualNetEnabled;
         DualPauseSwitch.IsChecked = S.DualNetPauseInGame;
         PhoneSwitch.IsChecked = S.PhoneEnabled;
+        RemoteSwitch.IsChecked = S.PhoneRemote;
+        DlAlertSwitch.IsChecked = S.DownloadDoneAlert;
         BuildColorGrid();
         _loading = false;
     }
@@ -569,14 +577,84 @@ public partial class ControlPanel : Window
         var sp = new StackPanel();
         sp.Children.Add(H2("آخر 7 أيام"));
         var tiles = new UniformGrid { Columns = 4 };
-        tiles.Children.Add(Stat2("وقت اللعب", Insights.Hours(w.Minutes),
-            w.PrevMinutes > 0 ? (w.Minutes >= w.PrevMinutes ? $"▲ أكتر من الأسبوع الماضي ({Insights.Hours(w.PrevMinutes)})" : $"▼ أقل من الأسبوع الماضي ({Insights.Hours(w.PrevMinutes)})") : $"{w.Sessions} جلسات"));
+        double weekMinutes = _host.Play.Summarize().Buckets.First(b => b.Label == "آخر 7 أيام").Minutes; // same number as the play-time card
+        tiles.Children.Add(Stat2("وقت اللعب", Insights.Hours(weekMinutes),
+            w.PrevMinutes > 0 ? (weekMinutes >= w.PrevMinutes ? $"▲ أكتر من الأسبوع الماضي ({Insights.Hours(w.PrevMinutes)})" : $"▼ أقل من الأسبوع الماضي ({Insights.Hours(w.PrevMinutes)})") : $"{w.Sessions} جلسات"));
         tiles.Children.Add(Stat2("أكتر لعبة", w.TopGame ?? "—", Insights.Hours(w.TopGameMinutes)));
         tiles.Children.Add(Stat2("متوسط الفريمات", w.AvgFps is double f ? $"{f:0} FPS" : "—", $"تقطيع {w.Stutters} مرة"));
         tiles.Children.Add(Stat2("أعلى حرارة", $"{w.MaxGpuTemp:0}° / {w.MaxCpuTemp:0}°", "الكرت / المعالج"));
         sp.Children.Add(tiles);
         if (w.PingSpikes > 0) sp.Children.Add(Dim($"البينغ عِلي {w.PingSpikes} مرات هالأسبوع.").WithMargin(0, 8, 0, 0));
         return CardOf(sp, new Thickness(0, 0, 0, 12));
+    }
+
+    // ---------- Play time (Sessions page) ----------
+
+    void BuildPlay()
+    {
+        if (PlayBody == null) return;
+        var p = _host.Play.Summarize();
+        PlayBody.Children.Clear();
+        var head = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
+        var since = Dim($"من {p.Since:yyyy/MM/dd}");
+        since.VerticalAlignment = VerticalAlignment.Center;
+        DockPanel.SetDock(since, Dock.Right);
+        head.Children.Add(since);
+        head.Children.Add(H2("⏱ ساعات اللعب").WithMargin(0, 0, 0, 0));
+        PlayBody.Children.Add(head);
+        var tiles = new UniformGrid { Columns = 4 };
+        void Add(string label, double minutes, string? game)
+        {
+            var el = (FrameworkElement)Stat2(label, minutes < 1 ? "—" : Insights.Hours(minutes), game);
+            el.Margin = new Thickness(0, 0, 12, 12);
+            tiles.Children.Add(el);
+        }
+        Add(p.SessionLive ? "🟢 الجلسة الحالية" : "آخر جلسة", p.SessionMinutes, p.SessionGame);
+        foreach (var b in p.Buckets) Add(b.Label, b.Minutes, b.TopGame);
+        PlayBody.Children.Add(tiles);
+        PlayBody.Children.Add(Dim("بتنحسب كل دقيقة اللعبة فيها شغّالة، حتى الجلسات القصيرة. تحت كل رقم: أكتر لعبة لعبتها بهالفترة."));
+    }
+
+    // ---------- Store downloads (Network page) ----------
+
+    void BuildDownloads()
+    {
+        if (DlBody == null) return;
+        DlBody.Children.Clear();
+        var list = _host.Downloads.Current;
+        if (list.Length == 0)
+        {
+            DlBody.Children.Add(Dim("ما في تحميل هلق. لما Steam أو Epic أو أي متجر تاني ينزّل لعبة أو تحديث، بيطلع هون قديش نزل والسرعة. وبستيم كمان النسبة والحجم والوقت الباقي."));
+            return;
+        }
+        foreach (var d in list)
+        {
+            var sp = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
+            var top = new DockPanel();
+            var pct = new TextBlock { Text = d.Pct is double p ? $"{p:0}%" : "", FontWeight = FontWeights.SemiBold, FontSize = 15, Foreground = (Brush)FindResource("Accent"), FlowDirection = FlowDirection.LeftToRight };
+            DockPanel.SetDock(pct, Dock.Right);
+            top.Children.Add(pct);
+            string title = d.Title ?? d.Store;
+            top.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, FontSize = 15, TextTrimming = TextTrimming.CharacterEllipsis, FlowDirection = UiExt.DirectionOf(title), HorizontalAlignment = HorizontalAlignment.Left });
+            sp.Children.Add(top);
+            if (d.Pct is double pp)
+                sp.Children.Add(new ProgressBar { Style = (Style)FindResource("Meter"), Maximum = 100, Value = pp, Height = 8, Margin = new Thickness(0, 6, 0, 4), FlowDirection = FlowDirection.LeftToRight, Foreground = (Brush)FindResource("Accent") });
+            // Each piece gets its own direction, so Arabic and "18.3 GB / 43.5 GB" don't scramble each other.
+            var parts = new List<string> { d.State, d.Store,
+                d.Total is long t ? $"{DownloadWatcher.Size(d.Done)} / {DownloadWatcher.Size(t)}" : $"{DownloadWatcher.Size(d.Done)}" };
+            if (d.Bps > 0) parts.Add(DownloadWatcher.Speed(d.Bps));
+            if (d.Eta is TimeSpan e) parts.Add("باقي " + DownloadWatcher.Eta(e));
+            var meta = new WrapPanel();
+            for (int i = 0; i < parts.Count; i++)
+            {
+                if (i > 0) meta.Children.Add(Dim(" · "));
+                var tb = Dim(parts[i]);
+                tb.FlowDirection = UiExt.DirectionOf(parts[i]);
+                meta.Children.Add(tb);
+            }
+            sp.Children.Add(meta);
+            DlBody.Children.Add(sp);
+        }
     }
 
     UIElement Stat2(string label, string value, string? sub)
@@ -854,14 +932,47 @@ public partial class ControlPanel : Window
 
     string? _qrFor;
 
-    void UpdatePhone()
+    void Remote_Click(object sender, RoutedEventArgs e)
+    {
+        _host.SetPhoneRemote(RemoteSwitch.IsChecked == true);
+        UpdatePhone();
+    }
+
+    void NewLink_Click(object sender, RoutedEventArgs e)
+    {
+        _host.NewPhoneLink();
+        _qrFor = null;
+        UpdatePhone();
+    }
+
+    void DlAlert_Click(object sender, RoutedEventArgs e)
+    {
+        S.DownloadDoneAlert = DlAlertSwitch.IsChecked == true;
+        _host.SettingsChanged(false);
+    }
+
+    public void UpdatePhone()
     {
         if (PhoneOnPanel == null) return;
         var phone = _host.Phone;
+        RemotePanel.Visibility = phone.Running ? Visibility.Visible : Visibility.Collapsed;
         PhoneOnPanel.Visibility = phone.Running ? Visibility.Visible : Visibility.Collapsed;
         if (!phone.Running) return;
-        var url = phone.Url;
-        if (url == null) { PhoneUrl.Text = "ما لقيت عنوان الجهاز على الشبكة المحلية."; return; }
+        var tunnel = _host.Tunnel;
+        bool remote = S.PhoneRemote;
+        RemoteStatus.Visibility = remote && tunnel.Status != "" ? Visibility.Visible : Visibility.Collapsed;
+        RemoteStatus.Text = tunnel.Status;
+        PhoneTips.Text = remote
+            ? "• هالرابط بيفتح من أي مكان: نت الموبايل أو أي واي فاي.\n• بيتغيّر كل ما يرجع البرنامج يشتغل (مثلاً بعد ما تطفي الجهاز)، فامسح الكود من جديد.\n• فيه رمز سري: لا تبعته لحدا. إذا وصل لحدا، اكبس «غيّر الرابط»."
+            : "• لازم الموبايل والكمبيوتر على نفس الشبكة.\n• إذا الـVPN شغّال، فعّل خيار «السماح بالشبكة المحلية» (Allow LAN) فيه، وإلا الموبايل ما رح يوصل.\n• الرابط فيه رمز خاص فيك، فما حدا غيرك على الشبكة بيعرفه.";
+        var url = remote ? tunnel.Url : phone.Url;
+        if (url == null)
+        {
+            PhoneUrl.Text = remote ? "عم جهّز الرابط…" : "ما لقيت عنوان الجهاز على الشبكة المحلية.";
+            PhoneQr.Source = null;
+            _qrFor = null;
+            return;
+        }
         PhoneUrl.Text = url;
         int viewers = phone.Viewers;
         PhoneViewers.Text = viewers > 0 ? $"📱 في {viewers} جهاز فاتح الشاشة هلق" : "ما في موبايل فاتحها هلق.";
@@ -1111,6 +1222,7 @@ public partial class ControlPanel : Window
 
     void BuildSessions()
     {
+        BuildPlay();
         SessionList.Children.Clear();
         if (WeeklyCard() is { } week)
         {
