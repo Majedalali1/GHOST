@@ -230,16 +230,20 @@ public sealed class OverlayWindow : Window
         }
 
         // Network
-        _net.Name.Text = (net.Wifi ? "Wi-Fi" : "Ethernet") + (net.Vpn != null ? " · VPN" : "");
+        var ping = net.Active(s);
+        _net.Name.Text = (net.Wifi ? "Wi-Fi" : "Ethernet") + (net.Vpn != null ? " · VPN" : "") + (ping.Game ? " · Game server" : "");
         var (dv, du) = Rate(net.DownBps);
         var (uv, uu) = Rate(net.UpBps);
         _net.Cells[0].Set(dv, du, prefix: "↓ ");
         _net.Cells[1].Set(uv, uu, prefix: "↑ ");
-        if (net.PingMs is double p) _net.Cells[2].Set(p.ToString("0"), " ms", PingColor(p, s.PingWarnMs));
-        else _net.Cells[2].Set(string.IsNullOrEmpty(net.PingHost) ? null : "✕", " ping", Hot);
-        if (net.LossPct >= 1) _net.Cells[3].Set(net.LossPct.ToString("0"), "% loss", net.LossPct >= 10 ? Hot : Warm);
+        // 🎮 = ping to the game's own server, ≈ = estimated via the last router before it
+        string pre = ping.Game ? (ping.Approx ? "🎮≈" : "🎮 ") : "";
+        if (ping.Ms is double p) _net.Cells[2].Set(p.ToString("0"), " ms", PingColor(p, s.PingWarnMs), pre);
+        else if (ping.Measuring) _net.Cells[2].Set("…", " ms", prefix: pre);
+        else _net.Cells[2].Set(string.IsNullOrEmpty(net.PingHost) ? null : "✕", " ping", Hot, pre);
+        if (ping.LossPct >= 1) _net.Cells[3].Set(ping.LossPct.ToString("0"), "% loss", ping.LossPct >= 10 ? Hot : Warm);
         else if (_horizontal) _net.Cells[3].Clear();
-        else _net.Cells[3].Set(net.Jitter >= 1 ? net.Jitter.ToString("0") : "0", " jit");
+        else _net.Cells[3].Set(ping.Jitter >= 1 ? ping.Jitter.ToString("0") : "0", " jit");
 
         _warn.Visibility = warning == null ? Visibility.Collapsed : Visibility.Visible;
         if (warning != null) _warnText.Text = warning;

@@ -16,6 +16,11 @@ public interface IHudHost
     Settings Settings { get; }
     HwSnapshot Hw { get; }
     bool PawnIoInstalled { get; }
+    NetSnapshot Net { get; }
+    GameBoost Boost { get; }
+    SessionTracker Sessions { get; }
+    List<CheckResult> RunSystemCheck();
+    void ShowReport(SessionStats s);
     /// <summary>Saves settings and refreshes the HUD; rebuildLook = colors/layout/size changed.</summary>
     void SettingsChanged(bool rebuildLook);
     bool StartupEnabled();
@@ -62,7 +67,7 @@ public partial class ControlPanel : Window
         LoadValues();
         NavApps.IsChecked = true;
 
-        _appsTimer.Tick += (_, _) => RefreshApps();
+        _appsTimer.Tick += (_, _) => { RefreshApps(); UpdateGameServerText(); };
         _appsTimer.Start();
         Loaded += (_, _) => RefreshApps();
         Closed += (_, _) => _appsTimer.Stop();
@@ -91,13 +96,23 @@ public partial class ControlPanel : Window
         PageLook.Visibility = NavLook.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageAlerts.Visibility = NavAlerts.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageGeneral.Visibility = NavGeneral.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PageBoost.Visibility = NavBoost.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PageCheck.Visibility = NavCheck.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PageSessions.Visibility = NavSessions.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         if (NavGeneral.IsChecked == true) BuildGamesList();
-        if (NavApps.IsChecked == true) RefreshApps();
+        if (NavApps.IsChecked == true || NavBoost.IsChecked == true) RefreshApps();
+        if (NavBoost.IsChecked == true) { BuildFreezeList(); UpdateBoostStatus(); }
+        if (NavCheck.IsChecked == true && !_checkedOnce) RunCheck();
+        if (NavSessions.IsChecked == true) BuildSessions();
     }
 
     public void ShowPage(string page)
     {
-        (page switch { "look" => NavLook, "alerts" => NavAlerts, "general" => NavGeneral, _ => NavApps }).IsChecked = true;
+        (page switch
+        {
+            "look" => NavLook, "alerts" => NavAlerts, "general" => NavGeneral,
+            "boost" => NavBoost, "check" => NavCheck, "sessions" => NavSessions, _ => NavApps,
+        }).IsChecked = true;
     }
 
     // ---------- Build ----------
@@ -282,10 +297,19 @@ public partial class ControlPanel : Window
         foreach (RadioButton rb in FpsWarnPanel.Children) rb.IsChecked = (int)rb.Tag == S.FpsWarn;
         foreach (RadioButton rb in PingWarnPanel.Children) rb.IsChecked = (int)rb.Tag == S.PingWarnMs;
         PingHostBox.Text = S.PingHost;
+        PingModeAuto.IsChecked = S.PingMode != "Fixed";
+        PingModeFixed.IsChecked = S.PingMode == "Fixed";
+        UpdateGameServerText();
         ModeAuto.IsChecked = S.Mode == DisplayMode.Auto;
         ModeAlways.IsChecked = S.Mode == DisplayMode.Always;
         ModeOff.IsChecked = S.Mode == DisplayMode.Off;
         StartupSwitch.IsChecked = _host.StartupEnabled();
+        BoostEnabledSwitch.IsChecked = S.BoostEnabled;
+        BoostPrioritySwitch.IsChecked = S.BoostPriority;
+        BoostDownloadsSwitch.IsChecked = S.BoostFreezeDownloaders;
+        BoostPrioritySwitch.IsEnabled = BoostDownloadsSwitch.IsEnabled = S.BoostEnabled;
+        StutterSwitch.IsChecked = S.StutterAlerts;
+        ReportSwitch.IsChecked = S.ShowSessionReport;
         BuildColorGrid();
         _loading = false;
     }
@@ -331,6 +355,35 @@ public partial class ControlPanel : Window
     }
 
     // ---------- Alerts ----------
+
+    void PingMode_Checked(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        S.PingMode = PingModeFixed.IsChecked == true ? "Fixed" : "Auto";
+        _host.SettingsChanged(false);
+        UpdateGameServerText();
+    }
+
+    void UpdateGameServerText()
+    {
+        if (GameServerText == null) return;
+        var n = _host.Net;
+        string host = S.PingHost;
+        if (S.PingMode == "Fixed")
+            GameServerText.Text = $"البينغ دايماً لـ {host}.";
+        else if (n.GameServer == null)
+            GameServerText.Text = $"ما في لعبة شغّالة هلق، فالبينغ لـ {host}. أول ما تفوت عاللعبة بيلقط سيرفرها لحاله.";
+        else if (n.GameUnreachable)
+            GameServerText.Text = $"🎮 سيرفر اللعبة: {n.GameServer} — ما بيرد عالبينغ ولا أي نقطة قبله، فعم نعرض بينغ {host} بداله.";
+        else if (n.GameMeasuring)
+            GameServerText.Text = $"🎮 سيرفر اللعبة: {n.GameServer} — عم نقيس…";
+        else
+        {
+            var v = n.Active(S);
+            GameServerText.Text = $"🎮 سيرفر اللعبة: {n.GameServer} — {(v.Ms is double ms ? $"{ms:0} ms" : "ما في رد")}"
+                + (n.GameApprox ? "  (≈ تقريبي: السيرفر ما بيرد عالبينغ، فعم نقيس لآخر نقطة قبله)" : "");
+        }
+    }
 
     void PingHost_KeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) SaveHost(); }
     void SaveHost_Click(object sender, RoutedEventArgs e) => SaveHost();
@@ -398,19 +451,232 @@ public partial class ControlPanel : Window
 
     void Exit_Click(object sender, RoutedEventArgs e) => _host.ExitApp();
 
+    // ---------- Game mode ----------
+
+    void BoostSwitch_Click(object sender, RoutedEventArgs e)
+    {
+        S.BoostEnabled = BoostEnabledSwitch.IsChecked == true;
+        S.BoostPriority = BoostPrioritySwitch.IsChecked == true;
+        S.BoostFreezeDownloaders = BoostDownloadsSwitch.IsChecked == true;
+        S.StutterAlerts = StutterSwitch.IsChecked == true;
+        S.ShowSessionReport = ReportSwitch.IsChecked == true;
+        BoostPrioritySwitch.IsEnabled = BoostDownloadsSwitch.IsEnabled = S.BoostEnabled;
+        _host.SettingsChanged(false);
+        UpdateBoostStatus();
+    }
+
+    Border Chip(string text, string glyph, Brush bg, Action onClick, string? tooltip = null)
+    {
+        var sp = new StackPanel { Orientation = Orientation.Horizontal };
+        sp.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
+        sp.Children.Add(new TextBlock
+        {
+            Text = glyph, FontFamily = (FontFamily)FindResource("IconFont"), FontSize = 10, Margin = new Thickness(8, 1, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center, Opacity = 0.8,
+        });
+        var chip = new Border
+        {
+            Background = bg, CornerRadius = new CornerRadius(14), Padding = new Thickness(12, 5, 10, 5), Margin = new Thickness(0, 0, 6, 6),
+            Cursor = Cursors.Hand, Child = sp, ToolTip = tooltip,
+        };
+        chip.MouseLeftButtonUp += (_, _) => onClick();
+        return chip;
+    }
+
+    void BuildFreezeList()
+    {
+        FreezeList.Children.Clear();
+        if (S.BoostFreezeApps.Count == 0)
+        {
+            FreezeList.Children.Add(new TextBlock { Text = "ما في برامج مختارة. اختار من تحت (مثلاً المتصفح).", Style = (Style)FindResource("DimText") });
+            return;
+        }
+        foreach (var name in S.BoostFreezeApps.ToList())
+            FreezeList.Children.Add(Chip(name, "", (Brush)FindResource("Accent"), () =>
+            {
+                S.BoostFreezeApps.Remove(name);
+                _host.SettingsChanged(false);
+                BuildFreezeList();
+                BuildFreezeCandidates();
+            }, "شيله من القائمة"));
+    }
+
+    void BuildFreezeCandidates()
+    {
+        FreezeCandidates.Children.Clear();
+        var candidates = _apps
+            .Where(a => a.HasWindow && !GameBoost.NeverFreeze.Contains(a.Key) && !S.BoostFreezeApps.Contains(a.Key, StringComparer.OrdinalIgnoreCase))
+            .OrderByDescending(a => a.RamBytes).Take(14).ToList();
+        if (candidates.Count == 0)
+        {
+            FreezeCandidates.Children.Add(new TextBlock { Text = _apps.Count == 0 ? "عم نجمع البرامج…" : "ما في برامج تانية مفتوحة.", Style = (Style)FindResource("DimText") });
+            return;
+        }
+        foreach (var a in candidates)
+            FreezeCandidates.Children.Add(Chip($"{a.Name}  ·  {Gb(a.RamBytes)}", "", (Brush)FindResource("Card2"), () =>
+            {
+                S.BoostFreezeApps.Add(a.Key);
+                _host.SettingsChanged(false);
+                BuildFreezeList();
+                BuildFreezeCandidates();
+            }, a.Key));
+    }
+
+    void UpdateBoostStatus()
+    {
+        if (BoostStatus == null) return;
+        if (!S.BoostEnabled) { BoostStatus.Text = "وضع اللعب مطفي."; return; }
+        var b = _host.Boost;
+        if (b.Active)
+        {
+            var frozen = b.FrozenNames.ToList();
+            BoostStatus.Text = "⚡ شغّال هلق مع اللعبة" + (frozen.Count > 0 ? " · مجمّد: " + string.Join("، ", frozen) : "");
+        }
+        else BoostStatus.Text = "⏳ جاهز — رح يشتغل لحاله أول ما تفتح لعبة.";
+    }
+
+    // ---------- System check ----------
+
+    bool _checkedOnce;
+
+    void RunCheck_Click(object sender, RoutedEventArgs e) => RunCheck();
+
+    async void RunCheck()
+    {
+        _checkedOnce = true;
+        RunCheckButton.IsEnabled = false;
+        CheckSummary.Text = "عم نفحص…";
+        CheckList.Children.Clear();
+        try
+        {
+            var results = await Task.Run(_host.RunSystemCheck);
+            int ok = results.Count(r => r.Level == CheckLevel.Ok);
+            int warn = results.Count(r => r.Level == CheckLevel.Warn);
+            int info = results.Count(r => r.Level == CheckLevel.Info);
+            CheckSummary.Text = warn == 0
+                ? $"✅ كلشي تمام — {ok} فحص ناجح" + (info > 0 ? $" و{info} ملاحظات" : "")
+                : (warn == 1 ? "⚠️ شغلة وحدة محتاجة انتباه" : $"⚠️ {warn} شغلات محتاجة انتباه") + $" · ✅ {ok} تمام" + (info > 0 ? $" · ℹ️ {info} ملاحظات" : "");
+            foreach (var r in results) CheckList.Children.Add(BuildCheckRow(r));
+        }
+        catch (Exception ex) { CheckSummary.Text = "ما زبط الفحص: " + ex.Message; }
+        finally { RunCheckButton.IsEnabled = true; }
+    }
+
+    UIElement BuildCheckRow(CheckResult r)
+    {
+        var (glyph, color) = r.Level switch
+        {
+            CheckLevel.Warn => ("", "#FFC857"),
+            CheckLevel.Info => ("", "#60A5FA"),
+            _ => ("", "#34D399"),
+        };
+        var row = new DockPanel();
+        var icon = new Border
+        {
+            Width = 30, Height = 30, CornerRadius = new CornerRadius(8), Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Top,
+            Background = OverlayWindow.B("#22" + color.TrimStart('#')),
+            Child = new TextBlock
+            {
+                Text = glyph, FontFamily = (FontFamily)FindResource("IconFont"), FontSize = 14, Foreground = OverlayWindow.B(color),
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            },
+        };
+        DockPanel.SetDock(icon, Dock.Left);
+        row.Children.Add(icon);
+
+        if (r.Fix != null && r.FixLabel != null)
+        {
+            var result = new TextBlock { Style = (Style)FindResource("DimText"), VerticalAlignment = VerticalAlignment.Center, MaxWidth = 220, Margin = new Thickness(12, 0, 0, 0) };
+            var fix = new Button { Style = (Style)FindResource("Primary"), Content = r.FixLabel, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+            var fixHost = new Grid();
+            fixHost.Children.Add(fix);
+            DockPanel.SetDock(fixHost, Dock.Right);
+            row.Children.Add(fixHost);
+            var apply = r.Fix;
+            fix.Click += async (_, _) =>
+            {
+                fix.IsEnabled = false;
+                string msg;
+                try { msg = await Task.Run(apply); }
+                catch (Exception ex) { msg = "ما زبط: " + ex.Message; }
+                fixHost.Children.Clear();
+                result.Text = msg;
+                fixHost.Children.Add(result);
+            };
+        }
+
+        var text = new StackPanel();
+        text.Children.Add(new TextBlock { Text = r.Title, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+        text.Children.Add(new TextBlock { Text = r.Detail, Style = (Style)FindResource("DimText"), Margin = new Thickness(0, 3, 0, 0) });
+        row.Children.Add(text);
+
+        return new Border
+        {
+            Background = (Brush)FindResource("Card"),
+            BorderBrush = r.Level == CheckLevel.Warn ? OverlayWindow.B("#55FFC857") : (Brush)FindResource("Stroke"),
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 12, 14, 12),
+            Margin = new Thickness(0, 0, 0, 8), Child = row,
+        };
+    }
+
+    // ---------- Sessions ----------
+
+    void BuildSessions()
+    {
+        SessionList.Children.Clear();
+        var list = _host.Sessions.History;
+        if (list.Count == 0)
+        {
+            SessionList.Children.Add(new TextBlock
+            {
+                Text = "لسا ما في جلسات. العب أي لعبة أكتر من دقيقتين وبتطلع هون.",
+                Style = (Style)FindResource("DimText"), Margin = new Thickness(18, 12, 18, 12),
+            });
+            return;
+        }
+        foreach (var s in list.Take(60))
+        {
+            var g = new Grid { Margin = new Thickness(18, 8, 18, 8) };
+            foreach (var w in new[] { -1.0, 90, 90, 80 })
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = w < 0 ? new GridLength(1, GridUnitType.Star) : new GridLength(w) });
+            var name = new StackPanel();
+            name.Children.Add(new TextBlock { Text = s.Game, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+            name.Children.Add(new TextBlock { Text = $"{s.Start:yyyy/MM/dd · HH:mm} · {s.Minutes:0} دقيقة", Style = (Style)FindResource("DimText") });
+            g.Children.Add(name);
+            UIElement Stat(string v, string label, int col)
+            {
+                var sp = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                sp.Children.Add(new TextBlock { Text = v, FontWeight = FontWeights.SemiBold, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Right });
+                sp.Children.Add(new TextBlock { Text = label, Style = (Style)FindResource("DimText") });
+                Grid.SetColumn(sp, col);
+                return sp;
+            }
+            g.Children.Add(Stat($"{s.AvgFps:0}", "متوسط FPS", 1));
+            g.Children.Add(Stat($"{s.Low1:0}", "\u202A1% low\u202C", 2));
+            g.Children.Add(Stat($"{s.Stutters}", "تقطيع", 3));
+            var row = new Border { Child = g, Background = Brushes.Transparent, CornerRadius = new CornerRadius(8), Margin = new Thickness(6, 0, 6, 0), Cursor = Cursors.Hand };
+            row.MouseEnter += (_, _) => row.Background = (Brush)FindResource("Card2");
+            row.MouseLeave += (_, _) => row.Background = Brushes.Transparent;
+            var session = s;
+            row.MouseLeftButtonUp += (_, _) => _host.ShowReport(session);
+            SessionList.Children.Add(row);
+        }
+    }
+
     // ---------- Apps (RAM / VRAM) ----------
 
     void Sort_Checked(object sender, RoutedEventArgs e) { if (AppList != null) RenderApps(); }
 
     async void RefreshApps()
     {
-        if (_refreshing || !IsVisible || PageApps.Visibility != Visibility.Visible) return;
+        if (_refreshing || !IsVisible || (PageApps.Visibility != Visibility.Visible && PageBoost.Visibility != Visibility.Visible)) return;
         _refreshing = true;
         try
         {
             var apps = await Task.Run(ProcessMonitor.Snapshot);
             _apps = apps;
-            RenderApps();
+            if (PageApps.Visibility == Visibility.Visible) RenderApps();
+            if (PageBoost.Visibility == Visibility.Visible) { BuildFreezeCandidates(); UpdateBoostStatus(); }
         }
         catch { }
         finally { _refreshing = false; }

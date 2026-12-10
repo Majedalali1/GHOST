@@ -14,6 +14,8 @@ public sealed class Settings
     public double Scale { get; set; } = 1.0;
     public double BackgroundOpacity { get; set; } = 0.55;
     public string PingHost { get; set; } = "1.1.1.1";
+    /// <summary>"Auto" = ping the game's own server while playing (PingHost otherwise); "Fixed" = always PingHost.</summary>
+    public string PingMode { get; set; } = "Auto";
     public int PingWarnMs { get; set; } = 200;
     /// <summary>Warn when FPS stays under this (0 = off).</summary>
     public int FpsWarn { get; set; } = 60;
@@ -30,6 +32,21 @@ public sealed class Settings
     public bool ShowCpu { get; set; } = true;
     public bool ShowNet { get; set; } = true;
     public HudColors Colors { get; set; } = new();
+
+    // ---- Game mode (automatic while a game runs) ----
+    public bool BoostEnabled { get; set; } = true;
+    /// <summary>Give the game "High" CPU priority.</summary>
+    public bool BoostPriority { get; set; } = true;
+    /// <summary>Freeze known background downloaders/sync apps (OneDrive, torrents…) while they pull bandwidth.</summary>
+    public bool BoostFreezeDownloaders { get; set; } = true;
+    /// <summary>Apps (process names) to freeze for the whole game session, chosen by the user.</summary>
+    public List<string> BoostFreezeApps { get; set; } = new();
+
+    // ---- Stutter detector & session report ----
+    public bool StutterAlerts { get; set; } = true;
+    public bool ShowSessionReport { get; set; } = true;
+    /// <summary>Exe paths of games seen recently (the system check looks at which drive they're on).</summary>
+    public List<string> RecentGames { get; set; } = new();
 
     static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "GameHUD");
     public static readonly string FilePath = Path.Combine(Dir, "settings.json");
@@ -112,7 +129,16 @@ public static class ProcessNames
         ["gamingservices"] = "Xbox Gaming Services",
     };
 
-    public static string Name(int pid) => Get(pid).Name;
+    /// <summary>Cheap: process name only (safe to call every second on the UI thread, even for anti-cheat-protected games).</summary>
+    public static string Name(int pid)
+    {
+        lock (Lock)
+            if (Cache.TryGetValue(pid, out var e) && (DateTime.UtcNow - e.Seen).TotalMinutes < 5) return e.Name;
+        if (pid == 4) return "System";
+        if (pid == 0) return "Idle";
+        try { using var p = Process.GetProcessById(pid); return p.ProcessName; }
+        catch { return "pid " + pid; }
+    }
     public static string Friendly(int pid) => Get(pid).Friendly;
 
     static Entry Get(int pid)

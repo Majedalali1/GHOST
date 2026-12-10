@@ -19,7 +19,8 @@ public sealed class EtwService : IDisposable
     static readonly Guid D3D9 = new("783ACA0A-790E-4D7F-8451-AA850511C6B9");
     static readonly Guid DXGKRNL = new("802EC45A-1E99-4B83-9920-87C98277BA9D");
     static readonly Guid KNET = new("7DD42A49-5329-4832-8DFD-43D979153A88");
-    const string SessionName = "GameHUD-Session";
+    /// <summary>Test runs use their own session so they don't stop the running app's one.</summary>
+    public static string SessionName = "GameHUD-Session";
     const double KeepMs = 12_000;
 
     TraceEventSession? _session;
@@ -34,6 +35,11 @@ public sealed class EtwService : IDisposable
 
     Dictionary<int, (long Rx, long Tx)> _net = new();
     readonly object _netLock = new();
+
+    /// <summary>The game's pid; we remember which internet servers it talks to (to ping the game server).</summary>
+    public volatile int WatchPid;
+    public string? AddrTypeSample; // diagnostics for --nettest
+    Dictionary<(IPAddress Ip, bool Udp), long> _endpoints = new();
 
     public void Start()
     {
@@ -76,7 +82,9 @@ public sealed class EtwService : IDisposable
             bool send = id is 10 or 26 or 42 or 58;
             bool recv = id is 11 or 27 or 43 or 59;
             if (!send && !recv) return;
-            if (IsLoopback(e.PayloadByName("daddr")) || IsLoopback(e.PayloadByName("saddr"))) return;
+            object? daddr = e.PayloadByName("daddr"), saddr = e.PayloadByName("saddr");
+            if (AddrTypeSample == null && daddr != null) AddrTypeSample = daddr.GetType().Name + " = " + daddr;
+            if (IsLoopback(daddr) || IsLoopback(saddr)) return;
             int pid = ToInt(e.PayloadByName("PID")) ?? e.ProcessID;
             long size = ToInt(e.PayloadByName("size")) ?? 0;
             if (pid <= 0 || size <= 0) return;
@@ -84,6 +92,22 @@ public sealed class EtwService : IDisposable
             {
                 _net.TryGetValue(pid, out var cur);
                 _net[pid] = send ? (cur.Rx, cur.Tx + size) : (cur.Rx + size, cur.Tx);
+            }
+            if (pid == WatchPid)
+            {
+                // Whichever side isn't this PC is the server.
+                var a = NetUtil.ToIp(daddr);
+                var b = NetUtil.ToIp(saddr);
+                var remote = a != null && !NetUtil.IsLocal(a) ? a : b;
+                if (remote != null && NetUtil.IsPublic(remote))
+                {
+                    bool udp = id is 42 or 43 or 58 or 59;
+                    lock (_netLock)
+                    {
+                        _endpoints.TryGetValue((remote, udp), out long n);
+                        _endpoints[(remote, udp)] = n + 1;
+                    }
+                }
             }
         }
         else if (g == DXGI) { if (id is 42 or 55) AddPresent(e.ProcessID, 0, e.TimeStamp); }
@@ -151,11 +175,43 @@ public sealed class EtwService : IDisposable
         return new FpsStats(fps, 1000.0 / fps, low1);
     }
 
+    /// <summary>Frames the game showed after <paramref name="sinceMs"/>: (time it appeared, how long it took), in ms.</summary>
+    public List<(double At, double FrameMs)> FramesSince(int pid, double sinceMs)
+    {
+        double[] ts;
+        lock (_presentLock)
+        {
+            if (!_presents.TryGetValue(pid, out var arr)) return new();
+            double now = NowMs;
+            var b = arr.FirstOrDefault(x => x.Q.Count > 1 && now - x.Last < 3000);
+            if (b == null) return new();
+            ts = b.Q.ToArray();
+        }
+        var list = new List<(double, double)>();
+        for (int i = 1; i < ts.Length; i++)
+            if (ts[i] > sinceMs && ts[i] - ts[i - 1] > 0)
+                list.Add((ts[i], ts[i] - ts[i - 1]));
+        return list;
+    }
+
+    public static double Now => NowMs;
+
     public List<(int Pid, double Fps)> TopPresenters()
     {
         List<int> pids;
         lock (_presentLock) pids = _presents.Keys.ToList();
         return pids.Select(p => (p, GetFps(p).Fps ?? 0)).Where(x => x.Item2 > 0).OrderByDescending(x => x.Item2).Take(6).ToList();
+    }
+
+    /// <summary>Packets the watched game exchanged per server since the previous call.</summary>
+    public Dictionary<(IPAddress Ip, bool Udp), long> DrainEndpoints()
+    {
+        lock (_netLock)
+        {
+            var d = _endpoints;
+            _endpoints = new();
+            return d;
+        }
     }
 
     /// <summary>Returns bytes per process since the previous call.</summary>

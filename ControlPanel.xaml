@@ -38,6 +38,9 @@
 
                 <StackPanel>
                     <RadioButton x:Name="NavApps" Style="{StaticResource Nav}" Tag="&#xE9D9;" Content="البرامج والذاكرة" GroupName="nav" Checked="Nav_Checked"/>
+                    <RadioButton x:Name="NavBoost" Style="{StaticResource Nav}" Tag="&#xE945;" Content="وضع اللعب" GroupName="nav" Checked="Nav_Checked"/>
+                    <RadioButton x:Name="NavCheck" Style="{StaticResource Nav}" Tag="&#xE9F9;" Content="فحص الجهاز" GroupName="nav" Checked="Nav_Checked"/>
+                    <RadioButton x:Name="NavSessions" Style="{StaticResource Nav}" Tag="&#xE81C;" Content="الجلسات" GroupName="nav" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavLook" Style="{StaticResource Nav}" Tag="&#xE790;" Content="الشكل والألوان" GroupName="nav" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavAlerts" Style="{StaticResource Nav}" Tag="&#xEA8F;" Content="التنبيهات" GroupName="nav" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavGeneral" Style="{StaticResource Nav}" Tag="&#xE713;" Content="عام" GroupName="nav" Checked="Nav_Checked"/>
@@ -125,10 +128,99 @@
                     <TextBlock Text="البرامج المهمة لويندوز والتعريفات مخفية من القائمة عشان ما تتسكّر بالغلط. السكّر بيطلب من البرنامج يسكّر متل زر ✕، وإذا ما ردّ خلال ثانيتين بينهيه." Style="{StaticResource DimText}" Margin="4,0,4,16"/>
                 </StackPanel>
 
+                <!-- Game mode -->
+                <StackPanel x:Name="PageBoost" Visibility="Collapsed">
+                    <TextBlock Text="وضع اللعب" Style="{StaticResource H1}"/>
+                    <TextBlock Text="بيشتغل لحاله أول ما تفتح لعبة، وبيرجّع كلشي متل ما كان لما تسكّرها." Style="{StaticResource DimText}" Margin="0,0,0,16"/>
+
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <CheckBox x:Name="BoostEnabledSwitch" Style="{StaticResource Switch}" Click="BoostSwitch_Click">
+                                <StackPanel>
+                                    <TextBlock Text="وضع اللعب التلقائي" FontWeight="SemiBold"/>
+                                    <TextBlock Text="بيشغّل وبيطفّي الخيارين تحت مع اللعبة." Style="{StaticResource DimText}"/>
+                                </StackPanel>
+                            </CheckBox>
+                            <Border Height="1" Background="{StaticResource Stroke}" Margin="0,10"/>
+                            <CheckBox x:Name="BoostPrioritySwitch" Style="{StaticResource Switch}" Click="BoostSwitch_Click">
+                                <StackPanel>
+                                    <TextBlock Text="أولوية عالية للعبة"/>
+                                    <TextBlock Text="لما المعالج يكون مضغوط، ويندوز بيخدم اللعبة قبل باقي البرامج. بيخفّف التقطيع ويحسّن الـ1% low." Style="{StaticResource DimText}"/>
+                                </StackPanel>
+                            </CheckBox>
+                            <CheckBox x:Name="BoostDownloadsSwitch" Style="{StaticResource Switch}" Click="BoostSwitch_Click">
+                                <StackPanel>
+                                    <TextBlock Text="جمّد برامج التنزيل والمزامنة لما تسحب نت"/>
+                                    <TextBlock Text="OneDrive وDropbox وGoogle Drive والتورنت… بيكمّلوا من مكانهم بعد اللعبة. (Steam وEpic بيوقّفوا تنزيلاتهم لحالهم وقت اللعب.)" Style="{StaticResource DimText}"/>
+                                </StackPanel>
+                            </CheckBox>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <TextBlock Text="برامج تتجمّد وقت اللعب" Style="{StaticResource H2}"/>
+                            <TextBlock Text="التجميد مش سكّر: البرنامج بيوقف مكانه وما بياخد معالج ولا نت، وبعد اللعبة بيكمّل من نفس المكان وما بيضيع شي. ما بنجمّد Discord ولا Steam ولا برامج الألعاب لأن اللعبة محتاجتهم." Style="{StaticResource DimText}" Margin="0,0,0,10"/>
+                            <WrapPanel x:Name="FreezeList"/>
+                            <TextBlock Text="ضيف من البرامج المفتوحة هلق:" Style="{StaticResource DimText}" Margin="0,12,0,6"/>
+                            <WrapPanel x:Name="FreezeCandidates"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <TextBlock Text="بعد وخلال اللعب" Style="{StaticResource H2}"/>
+                            <CheckBox x:Name="StutterSwitch" Style="{StaticResource Switch}" Click="BoostSwitch_Click">
+                                <StackPanel>
+                                    <TextBlock Text="نبّهني وقت يصير تقطيع، وقلّي السبب"/>
+                                    <TextBlock Text="مثلاً: «OneDrive استعمل 30% من المعالج بنفس اللحظة»." Style="{StaticResource DimText}"/>
+                                </StackPanel>
+                            </CheckBox>
+                            <CheckBox x:Name="ReportSwitch" Style="{StaticResource Switch}" Click="BoostSwitch_Click">
+                                <StackPanel>
+                                    <TextBlock Text="اعرضلي تقرير لما خلّص لعب"/>
+                                    <TextBlock Text="متوسط الفريمات والتقطيع والحرارة والبينغ، ومقارنة مع المرة الماضية." Style="{StaticResource DimText}"/>
+                                </StackPanel>
+                            </CheckBox>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Background="{StaticResource Card2}" CornerRadius="10" Padding="14,10" Margin="0,0,0,16">
+                        <TextBlock x:Name="BoostStatus" TextWrapping="Wrap"/>
+                    </Border>
+                </StackPanel>
+
+                <!-- System check -->
+                <StackPanel x:Name="PageCheck" Visibility="Collapsed">
+                    <DockPanel Margin="0,0,0,4">
+                        <Button x:Name="RunCheckButton" DockPanel.Dock="Right" Style="{StaticResource Primary}" VerticalAlignment="Top" Click="RunCheck_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE72C;" FontFamily="{StaticResource IconFont}" Margin="0,1,8,0"/>
+                                <TextBlock Text="افحص من جديد"/>
+                            </StackPanel>
+                        </Button>
+                        <StackPanel>
+                            <TextBlock Text="فحص الجهاز" Style="{StaticResource H1}"/>
+                            <TextBlock Text="بيفحص الإعدادات اللي بتأثر فعلاً على الألعاب، وبيصلّح اللي بينصلّح بأمان بكبسة." Style="{StaticResource DimText}"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <TextBlock x:Name="CheckSummary" Margin="0,14,0,12" FontWeight="SemiBold"/>
+                    <StackPanel x:Name="CheckList"/>
+                </StackPanel>
+
+                <!-- Sessions -->
+                <StackPanel x:Name="PageSessions" Visibility="Collapsed">
+                    <TextBlock Text="الجلسات" Style="{StaticResource H1}"/>
+                    <TextBlock Text="كل مرة بتلعب أكتر من دقيقتين بنحفظلك ملخص. اضغط على أي جلسة لتشوف تقريرها." Style="{StaticResource DimText}" Margin="0,0,0,16"/>
+                    <Border Style="{StaticResource CardBox}" Padding="0">
+                        <StackPanel x:Name="SessionList" Margin="0,6"/>
+                    </Border>
+                </StackPanel>
+
                 <!-- Look -->
                 <StackPanel x:Name="PageLook" Visibility="Collapsed">
                     <TextBlock Text="الشكل والألوان" Style="{StaticResource H1}"/>
-                    <TextBlock Text="أي تعديل بيبين فوراً على الشاشة (الـHUD ظاهر طول ما هالنافذة مفتوحة)." Style="{StaticResource DimText}" Margin="0,0,0,16"/>
+                    <TextBlock Text="أي تعديل بيبين فوراً على الشاشة (الـHUD ظاهر طول ما هالنافذة مفتوحة، إلا إذا اخترت «مخفي»)." Style="{StaticResource DimText}" Margin="0,0,0,16"/>
 
                     <Border Style="{StaticResource CardBox}">
                         <StackPanel>
@@ -212,7 +304,19 @@
                                 <StackPanel x:Name="PingWarnPanel" Orientation="Horizontal"/>
                             </Border>
 
-                            <TextBlock Text="سيرفر البينغ" FontWeight="SemiBold" Margin="0,18,0,8"/>
+                            <TextBlock Text="البينغ اللي بيظهر" FontWeight="SemiBold" Margin="0,18,0,8"/>
+                            <Border Style="{StaticResource SegGroup}">
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton x:Name="PingModeAuto" Style="{StaticResource Seg}" Content="تلقائي: سيرفر اللعبة 🎮" GroupName="pingmode" Checked="PingMode_Checked"/>
+                                    <RadioButton x:Name="PingModeFixed" Style="{StaticResource Seg}" Content="سيرفر ثابت دايماً" GroupName="pingmode" Checked="PingMode_Checked"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Background="{StaticResource Card2}" CornerRadius="8" Padding="12,9" Margin="0,10,0,0">
+                                <TextBlock x:Name="GameServerText" TextWrapping="Wrap" Foreground="{StaticResource Text}"/>
+                            </Border>
+                            <TextBlock Text="بالوضع التلقائي البرنامج بيعرف لحاله على أي سيرفر اللعبة متصلة وبيقيس البينغ عليه. إذا السيرفر ما بيرد عالبينغ، بيقيس لآخر نقطة قبله (بتطلع ≈) وهي عادةً بنفس المكان." Style="{StaticResource DimText}" Margin="0,8,0,0"/>
+
+                            <TextBlock Text="السيرفر الثابت (برّا الألعاب، وللمقارنة)" FontWeight="SemiBold" Margin="0,18,0,8"/>
                             <DockPanel>
                                 <Button DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="حفظ" Margin="8,0,0,0" Click="SaveHost_Click"/>
                                 <TextBox x:Name="PingHostBox" FlowDirection="LeftToRight" KeyDown="PingHost_KeyDown"/>

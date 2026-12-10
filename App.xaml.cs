@@ -15,7 +15,7 @@ public partial class App : Application, IHudHost
     Settings _settings = new();
     HardwareService? _hw;
     NetworkService? _net;
-    readonly EtwService _etw = new();
+    EtwService _etw = new();
     OverlayWindow? _overlay;
     ControlPanel? _panel;
     Forms.NotifyIcon? _tray;
@@ -29,6 +29,16 @@ public partial class App : Application, IHudHost
     string? _status;
     DateTime _statusUntil;
     int _ticks;
+    GameBoost? _boost;
+    SessionTracker? _sessions;
+    string? _stutterWarn;
+    DateTime _stutterWarnUntil;
+
+    // Game server detection: which internet server the game exchanges the most packets with.
+    readonly Queue<Dictionary<(System.Net.IPAddress Ip, bool Udp), long>> _endpointHistory = new();
+    int _gamePid;
+    DateTime _gameSeen;
+    System.Net.IPAddress? _gameServer;
 
     const int HK_MODE = 1, HK_DETAILS = 2, HK_GAME = 3, HK_LAYOUT = 4, HK_PANEL = 5;
 
@@ -37,6 +47,17 @@ public partial class App : Application, IHudHost
     public Settings Settings => _settings;
     public HwSnapshot Hw => _hw?.Latest ?? new HwSnapshot();
     public bool PawnIoInstalled => _hw?.PawnIoInstalled ?? true;
+    public NetSnapshot Net => _net?.Latest ?? new NetSnapshot();
+    public GameBoost Boost => _boost!;
+    public SessionTracker Sessions => _sessions!;
+    public List<CheckResult> RunSystemCheck() => SystemCheck.Run(_settings, Net, PawnIoInstalled);
+
+    public void ShowReport(SessionStats s)
+    {
+        var w = new SessionReportWindow(s, _sessions?.Previous(s), _settings);
+        w.Show();
+        w.Activate();
+    }
 
     public void SettingsChanged(bool rebuildLook)
     {
@@ -50,7 +71,9 @@ public partial class App : Application, IHudHost
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        _mutex = new Mutex(true, @"Global\GameHUD_SingleInstance", out bool first);
+        bool testRun = e.Args.Contains("--shots") || e.Args.Contains("--nettest") || e.Args.Contains("--boosttest");
+        if (testRun) EtwService.SessionName = "GameHUD-Test";
+        _mutex = new Mutex(true, testRun ? @"Global\GameHUD_Test" : @"Global\GameHUD_SingleInstance", out bool first);
         if (!first)
         {
             // Already running: ask the running copy to open its window.
@@ -62,10 +85,17 @@ public partial class App : Application, IHudHost
         DispatcherUnhandledException += (_, ex) => { Log(ex.Exception); ex.Handled = true; };
         AppDomain.CurrentDomain.UnhandledException += (_, ex) => Log(ex.ExceptionObject as Exception);
 
+        // Updates are installed by renaming the running exe aside; clean those copies up.
+        foreach (var leftover in new[] { "GameHUD.old.exe", "GameHUD.prev.exe" })
+            try { File.Delete(Path.Combine(AppContext.BaseDirectory, leftover)); } catch { }
+
         _settings = Settings.Load();
+        GameBoost.ResumeLeftovers(); // in case we were closed while apps were frozen
+        _boost = new GameBoost(_settings);
         _hw = new HardwareService();
         _net = new NetworkService(_settings);
         _etw.Start();
+        _sessions = new SessionTracker(_settings, _etw);
 
         _overlay = new OverlayWindow();
         _overlay.ApplyLook(_settings);
@@ -78,11 +108,19 @@ public partial class App : Application, IHudHost
         Native.RegisterHotKey(_overlay.Handle, HK_PANEL, mods, 0x48);   // H
 
         SetupTray();
-        ListenForShowRequests();
+        if (!testRun) ListenForShowRequests();
 
-        _timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
+        // Normal priority: at Background priority a busy dispatcher can starve the timer and freeze the HUD.
+        _timer = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromSeconds(1) };
+        StartWatchdog();
         _timer.Tick += (_, _) => Tick();
         _timer.Start();
+
+        int bt = Array.IndexOf(e.Args, "--boosttest");
+        if (bt >= 0 && bt + 1 < e.Args.Length) { BoostTest(e.Args[bt + 1]); return; }
+
+        int nt = Array.IndexOf(e.Args, "--nettest");
+        if (nt >= 0 && nt + 1 < e.Args.Length) { NetTest(e.Args[nt + 1]); return; }
 
         int shots = Array.IndexOf(e.Args, "--shots");
         if (shots >= 0 && shots + 1 < e.Args.Length) { Screenshots(e.Args[shots + 1]); return; }
@@ -100,7 +138,9 @@ public partial class App : Application, IHudHost
 
     void ListenForShowRequests()
     {
-        var ev = new EventWaitHandle(false, EventResetMode.AutoReset, @"Global\GameHUD_Show");
+        EventWaitHandle ev;
+        try { ev = new EventWaitHandle(false, EventResetMode.AutoReset, @"Global\GameHUD_Show"); }
+        catch (Exception ex) { Log(ex); return; } // only means a second launch can't pop this window open
         var t = new Thread(() =>
         {
             while (ev.WaitOne()) Dispatcher.BeginInvoke(() => OpenPanel());
@@ -110,29 +150,96 @@ public partial class App : Application, IHudHost
 
     // ---------- Main loop ----------
 
+    DateTime _lastTick = DateTime.UtcNow;
+    string _tickStep = "";
+
+    /// <summary>If the 1-second update ever stops, log where it got stuck and kick it again.</summary>
+    void StartWatchdog()
+    {
+        var t = new Thread(() =>
+        {
+            DateTime lastReport = default;
+            while (true)
+            {
+                Thread.Sleep(2000);
+                var stalled = DateTime.UtcNow - _lastTick;
+                if (stalled.TotalSeconds < 6 || _timer?.IsEnabled != true) continue;
+                if ((DateTime.UtcNow - lastReport).TotalSeconds > 60)
+                {
+                    lastReport = DateTime.UtcNow;
+                    Log(new Exception($"HUD update stalled for {stalled.TotalSeconds:0}s (last step: {_tickStep})"));
+                }
+                Dispatcher.BeginInvoke(DispatcherPriority.Send, () => { _timer?.Stop(); _timer?.Start(); Tick(); });
+            }
+        }) { IsBackground = true, Name = "Watchdog" };
+        t.Start();
+    }
+
     void Tick()
     {
         if (_overlay == null || _hw == null || _net == null) return;
+        _lastTick = DateTime.UtcNow;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        _stepLog.Clear();
+        _stepWatch.Restart();
+        _tickStep = "start";
+        try { TickCore(); }
+        finally
+        {
+            Step("end");
+            if (sw.ElapsedMilliseconds > 1500) Log(new Exception($"slow HUD update: {sw.ElapsedMilliseconds} ms — {_stepLog}"));
+        }
+    }
+
+    readonly System.Diagnostics.Stopwatch _stepWatch = new();
+    readonly StringBuilder _stepLog = new();
+
+    /// <summary>Marks the start of the next part of the update and remembers how long the previous part took.</summary>
+    void Step(string name)
+    {
+        long ms = _stepWatch.ElapsedMilliseconds;
+        if (ms > 50) _stepLog.Append(_tickStep).Append('=').Append(ms).Append("ms ");
+        _stepWatch.Restart();
+        _tickStep = name;
+    }
+
+    void TickCore()
+    {
+        Step("net");
         _ticks++;
         _netHistory.Enqueue(_etw.DrainNet());
         while (_netHistory.Count > 5) _netHistory.Dequeue();
         if (_ticks % 30 == 0) _etw.CleanupDeadPids();
 
+        Step("detect");
         _fg = GameDetector.Detect(_settings, _etw);
+        Step("game server");
+        UpdateGameServer();
         var net = _net.Latest;
         var hw = _hw.Latest;
-        var fps = _fg.Pid > 0 ? _etw.GetFps(_fg.Pid) : default;
 
-        string? warning = JoinWarnings(DiagnosePing(net, _fg), DiagnoseFps(fps, hw, _fg));
+        Step("boost");
+        if (_boost!.Update(_gamePid, _netHistory) is string boostMsg) Flash(boostMsg, 5);
+        Step("session");
+        var (stutterMsg, finished) = _sessions!.Update(_gamePid, _fg, hw, net);
+        if (stutterMsg != null) { _stutterWarn = stutterMsg; _stutterWarnUntil = DateTime.UtcNow.AddSeconds(6); }
+        if (finished != null && _settings.ShowSessionReport) ShowReport(finished);
+
+        Step("diagnose");
+        var fps = _fg.Pid > 0 ? _etw.GetFps(_fg.Pid) : default;
+        string? stutter = DateTime.UtcNow < _stutterWarnUntil ? _stutterWarn : null;
+        string? warning = JoinWarnings(JoinWarnings(DiagnosePing(net, _fg), DiagnoseFps(fps, hw, _fg)), stutter);
         string? status = DateTime.UtcNow < _statusUntil ? _status : null;
         bool panelOpen = _panel is { IsVisible: true };
 
+        // "Hidden" always wins; only the brief hotkey message ("طريقة العرض: مخفي") may still flash.
+        // Otherwise the open control panel shows the HUD as a live preview.
         bool show = _settings.Mode switch
         {
             DisplayMode.Always => true,
             DisplayMode.Off => false,
-            _ => _fg.IsGame,
-        } || status != null || panelOpen;
+            _ => _fg.IsGame || panelOpen,
+        } || status != null;
 
         if (!show)
         {
@@ -140,10 +247,65 @@ public partial class App : Application, IHudHost
             return;
         }
 
+        Step("render");
         string title = _fg.IsGame ? (string.IsNullOrWhiteSpace(_fg.Title) ? _fg.ProcName : _fg.Title) : "";
         _overlay.Render(hw, net, fps, title, _settings, warning, status);
         if (!_overlay.IsVisible) _overlay.Show();
+        Step("place");
         _overlay.PlaceOn(_fg.Monitor, _settings.Corner);
+        Step("idle");
+    }
+
+    void UpdateGameServer()
+    {
+        // Keep following the game for a minute after alt-tab, so the server isn't lost.
+        if (_fg!.IsGame)
+        {
+            if (_gamePid != _fg.Pid) { _gamePid = _fg.Pid; _endpointHistory.Clear(); _gameServer = null; RememberGame(_gamePid); }
+            _gameSeen = DateTime.UtcNow;
+        }
+        else if (_gamePid != 0 && ((DateTime.UtcNow - _gameSeen).TotalSeconds > 60 || !ProcessAlive(_gamePid)))
+        {
+            _gamePid = 0; _endpointHistory.Clear(); _gameServer = null;
+        }
+        _etw.WatchPid = _gamePid;
+        _endpointHistory.Enqueue(_etw.DrainEndpoints());
+        while (_endpointHistory.Count > 10) _endpointHistory.Dequeue();
+
+        if (_gamePid != 0 && _settings.PingMode != "Fixed")
+        {
+            var totals = _endpointHistory.SelectMany(d => d)
+                .GroupBy(kv => kv.Key)
+                .ToDictionary(g => g.Key, g => g.Sum(kv => kv.Value));
+            long Packets(System.Net.IPAddress ip) => totals.Where(kv => kv.Key.Ip.Equals(ip)).Sum(kv => kv.Value);
+
+            // Real-time game traffic is a steady stream of UDP packets; fall back to TCP for games that use it.
+            var best = totals.Where(kv => kv.Key.Udp && kv.Value >= 20).OrderByDescending(kv => kv.Value).Select(kv => kv.Key.Ip).FirstOrDefault()
+                    ?? totals.Where(kv => !kv.Key.Udp && kv.Value >= 10).OrderByDescending(kv => kv.Value).Select(kv => kv.Key.Ip).FirstOrDefault();
+            // Don't hop between servers: switch only when the new one clearly carries more traffic.
+            if (best != null && _gameServer != null && !best.Equals(_gameServer) && Packets(best) < 2 * Packets(_gameServer))
+                best = _gameServer;
+            _gameServer = best ?? _gameServer; // quiet moments (menus, loading) keep the last server
+        }
+        else _gameServer = null;
+        _net!.SetGameServer(_gameServer);
+    }
+
+    static bool ProcessAlive(int pid)
+    {
+        try { using var p = System.Diagnostics.Process.GetProcessById(pid); return true; }
+        catch (ArgumentException) { return false; }
+        catch { return true; }
+    }
+
+    /// <summary>The system check looks at which drive recent games are on.</summary>
+    void RememberGame(int pid)
+    {
+        var exe = Native.ExePath(pid);
+        if (exe == null || _settings.RecentGames.Contains(exe, StringComparer.OrdinalIgnoreCase)) return;
+        _settings.RecentGames.Insert(0, exe);
+        if (_settings.RecentGames.Count > 20) _settings.RecentGames.RemoveRange(20, _settings.RecentGames.Count - 20);
+        _settings.Save();
     }
 
     static string? JoinWarnings(string? a, string? b) => a == null ? b : b == null ? a : a + "\n\n" + b;
@@ -152,7 +314,7 @@ public partial class App : Application, IHudHost
 
     string? DiagnosePing(NetSnapshot net, ForegroundInfo fg)
     {
-        var recent = net.Recent.TakeLast(5).ToList();
+        var recent = net.Active(_settings).Recent.TakeLast(5).ToList();
         int bad = recent.Count(p => p == null || p > _settings.PingWarnMs);
         if (recent.Count >= 3 && bad >= 3)
         {
@@ -181,9 +343,12 @@ public partial class App : Application, IHudHost
             .Take(2)
             .ToList();
 
+        var view = net.Active(_settings);
+        bool internetOk = net.AvgPingMs is double hostAvg && hostAvg < _settings.PingWarnMs / 2.0;
         var sb = new StringBuilder();
-        sb.Append("⚠ البينغ عالي (").Append(net.PingMs is double p ? $"{p:0} ms" : "ما في رد").Append(')');
-        if (net.LossPct >= 10) sb.Append($" · ضياع باكيتات {net.LossPct:0}%");
+        sb.Append(view.Game ? "⚠ البينغ مع سيرفر اللعبة عالي (" : "⚠ البينغ عالي (")
+          .Append(view.Ms is double p ? $"{p:0} ms" : "ما في رد").Append(')');
+        if (view.LossPct >= 10) sb.Append($" · ضياع باكيتات {view.LossPct:0}%");
         sb.Append('\n');
 
         if (users.Count > 0)
@@ -197,6 +362,12 @@ public partial class App : Application, IHudHost
                 sb.Append($"\nوكمان: «{users[1].Name}» {FmtRate(users[1].Total)}");
             if (!top.IsGame) sb.Append("\nسكّره أو وقّف التنزيل لحتى يرجع البينغ طبيعي");
             if (net.Vpn != null) sb.Append($"\nوكمان إنت شغّال VPN ({net.Vpn}) وهاد بيزيد البينغ");
+        }
+        else if (view.Game && internetOk)
+        {
+            sb.Append($"النت عندك تمام (Google/Cloudflare: {net.AvgPingMs:0} ms) — المشكلة إنه سيرفر اللعبة بعيد أو مضغوط")
+              .Append("\nنصيحة: اختار منطقة / سيرفر أقرب من إعدادات اللعبة");
+            if (net.Vpn != null) sb.Append($"، أو طفّي الـVPN ({net.Vpn}) لأنه ممكن يوديك عسيرفر أبعد");
         }
         else if (net.Vpn != null)
         {
@@ -326,10 +497,10 @@ public partial class App : Application, IHudHost
         _settings.Save();
     }
 
-    void Flash(string text)
+    void Flash(string text, double seconds = 2.5)
     {
         _status = text;
-        _statusUntil = DateTime.UtcNow.AddSeconds(2.5);
+        _statusUntil = DateTime.UtcNow.AddSeconds(seconds);
     }
 
     // ---------- Control panel ----------
@@ -352,6 +523,7 @@ public partial class App : Application, IHudHost
 
     void SetupTray()
     {
+        try { Native.ChangeWindowMessageFilter(Native.RegisterWindowMessage("TaskbarCreated"), 1 /* MSGFLT_ADD */); } catch { }
         _tray = new Forms.NotifyIcon
         {
             Icon = LoadTrayIcon(),
@@ -497,14 +669,32 @@ public partial class App : Application, IHudHost
                 _settings = saved;
                 var panel = new ControlPanel(this) { Left = 40, Top = 40 };
                 panel.Show();
-                foreach (var page in new[] { "apps", "look", "alerts", "general" })
+                void Pump(double seconds)
+                {
+                    var until = DateTime.Now.AddSeconds(seconds);
+                    while (DateTime.Now < until) { Dispatcher.Invoke(() => { }, DispatcherPriority.Background); Thread.Sleep(50); }
+                }
+                foreach (var page in new[] { "apps", "boost", "check", "sessions", "look", "alerts", "general" })
                 {
                     panel.ShowPage(page);
-                    var until = DateTime.Now.AddSeconds(page == "apps" ? 8 : 1.5);
-                    while (DateTime.Now < until) { Dispatcher.Invoke(() => { }, DispatcherPriority.Background); Thread.Sleep(50); }
+                    Pump(page is "apps" or "boost" or "check" ? 8 : 1.5);
                     SaveWindowPng(panel, Path.Combine(dir, $"panel-{page}.png"));
                 }
                 panel.Close();
+
+                var sample = new SessionStats
+                {
+                    Game = "Battlefield™ 6", Exe = "bf6", Start = DateTime.Now.AddMinutes(-94), End = DateTime.Now,
+                    AvgFps = 142, Low1 = 61, Stutters = 7, MaxGpuTemp = 71, MaxCpuTemp = 83, AvgGpuLoad = 97, AvgCpuLoad = 46,
+                    AvgPing = 38, MaxPing = 240, PingSpikes = 2, GamePing = true,
+                    StutterCauses = new() { ["«OneDrive» استعمل 22% من المعالج بنفس اللحظة"] = 4, ["الهارد كان مشغول (91%) — غالباً اللعبة عم تحمّل"] = 3 },
+                };
+                var prev = new SessionStats { Exe = "bf6", Start = DateTime.Now.AddDays(-1), AvgFps = 131, Low1 = 66 };
+                var report = new SessionReportWindow(sample, prev, _settings) { WindowStartupLocation = WindowStartupLocation.Manual, Left = 60, Top = 40 };
+                report.Show();
+                Pump(1.5);
+                SaveWindowPng(report, Path.Combine(dir, "report.png"));
+                report.Close();
             }
             catch (Exception ex) { Log(ex); }
             ExitApp();
@@ -525,6 +715,75 @@ public partial class App : Application, IHudHost
         bmp.Save(path, Drawing.Imaging.ImageFormat.Png);
     }
 
+    // ---------- Game-server detection check (--nettest <dir>) ----------
+    // Treats the busiest network process as "the game" and reports what server it picks and how ping behaves.
+
+    void NetTest(string dir)
+    {
+        _timer!.Stop();
+        Directory.CreateDirectory(dir);
+        var log = new StringBuilder();
+        int n = 0, pid = 0;
+        var totals = new Dictionary<int, long>();
+        var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        t.Tick += (_, _) =>
+        {
+            n++;
+            if (n <= 4)
+            {
+                foreach (var kv in _etw.DrainNet()) { totals.TryGetValue(kv.Key, out var sum); totals[kv.Key] = sum + kv.Value.Rx + kv.Value.Tx; }
+                if (n == 4)
+                {
+                    pid = totals.Where(kv => kv.Key != Environment.ProcessId && kv.Key > 4).OrderByDescending(kv => kv.Value).Select(kv => kv.Key).FirstOrDefault();
+                    _fg = new ForegroundInfo(pid, ProcessNames.Name(pid), "", default, true, true);
+                    log.AppendLine($"watching pid {pid} {ProcessNames.Name(pid)} ({totals.GetValueOrDefault(pid)} bytes in 4s)");
+                }
+                return;
+            }
+            _fg = new ForegroundInfo(pid, ProcessNames.Name(pid), "", default, true, true);
+            UpdateGameServer();
+            var net = _net!.Latest;
+            var v = net.Active(_settings);
+            log.AppendLine($"t={n,2} server={_gameServer} measuring={net.GameMeasuring} approx={net.GameApprox} unreachable={net.GameUnreachable} game={v.Game} ms={v.Ms} host={net.PingMs}");
+            if (n < 34) return;
+            t.Stop();
+            log.AppendLine("addr payload sample: " + _etw.AddrTypeSample);
+            log.AppendLine("ETW running: " + _etw.IsRunning + " " + _etw.Error);
+            File.WriteAllText(Path.Combine(dir, "nettest.txt"), log.ToString());
+            ExitApp();
+        };
+        t.Start();
+    }
+
+    // ---------- Game mode check (--boosttest <dir>): freeze and unfreeze Notepad with a stand-in "game" ----------
+
+    void BoostTest(string dir)
+    {
+        _timer!.Stop();
+        Directory.CreateDirectory(dir);
+        var log = new StringBuilder();
+        static string State(System.Diagnostics.Process p)
+        {
+            p.Refresh();
+            return string.Join(",", p.Threads.Cast<System.Diagnostics.ProcessThread>().Take(3)
+                .Select(t => t.ThreadState == System.Diagnostics.ThreadState.Wait ? t.WaitReason.ToString() : t.ThreadState.ToString()));
+        }
+        var game = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("waitfor.exe", "GameHUDBoostTest /t 60") { CreateNoWindow = true, UseShellExecute = false })!;
+        var pad = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ping.exe", "-t 127.0.0.1") { CreateNoWindow = true, UseShellExecute = false })!;
+        Thread.Sleep(1500);
+        var s = new Settings { BoostEnabled = true, BoostPriority = false, BoostFreezeDownloaders = false, BoostFreezeApps = new() { "PING" } };
+        var boost = new GameBoost(s);
+        log.AppendLine("before: " + State(pad));
+        log.AppendLine("start msg: " + boost.Update(game.Id, Array.Empty<Dictionary<int, (long, long)>>()));
+        log.AppendLine("frozen: " + string.Join(",", boost.FrozenNames) + " → " + State(pad));
+        log.AppendLine("end msg: " + boost.End());
+        log.AppendLine("after: " + State(pad));
+        log.AppendLine("leftover file exists: " + File.Exists(Path.Combine(Path.GetDirectoryName(Settings.FilePath)!, "frozen.json")));
+        try { pad.Kill(); game.Kill(); } catch { }
+        File.WriteAllText(Path.Combine(dir, "boosttest.txt"), log.ToString());
+        ExitApp();
+    }
+
     // ---------- Exit ----------
 
     public void ExitApp()
@@ -535,6 +794,8 @@ public partial class App : Application, IHudHost
             foreach (var id in new[] { HK_MODE, HK_DETAILS, HK_GAME, HK_LAYOUT, HK_PANEL })
                 Native.UnregisterHotKey(_overlay.Handle, id);
         if (_tray != null) { _tray.Visible = false; _tray.Dispose(); }
+        try { _boost?.End(); } catch { }          // never leave apps frozen
+        try { _sessions?.Finish(); } catch { }    // keep the session in the history
         _etw.Dispose();
         _net?.Dispose();
         _hw?.Dispose();
