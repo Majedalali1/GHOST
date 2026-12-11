@@ -31,6 +31,9 @@ public interface IHudHost
     void SetPhoneRemote(bool on);
     void NewPhoneLink();
     PlayLog Play { get; }
+    string? PauseDownload(string store);
+    void ResumeDownload(string store);
+    string SetShutdownWhenDone(bool on);
     DownloadWatcher Downloads { get; }
     ReleaseInfo? AvailableUpdate { get; }
     Task<ReleaseInfo?> CheckForUpdate();
@@ -86,7 +89,7 @@ public partial class ControlPanel : Window
             RefreshApps();
             UpdateGameServerText();
             RefreshLab();
-            if (PageNet.Visibility == Visibility.Visible) { UpdateDual(); BuildDownloads(); }
+            if (PageNet.Visibility == Visibility.Visible) { UpdateDual(); BuildDownloads(); ShutdownSwitch.IsChecked = S.ShutdownWhenDone; }
             if (PageSessions.Visibility == Visibility.Visible) BuildPlay();
             if (PagePhone.Visibility == Visibility.Visible) UpdatePhone();
         };
@@ -353,6 +356,8 @@ public partial class ControlPanel : Window
         PhoneSwitch.IsChecked = S.PhoneEnabled;
         RemoteSwitch.IsChecked = S.PhoneRemote;
         DlAlertSwitch.IsChecked = S.DownloadDoneAlert;
+        PhoneCtlSwitch.IsChecked = S.PhoneControl;
+        ShutdownSwitch.IsChecked = S.ShutdownWhenDone;
         BuildColorGrid();
         _loading = false;
     }
@@ -653,6 +658,20 @@ public partial class ControlPanel : Window
                 meta.Children.Add(tb);
             }
             sp.Children.Add(meta);
+            var store = d.Store;
+            var btn = new Button
+            {
+                Content = d.Paused ? "▶ كمّل التحميل" : "⏸ وقّف مؤقتاً", Style = (Style)FindResource("Btn"),
+                HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0),
+                ToolTip = "بيجمّد برنامج المتجر لحتى تكمّل (نافذته ما بتستجيب بهالوقت)",
+            };
+            btn.Click += (_, _) =>
+            {
+                if (_host.Downloads.IsPaused(store)) _host.ResumeDownload(store);
+                else if (_host.PauseDownload(store) is string err) MessageBox.Show(this, err, "GameHUD");
+                BuildDownloads();
+            };
+            sp.Children.Add(btn);
             DlBody.Children.Add(sp);
         }
     }
@@ -945,6 +964,22 @@ public partial class ControlPanel : Window
         UpdatePhone();
     }
 
+    void PhoneCtl_Click(object sender, RoutedEventArgs e)
+    {
+        S.PhoneControl = PhoneCtlSwitch.IsChecked == true;
+        _host.SettingsChanged(false);
+    }
+
+    void CopyUrl_Click(object sender, RoutedEventArgs e)
+    {
+        if (PhoneUrl.Text.StartsWith("http")) try { Clipboard.SetText(PhoneUrl.Text); } catch { }
+    }
+
+    void Shutdown_Click(object sender, RoutedEventArgs e)
+    {
+        _host.SetShutdownWhenDone(ShutdownSwitch.IsChecked == true);
+    }
+
     void DlAlert_Click(object sender, RoutedEventArgs e)
     {
         S.DownloadDoneAlert = DlAlertSwitch.IsChecked == true;
@@ -956,6 +991,8 @@ public partial class ControlPanel : Window
         if (PhoneOnPanel == null) return;
         var phone = _host.Phone;
         RemotePanel.Visibility = phone.Running ? Visibility.Visible : Visibility.Collapsed;
+        PhoneCtlRow.Visibility = phone.Running ? Visibility.Visible : Visibility.Collapsed;
+        PinText.Text = S.PhonePin;
         PhoneOnPanel.Visibility = phone.Running ? Visibility.Visible : Visibility.Collapsed;
         if (!phone.Running) return;
         var tunnel = _host.Tunnel;

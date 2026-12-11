@@ -8,7 +8,7 @@ using Microsoft.Win32;
 namespace GameHUD;
 
 /// <summary>One game store download in progress (or just finished).</summary>
-public sealed record DownloadInfo(string Store, string? Title, double Bps, long Done, long? Total, TimeSpan? Eta, string State, bool Finished)
+public sealed record DownloadInfo(string Store, string? Title, double Bps, long Done, long? Total, TimeSpan? Eta, string State, bool Finished, bool Paused = false)
 {
     public double? Pct => Total is long t && t > 0 ? Math.Min(100, 100.0 * Done / t) : null;
 }
@@ -47,6 +47,10 @@ public sealed class DownloadWatcher
     }
 
     readonly Dictionary<string, Track> _tracks = new();
+    readonly Dictionary<string, Dictionary<int, DateTime>> _recentPids = new(); // store -> processes that pulled data lately
+    readonly Dictionary<string, List<PausedProc>> _paused = new();              // store -> processes we froze
+    static readonly string PausedPath = Path.Combine(Settings.Dir, "paused-downloads.json");
+    public sealed record PausedProc(int Pid, string Name, string Store);
     readonly Dictionary<int, string?> _pidStore = new();
     readonly Settings _s;
     readonly SteamLog _steam = new();
@@ -70,7 +74,15 @@ public sealed class DownloadWatcher
         var perStore = new Dictionary<string, long>();
         if (lastSecond != null)
             foreach (var (pid, (rx, _)) in lastSecond)
-                if (StoreOf(pid) is string st) perStore[st] = perStore.GetValueOrDefault(st) + rx;
+                if (StoreOf(pid) is string st)
+                {
+                    perStore[st] = perStore.GetValueOrDefault(st) + rx;
+                    if (rx >= 256 * 1024)
+                    {
+                        if (!_recentPids.TryGetValue(st, out var pids)) _recentPids[st] = pids = new();
+                        pids[pid] = now;
+                    }
+                }
         UpdateStores(perStore);
     }
 
@@ -86,6 +98,13 @@ public sealed class DownloadWatcher
     {
         if (_sample != null) return;
         var now = DateTime.UtcNow;
+        if ((now - _pausedCheck).TotalSeconds > 10)
+        {
+            // The launcher was closed while paused: nothing left to resume.
+            _pausedCheck = now;
+            foreach (var (store, procs) in _paused.ToList())
+                if (!procs.Any(p => Alive(p.Pid, p.Name))) { _paused.Remove(store); SavePaused(); }
+        }
 
         foreach (var (store, _, _) in Stores)
         {
@@ -103,6 +122,7 @@ public sealed class DownloadWatcher
             if (!t.Active && t.FastSecs >= 4) t.Active = true;
             if (bps < IdleBps) { if (t.QuietSince == DateTime.MaxValue) t.QuietSince = now; }
             else t.QuietSince = DateTime.MaxValue;
+            if (_paused.ContainsKey(store)) continue; // paused by us: keep showing it, it isn't finished
             if (!t.Active && t.QuietSince != DateTime.MaxValue) { _tracks.Remove(store); continue; }
             if (t.Active && t.QuietSince != DateTime.MaxValue && (now - t.QuietSince).TotalSeconds > 45)
             {
@@ -123,16 +143,103 @@ public sealed class DownloadWatcher
             double bps = _tracks.TryGetValue("Steam", out var st) ? st.Last.Average() : 0;
             long? left = steamDl.Total - steamDl.Done;
             TimeSpan? eta = left > 0 && bps > 64 * 1024 && steamDl.Downloading ? TimeSpan.FromSeconds(left.Value / bps) : null;
-            list.Add(new DownloadInfo("Steam", steamDl.Title, steamDl.Downloading ? bps : 0, steamDl.Done, steamDl.Total, eta, steamDl.State, false));
+            bool paused = _paused.ContainsKey("Steam");
+            list.Add(paused
+                ? new DownloadInfo("Steam", steamDl.Title, 0, steamDl.Done, steamDl.Total, null, "موقّف مؤقتاً", false, true)
+                : new DownloadInfo("Steam", steamDl.Title, steamDl.Downloading ? bps : 0, steamDl.Done, steamDl.Total, eta, steamDl.State, false));
         }
         foreach (var t in _tracks.Values)
         {
             // When Steam's log can be read, it alone says whether Steam is downloading (no guessing from traffic).
             if (!t.Active || (t.Store == "Steam" && (steamDl != null || _steam.HasLog))) continue;
             double bps = t.Last.Average();
-            list.Add(new DownloadInfo(t.Store, null, bps, t.Bytes, null, null, bps < IdleBps ? "متوقف" : "عم ينزّل", false));
+            bool paused = _paused.ContainsKey(t.Store);
+            list.Add(new DownloadInfo(t.Store, null, paused ? 0 : bps, t.Bytes, null, null, paused ? "موقّف مؤقتاً" : bps < IdleBps ? "متوقف" : "عم ينزّل", false, paused));
         }
         _current = list.ToArray();
+    }
+
+    // ---------- Pause / resume (from the panel or the phone) ----------
+    // A store's download is paused by freezing the store's processes that are pulling the data (the same way
+    // game mode freezes background apps). The launcher window stops responding until it's resumed.
+    // Frozen processes are written to a file, so a crash or restart of GameHUD never leaves them frozen.
+
+    DateTime _pausedCheck;
+
+    static bool Alive(int pid, string name)
+    {
+        try { using var p = System.Diagnostics.Process.GetProcessById(pid); return p.ProcessName.Equals(name, StringComparison.OrdinalIgnoreCase); }
+        catch { return false; }
+    }
+
+    public bool IsPaused(string store) => _paused.ContainsKey(store);
+    public bool AnyPaused => _paused.Count > 0;
+
+    /// <summary>Returns null on success, or what went wrong.</summary>
+    public string? Pause(string store)
+    {
+        if (_paused.ContainsKey(store)) return null;
+        var def = Stores.FirstOrDefault(x => x.Store == store);
+        if (def.Store == null) return "متجر مش معروف.";
+        var now = DateTime.UtcNow;
+        var pids = _recentPids.TryGetValue(store, out var rp) ? rp.Where(kv => (now - kv.Value).TotalSeconds < 20).Select(kv => kv.Key).ToList() : new();
+        if (pids.Count == 0) // nothing pulled data lately: freeze the store's main processes
+            pids = def.Procs.SelectMany(n => { try { return System.Diagnostics.Process.GetProcessesByName(n).Select(p => p.Id).ToArray(); } catch { return Array.Empty<int>(); } })
+                            .Where(pid => StoreOf(pid) == store).ToList();
+        var frozen = new List<PausedProc>();
+        foreach (var pid in pids.Distinct())
+        {
+            if (pid == Environment.ProcessId) continue;
+            if (GameBoost.Suspend(pid)) frozen.Add(new PausedProc(pid, ProcessNames.Name(pid), store));
+        }
+        if (frozen.Count == 0) return $"ما قدرت وقّف تحميل {store} (ويندوز ما سمح، أو البرنامج مش شغّال).";
+        _paused[store] = frozen;
+        SavePaused();
+        return null;
+    }
+
+    public void Resume(string store)
+    {
+        if (!_paused.Remove(store, out var list)) return;
+        foreach (var p in list) GameBoost.ResumePid(p.Pid);
+        if (_tracks.TryGetValue(store, out var t)) { t.QuietSince = DateTime.MaxValue; t.Last.Clear(); }
+        SavePaused();
+    }
+
+    public void ResumeAll()
+    {
+        foreach (var store in _paused.Keys.ToList()) Resume(store);
+    }
+
+    void SavePaused()
+    {
+        try
+        {
+            var all = _paused.Values.SelectMany(x => x).ToList();
+            if (all.Count == 0) File.Delete(PausedPath);
+            else File.WriteAllText(PausedPath, JsonSerializer.Serialize(all));
+        }
+        catch { }
+    }
+
+    /// <summary>Downloads paused by a GameHUD that was closed or crashed: let them continue.</summary>
+    public static void ResumeLeftovers()
+    {
+        try
+        {
+            if (!File.Exists(PausedPath)) return;
+            foreach (var e in JsonSerializer.Deserialize<List<PausedProc>>(File.ReadAllText(PausedPath)) ?? new())
+            {
+                try
+                {
+                    using var p = System.Diagnostics.Process.GetProcessById(e.Pid);
+                    if (p.ProcessName.Equals(e.Name, StringComparison.OrdinalIgnoreCase)) GameBoost.ResumePid(e.Pid);
+                }
+                catch { }
+            }
+            File.Delete(PausedPath);
+        }
+        catch { }
     }
 
     string? StoreOf(int pid)

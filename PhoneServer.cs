@@ -1,3 +1,4 @@
+using System.IO;
 using System.Diagnostics;
 using System.Net;
 using System.Net.NetworkInformation;
@@ -25,7 +26,13 @@ public sealed class PhoneServer : IDisposable
     public bool LocalOnly { get; private set; }
     readonly Dictionary<string, DateTime> _seen = new();
 
-    public PhoneServer(Settings s, Func<object> snapshot) { _s = s; _snapshot = snapshot; }
+    /// <summary>(action, store) → (ok, message). Runs only after the PIN was checked.</summary>
+    readonly Func<string, string?, (bool Ok, string Message)>? _control;
+    int _badPins;
+    DateTime _lockedUntil;
+
+    public PhoneServer(Settings s, Func<object> snapshot, Func<string, string?, (bool, string)>? control = null)
+    { _s = s; _snapshot = snapshot; _control = control; }
 
     public string? Url => LanAddress() is { } ip ? $"http://{ip}:{_s.PhonePort}/{_s.PhoneToken}/" : null;
 
@@ -127,7 +134,13 @@ public sealed class PhoneServer : IDisposable
         {
             var path = ctx.Request.Url?.AbsolutePath ?? "";
             byte[] body;
-            if (path.EndsWith("/api", StringComparison.Ordinal))
+            if (path.EndsWith("/control", StringComparison.Ordinal))
+            {
+                body = JsonSerializer.SerializeToUtf8Bytes(Control(ctx.Request));
+                ctx.Response.ContentType = "application/json; charset=utf-8";
+                ctx.Response.Headers["Cache-Control"] = "no-store";
+            }
+            else if (path.EndsWith("/api", StringComparison.Ordinal))
             {
                 // Through the outside link every request comes from cloudflared on this PC; Cloudflare says who it really is.
                 string who = ctx.Request.Headers["Cf-Connecting-Ip"] ?? ctx.Request.RemoteEndPoint?.Address.ToString() ?? "?";
@@ -148,6 +161,41 @@ public sealed class PhoneServer : IDisposable
         }
         catch { }
         finally { try { ctx.Response.Close(); } catch { } }
+    }
+
+    sealed record ControlRequest(string? Pin, string? Action, string? Store);
+
+    /// <summary>Pause/resume downloads etc. Needs the 6-digit code; 5 wrong codes lock it for 10 minutes.</summary>
+    object Control(HttpListenerRequest req)
+    {
+        if (req.HttpMethod != "POST" || _control == null) return new { ok = false, message = "مش مسموح." };
+        if (!_s.PhoneControl) return new { ok = false, message = "التحكم من الموبايل مطفي من البرنامج على الكمبيوتر." };
+        ControlRequest? r;
+        try
+        {
+            using var reader = new StreamReader(req.InputStream, Encoding.UTF8);
+            r = JsonSerializer.Deserialize<ControlRequest>(reader.ReadToEnd(), new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+        }
+        catch { return new { ok = false, message = "طلب غلط." }; }
+        lock (_seen)
+        {
+            if (DateTime.UtcNow < _lockedUntil)
+                return new { ok = false, message = $"انقفل التحكم بعد محاولات غلط. جرّب بعد {Math.Ceiling((_lockedUntil - DateTime.UtcNow).TotalMinutes)} دقايق.", badPin = true };
+            var given = Encoding.UTF8.GetBytes(r?.Pin ?? "");
+            var real = Encoding.UTF8.GetBytes(_s.PhonePin);
+            if (given.Length != real.Length || !System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(given, real))
+            {
+                if (++_badPins >= 5) { _lockedUntil = DateTime.UtcNow.AddMinutes(10); _badPins = 0; }
+                return new { ok = false, message = "رمز التحكم غلط.", badPin = true };
+            }
+            _badPins = 0;
+        }
+        try
+        {
+            var (ok, msg) = _control(r!.Action ?? "", r.Store);
+            return new { ok, message = msg };
+        }
+        catch (Exception ex) { return new { ok = false, message = ex.Message }; }
     }
 
     const string Page = """
@@ -191,6 +239,14 @@ public sealed class PhoneServer : IDisposable
   .warm { color:var(--warm); } .hot { color:var(--hot); } .good { color:var(--good); }
   .bar { height:8px; border-radius:4px; background:var(--line); overflow:hidden; margin:8px 0 6px; direction:ltr; }
   .bar i { display:block; height:100%; background:linear-gradient(90deg,var(--acc),var(--cy)); border-radius:4px; transition:width .8s; }
+  .acts { display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; }
+  button.b { font:inherit; font-size:13px; color:var(--text); background:#232a35; border:1px solid var(--line); border-radius:10px;
+             padding:8px 12px; cursor:pointer; }
+  button.b.on { background:#2b1f4d; border-color:var(--acc); }
+  button.b:disabled { opacity:.5; }
+  .shut { margin-top:12px; padding-top:12px; border-top:1px solid var(--line); display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:13px; }
+  #toast { position:fixed; left:16px; right:16px; bottom:calc(16px + env(safe-area-inset-bottom)); background:#232a35; border:1px solid var(--acc);
+           border-radius:12px; padding:12px 14px; font-size:14px; display:none; z-index:9; }
   .dl + .dl { margin-top:12px; padding-top:12px; border-top:1px solid var(--line); }
   .dlTitle { font-size:15px; font-weight:600; display:flex; justify-content:space-between; gap:8px; }
   .dlTitle span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -227,9 +283,10 @@ public sealed class PhoneServer : IDisposable
     <canvas id="tempChart" style="height:70px"></canvas></div>
   <div class="card"><div class="label">VRAM</div><div class="val" style="font-size:22px" id="vram">—</div></div>
   <div class="card"><div class="label">RAM</div><div class="val" style="font-size:22px" id="ram">—</div></div>
-  <div class="card wide" id="dlCard" style="display:none"><div class="label">⬇ التحميلات</div><div id="dls"></div></div>
+  <div class="card wide" id="dlCard" style="display:none"><div class="label">⬇ التحميلات</div><div id="dls"></div><div id="shutRow"></div></div>
   <div class="card wide" id="playCard" style="display:none"><div class="label">⏱ ساعات اللعب</div><div class="dlMeta" id="playSession" style="margin:-2px 0 10px"></div><div class="play" id="play"></div></div>
 </div>
+<div id="toast"></div>
 <footer id="foot">GameHUD · على نفس الشبكة بس — ما في شي بيطلع عالإنترنت</footer>
 <script>
 const $ = id => document.getElementById(id);
@@ -240,7 +297,7 @@ function num(v, d = 0) { return v == null ? '—' : Number(v).toFixed(d); }
 function rate(b) { return b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB/s' : (b / 1024).toFixed(0) + ' KB/s'; }
 function esc(t) { return String(t ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c])); }
 function size(b) { return b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB' : (b / 1048576).toFixed(0) + ' MB'; }
-function hrs(m) { if (m < 1) return '0'; if (m < 60) return Math.round(m) + ' د'; const h = Math.floor(m / 60), r = Math.round(m % 60); return h + ' س' + (r && h < 100 ? ' ' + r + ' د' : ''); }
+function hrs(m) { if (m < 1) return m > 0 ? 'أقل من دقيقة' : '0'; if (m < 60) return Math.round(m) + ' د'; const h = Math.floor(m / 60), r = Math.round(m % 60); return h + ' س' + (r && h < 100 ? ' ' + r + ' د' : ''); }
 if (location.protocol === 'https:') $('foot').textContent = 'GameHUD · رابط خاص فيك — لا تبعته لحدا';
 function draw(canvas, series) {
   const dpr = devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
@@ -256,9 +313,10 @@ function draw(canvas, series) {
     g.stroke();
   }
 }
-async function tick() {
+async function tick(signal) {
   try {
-    const r = await fetch('api', { cache: 'no-store' }); const d = await r.json();
+    const r = await fetch('api', { cache: 'no-store', signal }); const d = await r.json();
+    last = d; fails = 0;
     $('dot').className = 'dot'; $('conn').textContent = 'متصل';
     $('game').textContent = d.game || 'GameHUD';
     $('fps').textContent = num(d.fps); $('fps').className = 'big ' + (d.fpsLow ? 'warm' : '');
@@ -280,7 +338,11 @@ async function tick() {
     $('dls').innerHTML = dls.map(x => `<div class="dl"><div class="dlTitle"><span>${esc(x.title || x.store)}</span><span class="good">${x.pct != null ? x.pct.toFixed(0) + '%' : ''}</span></div>` +
       (x.pct != null ? `<div class="bar"><i style="width:${x.pct.toFixed(1)}%"></i></div>` : '') +
       `<div class="dlMeta">${[esc(x.state), esc(x.store), x.total ? size(x.done) + ' / ' + size(x.total) : size(x.done), x.bps > 0 ? rate(x.bps) : '', x.eta ? 'باقي ' + esc(x.eta) : '']
-        .filter(Boolean).map(t => `<bdi>${t}</bdi>`).join(' · ')}</div></div>`).join('');
+        .filter(Boolean).map(t => `<bdi>${t}</bdi>`).join(' · ')}</div>` +
+      (d.control ? `<div class="acts"><button class="b" data-act="${x.paused ? 'resume' : 'pause'}" data-store="${esc(x.store)}" ${busy ? 'disabled' : ''}>${x.paused ? '▶ كمّل التحميل' : '⏸ وقّف مؤقتاً'}</button></div>` : '') +
+      `</div>`).join('');
+    $('shutRow').innerHTML = d.control && dls.length ? `<div class="shut"><span>⏻ طفّي الكمبيوتر لما يخلص التحميل</span>` +
+      `<button class="b ${d.shutdownWhenDone ? 'on' : ''}" data-act="${d.shutdownWhenDone ? 'shutdownOff' : 'shutdownOn'}" ${busy ? 'disabled' : ''}>${d.shutdownWhenDone ? 'مفعّل ✓' : 'مطفي'}</button></div>` : '';
     const p = d.play;
     $('playCard').style.display = p ? 'block' : 'none';
     if (p) {
@@ -291,9 +353,43 @@ async function tick() {
     push(hist.fps, d.fps); push(hist.gpu, d.gpuTemp); push(hist.cpu, d.cpuTemp);
     draw($('fpsChart'), [{ data: hist.fps, color: '#8b5cf6' }]);
     draw($('tempChart'), [{ data: hist.gpu, color: '#ffc857' }, { data: hist.cpu, color: '#22d3ee' }]);
-  } catch (e) { $('dot').className = 'dot off'; $('conn').textContent = 'انقطع الاتصال'; }
+  } catch (e) {
+    // Over the internet a reply can take a few seconds; only call it "disconnected" after several misses.
+    if (++fails >= 3) { $('dot').className = 'dot off'; $('conn').textContent = 'انقطع الاتصال'; }
+  }
 }
-tick(); setInterval(tick, 1000);
+let last = null, fails = 0, busy = false;
+$('conn').textContent = 'عم يتصل…';
+async function loop() {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15000);
+  try { await tick(ctl.signal); } finally { clearTimeout(t); }
+  setTimeout(loop, 1000); // ask again only after the last answer came back
+}
+loop();
+
+function toast(msg) {
+  const el = $('toast'); el.textContent = msg; el.style.display = 'block';
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.style.display = 'none', 4000);
+}
+const PINKEY = 'gamehud-pin-' + location.pathname;
+document.addEventListener('click', async ev => {
+  const b = ev.target.closest('button[data-act]'); if (!b || busy) return;
+  let pin = localStorage.getItem(PINKEY);
+  if (!pin) {
+    pin = (prompt('اكتب رمز التحكم (6 أرقام).\nبتلاقيه بالبرنامج على الكمبيوتر: صفحة «شاشة الموبايل».') || '').trim();
+    if (!pin) return;
+  }
+  busy = true; b.disabled = true;
+  try {
+    const r = await fetch('control', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pin, action: b.dataset.act, store: b.dataset.store || null }) });
+    const res = await r.json();
+    if (res.badPin) localStorage.removeItem(PINKEY); else localStorage.setItem(PINKEY, pin);
+    toast(res.message || (res.ok ? 'تم' : 'ما زبط'));
+  } catch (e) { toast('ما وصل الطلب للكمبيوتر، جرّب كمان مرة.'); }
+  busy = false;
+  tick();
+});
 </script>
 </body>
 </html>

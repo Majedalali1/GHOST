@@ -31,6 +31,10 @@
 - **الشكل:** طولي أو عرضي، ألوان قابلة للتعديل وثيمات جاهزة (نيون، أحمر غيمنغ، ماتريكس، ذهبي…).
 - بيكتشف اللعبة لحاله وبيطلع وقت تلعب بس (أو دايماً، أو مطفي).
 
+#### الجديد بنسخة 1.4
+- **تحكم بالتحميل من الموبايل:** وقّف تحميل أي متجر مؤقتاً أو كمّله، و«طفّي الكمبيوتر لما يخلص التحميل». محمي برمز من 6 أرقام (5 محاولات غلط بتقفله 10 دقايق).
+- **الرابط من برا صار أوضح:** البرنامج بيجرّب الرابط بنفسه من الإنترنت وبيقلّك إذا شغّال، وبيسجّل التفاصيل بملف `tunnel.log`. وصفحة الموبايل صارت أصبر على النت البطيء.
+
 #### الجديد بنسخة 1.3
 - **شاشة الموبايل من أي مكان:** رابط https سري عبر Cloudflare، بيفتح على نت الموبايل أو أي واي فاي، بدون حساب وبدون تعديل بالراوتر. والصفحة بتعرض أرقام بس.
 - **تحميلات المتاجر:** لما Steam أو Epic أو Battle.net أو EA أو Ubisoft أو GOG أو Xbox ينزّل، بتشوف قديش نزل والسرعة، وبستيم كمان اسم اللعبة والنسبة والوقت الباقي. بتطلع بالـHUD وباللوحة وعلى الموبايل، وبيوصلك تنبيه لما يخلص.
@@ -78,6 +82,10 @@
 - **RAM/VRAM app manager:** see which apps use memory and close them right from the panel.
 - **Looks:** vertical or horizontal layout, custom colors and presets.
 - Auto-detects games and shows only while you play (or always, or off).
+
+#### New in 1.4
+- **Download control from the phone:** pause/resume any store download and "shut down when downloads finish", protected by a 6-digit code (5 wrong tries lock it for 10 minutes).
+- **Remote link self-test:** the app opens its own public link over the internet and says whether it works; details go to `tunnel.log`. The phone page copes better with slow connections.
 
 #### New in 1.3
 - **Phone screen from anywhere:** a secret https link through a Cloudflare quick tunnel — works on mobile data or any Wi-Fi, no account, no router setup. The page only shows numbers.

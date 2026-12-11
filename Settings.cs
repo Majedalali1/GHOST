@@ -54,6 +54,11 @@ public sealed class Settings
     public string PhoneToken { get; set; } = NewToken();
     /// <summary>Also reachable from outside the home (secret https link through a Cloudflare quick tunnel).</summary>
     public bool PhoneRemote { get; set; }
+    /// <summary>Allow pausing/resuming store downloads (and "shut down when done") from the phone, with PhonePin.</summary>
+    public bool PhoneControl { get; set; } = true;
+    /// <summary>6-digit code the phone asks for before it may change anything.</summary>
+    public string PhonePin { get; set; } = NewPin();
+    public static string NewPin() => System.Security.Cryptography.RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
     public static string NewToken() => Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
 
     // ---- Play time / downloads ----
@@ -61,6 +66,8 @@ public sealed class Settings
     public DateTime? InstalledAt { get; set; }
     /// <summary>Tray message when a store download finishes.</summary>
     public bool DownloadDoneAlert { get; set; } = true;
+    /// <summary>Shut the PC down once the store downloads have finished (turns itself off after it fires).</summary>
+    public bool ShutdownWhenDone { get; set; }
 
     // ---- Updates ----
     public bool CheckUpdates { get; set; } = true;

@@ -88,6 +88,42 @@ public partial class App : Application, IHudHost
         return ok;
     }
 
+    bool _shutdownPending;
+    bool _testRun;
+
+    static void RunHidden(string exe, string args)
+    {
+        try { using var p = Process.Start(new ProcessStartInfo(exe, args) { CreateNoWindow = true, UseShellExecute = false }); p?.WaitForExit(5000); } catch { }
+    }
+
+    /// <summary>"Shut down when the downloads finish": on/off. Turning it off also cancels a shutdown already counting down.</summary>
+    public string SetShutdownWhenDone(bool on)
+    {
+        _settings.ShutdownWhenDone = on;
+        _settings.Save();
+        if (!on && _shutdownPending) { RunHidden("shutdown", "/a"); _shutdownPending = false; return "لغيت الإطفاء."; }
+        return on ? "تمام، الكمبيوتر رح ينطفي لما يخلص التحميل." : "ما رح ينطفي.";
+    }
+
+    public string? PauseDownload(string store) => _downloads!.Pause(store);
+    public void ResumeDownload(string store) => _downloads!.Resume(store);
+
+    /// <summary>Commands from the phone page (already PIN-checked). Called on the web server's thread.</summary>
+    (bool, string) PhoneControl(string action, string? store) => Dispatcher.Invoke(() =>
+    {
+        switch (action)
+        {
+            case "pause" when store != null:
+                return PauseDownload(store) is string err ? (false, err) : (true, $"⏸ وقّفت تحميل {store} مؤقتاً.");
+            case "resume" when store != null:
+                ResumeDownload(store);
+                return (true, $"▶ رجع تحميل {store} يكمّل.");
+            case "shutdownOn": return (true, SetShutdownWhenDone(true));
+            case "shutdownOff": return (true, SetShutdownWhenDone(false));
+            default: return (false, "أمر مش معروف.");
+        }
+    });
+
     /// <summary>Reach the phone screen from outside the home (Cloudflare quick tunnel).</summary>
     public void SetPhoneRemote(bool on)
     {
@@ -108,6 +144,7 @@ public partial class App : Application, IHudHost
     public void NewPhoneLink()
     {
         _settings.PhoneToken = Settings.NewToken();
+        _settings.PhonePin = Settings.NewPin();
         _settings.Save();
         if (_phone!.Running) { _phone.Stop(); _phone.Start(); }
     }
@@ -147,9 +184,11 @@ public partial class App : Application, IHudHost
             jitter = ping.Jitter, loss = ping.LossPct, down = net.DownBps, up = net.UpBps, wifi = net.Wifi, vpn = net.Vpn != null,
             vramUsed = hw.VramUsedMB, vramTotal = hw.VramTotalMB, ramUsed = hw.RamUsedGB, ramTotal = hw.RamTotalGB,
             warning = _settings.AlertsOff ? null : _lastWarning,
+            control = _settings.PhoneControl,
+            shutdownWhenDone = _settings.ShutdownWhenDone || _shutdownPending,
             downloads = _downloads?.Current.Select(d => new
             {
-                store = d.Store, title = d.Title, pct = d.Pct, done = d.Done, total = d.Total, bps = d.Bps, state = d.State,
+                store = d.Store, title = d.Title, pct = d.Pct, done = d.Done, total = d.Total, bps = d.Bps, state = d.State, paused = d.Paused,
                 eta = d.Eta is TimeSpan t ? DownloadWatcher.Eta(t) : null,
             }),
             play = _play?.Summarize() is { } pl ? new
@@ -193,9 +232,10 @@ public partial class App : Application, IHudHost
         if (wp >= 0 && wp + 1 < e.Args.Length && int.TryParse(e.Args[wp + 1], out int oldPid))
             try { using var old = Process.GetProcessById(oldPid); old.WaitForExit(15000); } catch { }
 
-        string[] testModes = { "--shots", "--nettest", "--boosttest", "--dualtest", "--phonetest", "--updatetest", "--dltest", "--remotetest" };
+        string[] testModes = { "--shots", "--nettest", "--boosttest", "--dualtest", "--phonetest", "--updatetest", "--dltest", "--remotetest", "--ctltest" };
         string? testMode = e.Args.FirstOrDefault(testModes.Contains);
         bool testRun = testMode != null;
+        _testRun = testRun;
         if (testRun) EtwService.SessionName = "GameHUD-Test" + testMode;   // different tests may run side by side
         _mutex = new Mutex(true, testRun ? @"Global\GameHUD_Test" + testMode : @"Global\GameHUD_SingleInstance", out bool first);
         if (!first)
@@ -214,7 +254,11 @@ public partial class App : Application, IHudHost
             try { File.Delete(Path.Combine(AppContext.BaseDirectory, leftover)); } catch { }
 
         _settings = Settings.Load();
-        GameBoost.ResumeLeftovers(); // in case we were closed while apps were frozen
+        if (!testRun)
+        {
+            GameBoost.ResumeLeftovers();        // in case we were closed while apps were frozen
+            DownloadWatcher.ResumeLeftovers();  // …or while a store download was paused
+        }
         _boost = new GameBoost(_settings);
         _hw = new HardwareService();
         _net = new NetworkService(_settings);
@@ -222,13 +266,23 @@ public partial class App : Application, IHudHost
         _sessions = new SessionTracker(_settings, _etw);
         DualNet.RestoreSaved(_settings); // if we didn't exit cleanly, put Windows' proxy settings back first
         _dual = new DualNet(_settings);
-        _phone = new PhoneServer(_settings, PhoneSnapshot);
+        _phone = new PhoneServer(_settings, PhoneSnapshot, PhoneControl);
         _tunnel = new RemoteTunnel(_settings);
         _tunnel.Changed += () => Dispatcher.BeginInvoke(() => _panel?.UpdatePhone());
         _play = new PlayLog(_settings, _sessions.History);
         _downloads = new DownloadWatcher(_settings);
         _downloads.Finished += (store, title) =>
         {
+            if (_settings.ShutdownWhenDone && !_downloads.Current.Any(d => d.Store != store && !d.Paused))
+            {
+                // Everything is down: shut the PC off (2 minutes' notice, "shutdown /a" or the phone cancels it).
+                _settings.ShutdownWhenDone = false;
+                _settings.Save();
+                _shutdownPending = true;
+                RunHidden("shutdown", "/s /t 120 /c \"GameHUD: خلص التحميل، الجهاز رح ينطفي بعد دقيقتين. للإلغاء: shutdown /a\"");
+                Balloon("⏻ خلص التحميل", "الجهاز رح ينطفي بعد دقيقتين.", () => OpenPanel());
+                return;
+            }
             if (_settings.AlertsOff || !_settings.DownloadDoneAlert) return;
             Balloon("⬇ خلص التحميل", title != null ? $"{title} خلص تحميلها على {store}." : $"التحميل على {store} خلص (أو وقف).", () => OpenPanel());
         };
@@ -265,6 +319,9 @@ public partial class App : Application, IHudHost
             stop.Start();
             return;
         }
+
+        int ctl = Array.IndexOf(e.Args, "--ctltest");
+        if (ctl >= 0 && ctl + 1 < e.Args.Length) { ControlTest(e.Args[ctl + 1]); return; }
 
         int dlt = Array.IndexOf(e.Args, "--dltest");
         if (dlt >= 0 && dlt + 1 < e.Args.Length) { DownloadTest(e.Args[dlt + 1]); return; }
@@ -410,7 +467,7 @@ public partial class App : Application, IHudHost
         if (stutterMsg != null) { _stutterWarn = stutterMsg; _stutterWarnUntil = DateTime.UtcNow.AddSeconds(6); }
         if (finished != null && _settings.ShowSessionReport) ShowReport(finished);
         Step("play/downloads");
-        _play!.Update(_gamePid, _gamePid != 0 && _fg.IsGame && _fg.Pid == _gamePid ? (string.IsNullOrWhiteSpace(_fg.Title) ? _fg.ProcName : _fg.Title) : "");
+        if (!_testRun) _play!.Update(_gamePid, _gamePid != 0 && _fg.IsGame && _fg.Pid == _gamePid ? (string.IsNullOrWhiteSpace(_fg.Title) ? _fg.ProcName : _fg.Title) : "");
         _downloads!.Update(lastSecond);
         Step("lab");
         var (labLine, labDone) = _lab.Update(_gamePid, _fg.IsGame && _fg.Pid == _gamePid, hw, _etw);
@@ -959,6 +1016,63 @@ public partial class App : Application, IHudHost
         });
     }
 
+    /// <summary>
+    /// Pause/resume from the phone, end to end: a stand-in "Epic Games" process (a copy of ping.exe) is frozen and
+    /// unfrozen through the phone page's control requests; wrong codes, the lockout and crash recovery are checked too.
+    /// </summary>
+    void ControlTest(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        string backup = Path.Combine(dir, "settings.backup.json");
+        if (File.Exists(Settings.FilePath)) File.Copy(Settings.FilePath, backup, true);
+        _settings.PhoneToken = Settings.NewToken(); // in memory only
+        _settings.PhonePin = "123456";
+        _phone!.Start();
+        string fakeExe = Path.Combine(dir, "EpicGamesLauncher.exe");
+        File.Copy(Path.Combine(Environment.SystemDirectory, "PING.EXE"), fakeExe, true);
+        var fake = Process.Start(new ProcessStartInfo(fakeExe, "-t 127.0.0.1") { CreateNoWindow = true, UseShellExecute = false })!;
+        var log = new StringBuilder();
+        string Frozen() { fake.Refresh(); return fake.Threads.Cast<ProcessThread>().All(t => t.ThreadState == System.Diagnostics.ThreadState.Wait && t.WaitReason == ThreadWaitReason.Suspended) ? "FROZEN" : "running"; }
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                using var http = new System.Net.Http.HttpClient();
+                string baseUrl = $"http://localhost:{_settings.PhonePort}/{_settings.PhoneToken}/";
+                async Task<string> Post(string pin, string action, string? store)
+                {
+                    var body = System.Text.Json.JsonSerializer.Serialize(new { pin, action, store });
+                    var r = await http.PostAsync(baseUrl + "control", new System.Net.Http.StringContent(body, Encoding.UTF8, "application/json"));
+                    return await r.Content.ReadAsStringAsync();
+                }
+                await Task.Delay(1500);
+                log.AppendLine("fake store pid " + fake.Id + ": " + Frozen());
+                log.AppendLine("GET via control: " + (int)(await http.GetAsync(baseUrl + "control")).StatusCode + " " + await (await http.GetAsync(baseUrl + "control")).Content.ReadAsStringAsync());
+                log.AppendLine("wrong pin: " + await Post("000000", "pause", "Epic Games") + " -> " + Frozen());
+                log.AppendLine("pause: " + await Post("123456", "pause", "Epic Games") + " -> " + Frozen());
+                log.AppendLine("paused file exists: " + File.Exists(Path.Combine(Settings.Dir, "paused-downloads.json")));
+                log.AppendLine("resume: " + await Post("123456", "resume", "Epic Games") + " -> " + Frozen());
+                log.AppendLine("shutdownOn: " + await Post("123456", "shutdownOn", null) + " setting=" + _settings.ShutdownWhenDone);
+                log.AppendLine("shutdownOff: " + await Post("123456", "shutdownOff", null) + " setting=" + _settings.ShutdownWhenDone);
+                log.AppendLine("pause again: " + await Post("123456", "pause", "Epic Games") + " -> " + Frozen());
+                DownloadWatcher.ResumeLeftovers(); // what a restarted GameHUD does
+                log.AppendLine("after crash recovery: " + Frozen() + ", file left: " + File.Exists(Path.Combine(Settings.Dir, "paused-downloads.json")));
+                await Dispatcher.InvokeAsync(() => _downloads!.ResumeAll());
+                for (int i = 1; i <= 5; i++) log.AppendLine($"wrong pin {i}: " + await Post("11111" + i, "pause", "Epic Games"));
+                log.AppendLine("right pin while locked: " + await Post("123456", "pause", "Epic Games") + " -> " + Frozen());
+                log.AppendLine("unknown store: (lock) skipped");
+            }
+            catch (Exception ex) { log.AppendLine("error: " + ex); }
+            try { fake.Kill(); } catch { }
+            File.WriteAllText(Path.Combine(dir, "ctltest.txt"), log.ToString());
+            await Dispatcher.InvokeAsync(() =>
+            {
+                ExitApp();
+                if (File.Exists(backup)) File.Copy(backup, Settings.FilePath, true);
+            });
+        });
+    }
+
     /// <summary>Phone page + outside link for a while (settings.json is put back afterwards), writing the link to a file.</summary>
     void RemoteTest(string dir, int secs)
     {
@@ -1054,7 +1168,7 @@ public partial class App : Application, IHudHost
                 _downloads!.SetSample(new[]
                 {
                     new DownloadInfo("Steam", "Battlefield™ 6", 24.6 * (1 << 20), 19_650_000_000, 46_700_000_000, TimeSpan.FromMinutes(18), "عم ينزّل", false),
-                    new DownloadInfo("Epic Games", null, 7.9 * (1 << 20), 2_300_000_000, null, null, "عم ينزّل", false),
+                    new DownloadInfo("Epic Games", null, 0, 2_300_000_000, null, null, "موقّف مؤقتاً", false, true),
                 });
 
                 var panel = new ControlPanel(this) { Left = 40, Top = 40 };
@@ -1241,7 +1355,8 @@ public partial class App : Application, IHudHost
         try { _boost?.End(); } catch { }          // never leave apps frozen
         try { _sessions?.Finish(); } catch { }    // keep the session in the history
         try { _dual?.Stop(); } catch { }          // give Windows its proxy settings back
-        try { _play?.Stop(); } catch { }        // count the last minutes of play
+        try { if (!_testRun) _play?.Stop(); } catch { }        // count the last minutes of play
+        try { _downloads?.ResumeAll(); } catch { } // never leave a launcher frozen
         try { _tunnel?.Stop(); } catch { }
         try { _phone?.Stop(); } catch { }
         _etw.Dispose();

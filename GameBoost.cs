@@ -135,6 +135,17 @@ public sealed class GameBoost
         finally { Native.CloseHandle(h); }
     }
 
+    /// <summary>Freezes one process (used to pause store downloads). True if it worked.</summary>
+    public static bool Suspend(int pid)
+    {
+        var h = Native.OpenProcess(Native.PROCESS_SUSPEND_RESUME, false, pid);
+        if (h == IntPtr.Zero) return false;
+        try { return Native.NtSuspendProcess(h) == 0; }
+        finally { Native.CloseHandle(h); }
+    }
+
+    public static bool ResumePid(int pid) => Resume(pid);
+
     static bool Resume(int pid)
     {
         var h = Native.OpenProcess(Native.PROCESS_SUSPEND_RESUME, false, pid);

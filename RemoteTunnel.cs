@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
 using System.IO;
 using System.Net.Http;
 using System.Security.Cryptography;
@@ -17,6 +19,7 @@ namespace GameHUD;
 public sealed class RemoteTunnel : IDisposable
 {
     static readonly string ExeFile = Path.Combine(Settings.Dir, "cloudflared.exe");
+    static readonly string LogFile = Path.Combine(Settings.Dir, "tunnel.log");
     static readonly Regex UrlRx = new(@"https://[a-z0-9-]+\.trycloudflare\.com", RegexOptions.Compiled);
 
     readonly Settings _s;
@@ -28,6 +31,8 @@ public sealed class RemoteTunnel : IDisposable
     public bool Connected { get; private set; }
     public string Status { get; private set; } = "";
     public bool Enabled => _cts != null;
+    /// <summary>The link was opened from this PC over the internet and answered.</summary>
+    public bool Verified { get; private set; }
 
     /// <summary>Raised from a background thread when the address or the status changes.</summary>
     public event Action? Changed;
@@ -67,7 +72,85 @@ public sealed class RemoteTunnel : IDisposable
     {
         Status = status;
         Connected = connected;
+        if (!connected) Verified = false;
+        Log("status: " + status);
         Changed?.Invoke();
+    }
+
+    static readonly object LogLock = new();
+
+    /// <summary>tunnel.log: what cloudflared said, to find out later why a link didn't work.</summary>
+    static void Log(string line)
+    {
+        try
+        {
+            lock (LogLock)
+            {
+                var fi = new FileInfo(LogFile);
+                if (fi.Exists && fi.Length > 512 * 1024) fi.Delete();
+                File.AppendAllText(LogFile, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {line}{Environment.NewLine}");
+            }
+        }
+        catch { }
+    }
+
+    /// <summary>
+    /// Opens the public link from this PC, through the internet, the same way the phone will.
+    /// New trycloudflare names can take a moment to appear in DNS, so it retries for a while.
+    /// </summary>
+    async Task SelfTest(string url, CancellationToken ct)
+    {
+        for (int attempt = 1; attempt <= 6 && !ct.IsCancellationRequested; attempt++)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(attempt == 1 ? 3 : 10), ct);
+            if (!Connected || Url != url) return;
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                using var http = new HttpClient(new SocketsHttpHandler { ConnectCallback = ConnectWithFallbackDns }) { Timeout = TimeSpan.FromSeconds(25) };
+                using var resp = await http.GetAsync(url + "api", ct);
+                Log($"self-test {attempt}: HTTP {(int)resp.StatusCode} in {sw.ElapsedMilliseconds} ms");
+                if (resp.IsSuccessStatusCode)
+                {
+                    Verified = true;
+                    Status = $"✅ شغّال: جرّبت الرابط من الإنترنت ووصل ({sw.Elapsed.TotalSeconds:0.0} ثانية)";
+                    Log("status: " + Status);
+                    Changed?.Invoke();
+                    return;
+                }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
+            catch (Exception ex) { Log($"self-test {attempt}: {ex.GetType().Name}: {ex.InnerException?.Message ?? ex.Message}"); }
+            Status = $"الرابط جاهز بس لسا ما وصلني من الإنترنت، عم جرّب كمان ({attempt}/6)…";
+            Changed?.Invoke();
+        }
+        if (!Verified && Connected)
+        {
+            Status = "⚠ الرابط ما فتح من الإنترنت. ممكن الـVPN أو مزوّد النت حاجب Cloudflare. التفاصيل بملف tunnel.log";
+            Log("status: " + Status);
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>Normal DNS first; if this PC's DNS doesn't know the brand-new name yet, ask Cloudflare's DNS (1.1.1.1) over https.</summary>
+    static async ValueTask<Stream> ConnectWithFallbackDns(SocketsHttpConnectionContext ctx, CancellationToken ct)
+    {
+        IPAddress[] ips;
+        try { ips = await Dns.GetHostAddressesAsync(ctx.DnsEndPoint.Host, ct); }
+        catch (SocketException)
+        {
+            using var doh = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+            doh.DefaultRequestHeaders.Accept.ParseAdd("application/dns-json");
+            using var doc = JsonDocument.Parse(await doh.GetStringAsync($"https://1.1.1.1/dns-query?name={ctx.DnsEndPoint.Host}&type=A", ct));
+            ips = doc.RootElement.TryGetProperty("Answer", out var ans)
+                ? ans.EnumerateArray().Where(a => a.GetProperty("type").GetInt32() == 1).Select(a => IPAddress.Parse(a.GetProperty("data").GetString()!)).ToArray()
+                : Array.Empty<IPAddress>();
+            Log($"self-test: this PC's DNS didn't know {ctx.DnsEndPoint.Host}; 1.1.1.1 says {string.Join(",", ips.Select(i => i.ToString()))}");
+            if (ips.Length == 0) throw;
+        }
+        var sock = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+        try { await sock.ConnectAsync(ips, ctx.DnsEndPoint.Port, ct); return new NetworkStream(sock, ownsSocket: true); }
+        catch { sock.Dispose(); throw; }
     }
 
     async Task Run(CancellationToken ct)
@@ -106,18 +189,24 @@ public sealed class RemoteTunnel : IDisposable
         };
         var p = Process.Start(psi) ?? throw new Exception("ما اشتغلت الأداة");
         lock (_lock) _p = p;
+        Log($"starting cloudflared (pid {p.Id})");
         void OnLine(string? line)
         {
             if (line == null) return;
+            Log("cf: " + line);
             if (PublicBase == null && UrlRx.Match(line) is { Success: true } m) PublicBase = m.Value;
             if (line.Contains("Registered tunnel connection") && PublicBase != null && !Connected)
-                Set("شغّال — بيفتح من أي مكان", connected: true);
+            {
+                Set("الرابط جاهز، عم جرّبه من الإنترنت…", connected: true);
+                _ = SelfTest(Url!, ct);
+            }
         }
         p.ErrorDataReceived += (_, e) => OnLine(e.Data);
         p.OutputDataReceived += (_, e) => OnLine(e.Data);
         p.BeginErrorReadLine();
         p.BeginOutputReadLine();
         using (ct.Register(Kill)) await p.WaitForExitAsync(CancellationToken.None);
+        Log($"cloudflared exited (code {(p.HasExited ? p.ExitCode : -1)})");
         lock (_lock) if (_p == p) _p = null;
         Connected = false;
     }
