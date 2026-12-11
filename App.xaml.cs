@@ -228,6 +228,10 @@ public partial class App : Application, IHudHost
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        // Dates and numbers are always shown in the formats written in the code (Gregorian, "1.5"), whatever
+        // regional settings Windows has (an Arabic region could otherwise switch dates to the Hijri calendar).
+        System.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
+        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
         int wp = Array.IndexOf(e.Args, "--wait-pid");
         if (wp >= 0 && wp + 1 < e.Args.Length && int.TryParse(e.Args[wp + 1], out int oldPid))
             try { using var old = Process.GetProcessById(oldPid); old.WaitForExit(15000); } catch { }
@@ -963,7 +967,9 @@ public partial class App : Application, IHudHost
         {
             var dir = Path.GetDirectoryName(Settings.FilePath)!;
             Directory.CreateDirectory(dir);
-            File.AppendAllText(Path.Combine(dir, "error.log"), $"[{DateTime.Now:u}] {ex}\n\n");
+            var file = new FileInfo(Path.Combine(dir, "error.log"));
+            if (file.Exists && file.Length > 1024 * 1024) file.Delete(); // keep it small
+            File.AppendAllText(file.FullName, $"[{DateTime.Now:u}] {ex}\n\n");
         }
         catch { }
     }
@@ -1346,6 +1352,21 @@ public partial class App : Application, IHudHost
 
     public void ExitApp()
     {
+        Cleanup();
+        Shutdown();
+    }
+
+    bool _cleanedUp;
+
+    /// <summary>
+    /// Everything that must happen before GameHUD goes away — also when Windows shuts down or logs off
+    /// (then there's no "exit" click): unfreeze apps and downloads, save the session and play time,
+    /// give Windows its proxy settings back.
+    /// </summary>
+    void Cleanup()
+    {
+        if (_cleanedUp) return;
+        _cleanedUp = true;
         _timer?.Stop();
         try { _panel?.Close(); } catch { }
         if (_overlay != null)
@@ -1359,15 +1380,20 @@ public partial class App : Application, IHudHost
         try { _downloads?.ResumeAll(); } catch { } // never leave a launcher frozen
         try { _tunnel?.Stop(); } catch { }
         try { _phone?.Stop(); } catch { }
-        _etw.Dispose();
-        _net?.Dispose();
-        _hw?.Dispose();
-        Shutdown();
+        try { _etw.Dispose(); } catch { }
+        try { _net?.Dispose(); } catch { }
+        try { _hw?.Dispose(); } catch { }
+    }
+
+    protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
+    {
+        Cleanup(); // Windows is shutting down / logging off
+        base.OnSessionEnding(e);
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
-        try { _etw.Dispose(); } catch { }
+        Cleanup();
         base.OnExit(e);
     }
 }

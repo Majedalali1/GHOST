@@ -156,6 +156,10 @@ public sealed class DownloadWatcher
             bool paused = _paused.ContainsKey(t.Store);
             list.Add(new DownloadInfo(t.Store, null, paused ? 0 : bps, t.Bytes, null, null, paused ? "موقّف مؤقتاً" : bps < IdleBps ? "متوقف" : "عم ينزّل", false, paused));
         }
+        // Anything we froze stays on the list, so it can always be resumed from the panel or the phone.
+        foreach (var store in _paused.Keys)
+            if (!list.Any(d => d.Store == store))
+                list.Add(new DownloadInfo(store, null, 0, _tracks.TryGetValue(store, out var pt) ? pt.Bytes : 0, null, null, "موقّف مؤقتاً", false, true));
         _current = list.ToArray();
     }
 
@@ -342,7 +346,7 @@ public sealed class DownloadWatcher
                 _baseDone = long.Parse(st.Groups[1].Value);
                 _total = long.Parse(st.Groups[2].Value);
                 _bytesSince = 0;
-                if (replay && Ts.Match(line) is { Success: true } ts && DateTime.TryParse(ts.Groups[1].Value, out var at) && (DateTime.Now - at).TotalHours > 12)
+                if (replay && Ts.Match(line) is { Success: true } ts && DateTime.TryParseExact(ts.Groups[1].Value, "yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var at) && (DateTime.Now - at).TotalHours > 12)
                     _app = null; // an old entry from a log we're reading for the first time
                 else if (replay && AcfDownloaded(app) is long acf && acf > _baseDone)
                     _baseDone = acf; // the download was already going before GameHUD started; Steam saved its progress here

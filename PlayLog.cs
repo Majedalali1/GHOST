@@ -55,6 +55,8 @@ public sealed class PlayLog
         var now = DateTime.Now;
         lock (_lock)
         {
+            // The PC slept (or GameHUD hung) with the game open: that gap isn't play time. End the stretch where it stopped.
+            if (_open != null && (now - _open.E).TotalSeconds > 20) Close(_open.E);
             if (gamePid != _openPid)
             {
                 Close(now);

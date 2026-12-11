@@ -8,12 +8,12 @@
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <!-- dotnet build -p:NoAdmin=true → a build that runs without UAC, for UI checks only (no CPU temps / FPS). -->
+    <!-- dotnet build -p:NoAdmin=true â†’ a build that runs without UAC, for UI checks only (no CPU temps / FPS). -->
     <ApplicationManifest Condition="'$(NoAdmin)' == 'true'">tools/app.noadmin.manifest</ApplicationManifest>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <AssemblyTitle>GameHUD</AssemblyTitle>
     <Product>GameHUD</Product>
-    <Version>1.4.0</Version>
+    <Version>1.4.1</Version>
     <ApplicationIcon>Assets/app.ico</ApplicationIcon>
   </PropertyGroup>
 

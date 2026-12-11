@@ -159,9 +159,17 @@ public sealed class GameBoost
         try { using var p = Process.GetProcessById(pid); return !p.HasExited; } catch { return false; }
     }
 
-    static List<Process> SafeGetByName(string name)
+    /// <summary>(pid, name) of the running processes with this name.</summary>
+    static List<(int Id, string ProcessName)> SafeGetByName(string name)
     {
-        try { return Process.GetProcessesByName(name).ToList(); } catch { return new(); }
+        try
+        {
+            var list = new List<(int, string)>();
+            foreach (var p in Process.GetProcessesByName(name))
+                using (p) list.Add((p.Id, p.ProcessName));
+            return list;
+        }
+        catch { return new(); }
     }
 
     void SaveState()

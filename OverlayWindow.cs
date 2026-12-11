@@ -125,7 +125,6 @@ public sealed class OverlayWindow : Window
         Native.SetWindowLongPtr(h, Native.GWL_EXSTYLE, new IntPtr(ex));
     }
 
-    /// <summary>Rebuilds the HUD for the current colors / layout / size.</summary>
     /// <summary>
     /// Keeps the HUD out of screenshots, recordings and streams (OBS, Discord, Game Bar, ShadowPlay):
     /// it stays on your screen but captures see what's behind it. Returns false if Windows refused.
@@ -133,6 +132,7 @@ public sealed class OverlayWindow : Window
     public bool SetHiddenFromCapture(bool hide) =>
         Native.SetWindowDisplayAffinity(Handle, hide ? Native.WDA_EXCLUDEFROMCAPTURE : Native.WDA_NONE);
 
+    /// <summary>Rebuilds the HUD for the current colors / layout / size.</summary>
     public void ApplyLook(Settings s)
     {
         SetHiddenFromCapture(s.HideFromCapture);
@@ -239,7 +239,8 @@ public sealed class OverlayWindow : Window
 
         // Network
         var ping = net.Active(s);
-        _net.Name.Text = (net.Wifi ? "Wi-Fi" : "Ethernet") + (net.Vpn != null ? " · VPN" : "") + (ping.Game ? " · Game server" : "") + (download != null ? " · " + download : "");
+        // The download goes first: the name is cut at ~130 px, and the progress matters more than "Wi-Fi · VPN".
+        _net.Name.Text = (download != null ? download + " · " : "") + (net.Wifi ? "Wi-Fi" : "Ethernet") + (net.Vpn != null ? " · VPN" : "") + (ping.Game ? " · Game server" : "");
         var (dv, du) = Rate(net.DownBps);
         var (uv, uu) = Rate(net.UpBps);
         _net.Cells[0].Set(dv, du, prefix: "↓ ");

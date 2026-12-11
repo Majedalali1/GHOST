@@ -256,7 +256,13 @@ public sealed class SessionTracker
 
     void Save()
     {
-        try { File.WriteAllText(FilePath, JsonSerializer.Serialize(History, Json)); } catch { }
+        try
+        {
+            string tmp = FilePath + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(History, Json));
+            File.Move(tmp, FilePath, true); // never a half-written history after a crash
+        }
+        catch { }
     }
 }
 

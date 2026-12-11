@@ -77,9 +77,11 @@ public sealed class PhoneServer : IDisposable
 
     public void Stop()
     {
-        try { _http?.Stop(); _http?.Close(); } catch { }
+        if (_http == null) return;
+        bool lan = !LocalOnly;
+        try { _http.Stop(); _http.Close(); } catch { }
         _http = null;
-        OpenFirewall(false);
+        if (lan) OpenFirewall(false);
     }
 
     public void Dispose() => Stop();
@@ -170,6 +172,7 @@ public sealed class PhoneServer : IDisposable
     {
         if (req.HttpMethod != "POST" || _control == null) return new { ok = false, message = "مش مسموح." };
         if (!_s.PhoneControl) return new { ok = false, message = "التحكم من الموبايل مطفي من البرنامج على الكمبيوتر." };
+        if (req.ContentLength64 > 4096) return new { ok = false, message = "طلب غلط." };
         ControlRequest? r;
         try
         {

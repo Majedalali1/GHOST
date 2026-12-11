@@ -110,7 +110,10 @@ public sealed class Settings
         try
         {
             Directory.CreateDirectory(Dir);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, JsonOpts));
+            // Write a temp file and swap it in, so a crash or power cut mid-save can't leave a broken settings file.
+            string tmp = FilePath + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(this, JsonOpts));
+            File.Move(tmp, FilePath, true);
         }
         catch { }
     }
@@ -183,12 +186,25 @@ public static class ProcessNames
     public static string Name(int pid)
     {
         lock (Lock)
+        {
             if (Cache.TryGetValue(pid, out var e) && (DateTime.UtcNow - e.Seen).TotalMinutes < 5) return e.Name;
+            if (Names.TryGetValue(pid, out var n) && (DateTime.UtcNow - n.Seen).TotalSeconds < 30) return n.Name;
+        }
         if (pid == 4) return "System";
         if (pid == 0) return "Idle";
-        try { using var p = Process.GetProcessById(pid); return p.ProcessName; }
+        string name;
+        try { using var p = Process.GetProcessById(pid); name = p.ProcessName; }
         catch { return "pid " + pid; }
+        lock (Lock)
+        {
+            if (Names.Count > 4000) Names.Clear();
+            Names[pid] = (name, DateTime.UtcNow);
+        }
+        return name;
     }
+
+    /// <summary>Name-only lookups, kept briefly (a pid can be reused by another program).</summary>
+    static readonly Dictionary<int, (string Name, DateTime Seen)> Names = new();
     public static string Friendly(int pid) => Get(pid).Friendly;
 
     static Entry Get(int pid)
@@ -217,7 +233,11 @@ public static class ProcessNames
         }
         catch { }
         var entry = new Entry(name, friendly, DateTime.UtcNow);
-        lock (Lock) Cache[pid] = entry;
+        lock (Lock)
+        {
+            if (Cache.Count > 4000) Cache.Clear();
+            Cache[pid] = entry;
+        }
         return entry;
     }
 }

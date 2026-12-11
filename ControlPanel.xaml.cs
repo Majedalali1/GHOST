@@ -587,7 +587,7 @@ public partial class ControlPanel : Window
             w.PrevMinutes > 0 ? (weekMinutes >= w.PrevMinutes ? $"▲ أكتر من الأسبوع الماضي ({Insights.Hours(w.PrevMinutes)})" : $"▼ أقل من الأسبوع الماضي ({Insights.Hours(w.PrevMinutes)})") : $"{w.Sessions} جلسات"));
         tiles.Children.Add(Stat2("أكتر لعبة", w.TopGame ?? "—", Insights.Hours(w.TopGameMinutes)));
         tiles.Children.Add(Stat2("متوسط الفريمات", w.AvgFps is double f ? $"{f:0} FPS" : "—", $"تقطيع {w.Stutters} مرة"));
-        tiles.Children.Add(Stat2("أعلى حرارة", $"{w.MaxGpuTemp:0}° / {w.MaxCpuTemp:0}°", "الكرت / المعالج"));
+        tiles.Children.Add(Stat2("أعلى حرارة", $"{w.MaxGpuTemp:0}° / {w.MaxCpuTemp:0}°", "GPU / CPU")); // both read left to right, so each label sits under its number
         sp.Children.Add(tiles);
         if (w.PingSpikes > 0) sp.Children.Add(Dim($"البينغ عِلي {w.PingSpikes} مرات هالأسبوع.").WithMargin(0, 8, 0, 0));
         return CardOf(sp, new Thickness(0, 0, 0, 12));
@@ -625,6 +625,8 @@ public partial class ControlPanel : Window
     void BuildDownloads()
     {
         if (DlBody == null) return;
+        // Rebuilt every second: don't swap the buttons out while one is being pressed, or the click gets lost.
+        if (DlBody.IsMouseOver && Mouse.LeftButton == MouseButtonState.Pressed) return;
         DlBody.Children.Clear();
         var list = _host.Downloads.Current;
         if (list.Length == 0)
@@ -680,8 +682,10 @@ public partial class ControlPanel : Window
     {
         var sp = new StackPanel { Margin = new Thickness(0, 0, 12, 0) };
         sp.Children.Add(Dim(label));
-        sp.Children.Add(new TextBlock { Text = value, FontSize = 17, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 3, 0, 0) });
-        if (sub != null) sp.Children.Add(new TextBlock { Text = sub, FontSize = 11, Foreground = (Brush)FindResource("Dim"), TextWrapping = TextWrapping.Wrap });
+        // "24.6 Mbps" / "1813 ms" must read left to right, or the unit jumps in front of the number.
+        // (Left = the start of the line, i.e. the right edge on this right-to-left page.)
+        sp.Children.Add(new TextBlock { Text = value, FontSize = 17, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 3, 0, 0), FlowDirection = UiExt.DirectionOf(value), HorizontalAlignment = HorizontalAlignment.Left });
+        if (sub != null) sp.Children.Add(new TextBlock { Text = sub, FontSize = 11, Foreground = (Brush)FindResource("Dim"), TextWrapping = TextWrapping.Wrap, FlowDirection = UiExt.DirectionOf(sub), HorizontalAlignment = HorizontalAlignment.Left });
         return sp;
     }
 
@@ -833,7 +837,12 @@ public partial class ControlPanel : Window
         SpeedTiles.Children.Add(Stat2("البينغ", $"{last.PingMs:0} ms", null));
         SpeedTiles.Children.Add(Stat2("التذبذب", $"{last.JitterMs:0} ms", null));
         foreach (var r in SpeedTest.History.Skip(1).Take(5))
-            SpeedHistory.Children.Add(Dim($"{r.At:MM/dd HH:mm} · ↓ {r.DownMbps:0.0} · ↑ {r.UpMbps:0.0} Mbps · {r.PingMs:0} ms{(r.ViaDualNet ? " · دمج" : "")}"));
+        {
+            var line = Dim($"{r.At:MM/dd HH:mm} · ↓ {r.DownMbps:0.0} · ↑ {r.UpMbps:0.0} Mbps · {r.PingMs:0} ms{(r.ViaDualNet ? " · دمج" : "")}");
+            line.FlowDirection = FlowDirection.LeftToRight;
+            line.HorizontalAlignment = HorizontalAlignment.Left;
+            SpeedHistory.Children.Add(line);
+        }
     }
 
     void Dual_Click(object sender, RoutedEventArgs e)
@@ -1455,8 +1464,19 @@ public partial class ControlPanel : Window
 static class UiExt
 {
     /// <summary>Text that starts with a Latin letter, digit or sign reads left-to-right (e.g. "1% low", "+18 FPS").</summary>
-    public static FlowDirection DirectionOf(string text) =>
-        text.Length > 0 && (char.IsAsciiLetterOrDigit(text[0]) || text[0] is '+' or '-' or '(') ? FlowDirection.LeftToRight : FlowDirection.RightToLeft;
+    /// <summary>
+    /// The direction a piece of text reads in: decided by its first real letter ("1813 ms", "≈ 0.1 MB/s" → left to right;
+    /// "12 جلسات", "باقي 5 دقيقة" → right to left). Numbers and symbols alone read left to right.
+    /// </summary>
+    public static FlowDirection DirectionOf(string text)
+    {
+        foreach (char c in text)
+        {
+            if (c is >= '\u0590' and <= '\u08FF' or >= '\uFB1D' and <= '\uFDFF' or >= '\uFE70' and <= '\uFEFF') return FlowDirection.RightToLeft;
+            if (char.IsLetter(c)) return FlowDirection.LeftToRight;
+        }
+        return FlowDirection.LeftToRight;
+    }
 
     public static T WithMargin<T>(this T el, double l, double t, double r, double b) where T : FrameworkElement
     {

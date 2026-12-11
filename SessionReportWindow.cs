@@ -104,8 +104,7 @@ public sealed class SessionReportWindow : Window
         return d > 0 ? $"▲ {d:0}{unit} عن المرة الماضية" : $"▼ {-d:0}{unit} عن المرة الماضية";
     }
 
-    static string Duration(double minutes) =>
-        minutes >= 60 ? $"{(int)(minutes / 60)} ساعة و{(int)(minutes % 60)} دقيقة" : $"{minutes:0} دقيقة";
+    static string Duration(double minutes) => Insights.Hours(minutes); // no "and 0 minutes"
 
     static FrameworkElement Tile(string label, string value, string unit, string? sub, string? color = null)
     {

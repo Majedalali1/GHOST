@@ -115,6 +115,7 @@ public sealed class NetworkService : IDisposable
                 var now = DateTime.UtcNow;
                 double secs = (now - _lastSample).TotalSeconds;
                 double down = 0, up = 0;
+                if (_adaptersChanged) { _adaptersChanged = false; _lastSample = default; } // a line came or went: its byte totals aren't this second's traffic
                 if (_lastSample != default && secs > 0.2)
                 {
                     down = Math.Max(0, (rx - _lastRx) / secs);
@@ -246,6 +247,8 @@ public sealed class NetworkService : IDisposable
     }
 
     List<NetworkInterface> _adapters = new();
+    string _adapterSig = "";
+    bool _adaptersChanged;
 
     (long rx, long tx, int count) ReadCounters()
     {
@@ -262,6 +265,8 @@ public sealed class NetworkService : IDisposable
                 .Where(n => n.NetworkInterfaceType != NetworkInterfaceType.Tunnel && n != vpn
                             && n.GetIPProperties().GatewayAddresses.Any(g => !g.Address.Equals(IPAddress.Any) && !g.Address.Equals(IPAddress.IPv6Any)))
                 .ToList();
+            string sig = string.Join("|", _adapters.Select(n => n.Id));
+            if (sig != _adapterSig) { _adapterSig = sig; _adaptersChanged = true; }
             var primary = _adapters.FirstOrDefault();
             _wifi = primary?.NetworkInterfaceType == NetworkInterfaceType.Wireless80211;
             _gateway = primary?.GetIPProperties().GatewayAddresses
