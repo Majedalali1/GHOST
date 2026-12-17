@@ -35,6 +35,7 @@ public interface IHudHost
     void ResumeDownload(string store);
     string SetShutdownWhenDone(bool on);
     DownloadWatcher Downloads { get; }
+    BatteryService Batteries { get; }
     ReleaseInfo? AvailableUpdate { get; }
     Task<ReleaseInfo?> CheckForUpdate();
     Task<string?> InstallUpdate(IProgress<double> progress);
@@ -91,6 +92,7 @@ public partial class ControlPanel : Window
             RefreshLab();
             if (PageNet.Visibility == Visibility.Visible) { UpdateDual(); BuildDownloads(); ShutdownSwitch.IsChecked = S.ShutdownWhenDone; }
             if (PageSessions.Visibility == Visibility.Visible) BuildPlay();
+            if (PageHealth.Visibility == Visibility.Visible) BuildBatteries();
             if (PagePhone.Visibility == Visibility.Visible) UpdatePhone();
         };
         _appsTimer.Start();
@@ -130,7 +132,7 @@ public partial class ControlPanel : Window
         PageTools.Visibility = NavTools.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PagePhone.Visibility = NavPhone.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         if (NavLab.IsChecked == true) { _labCount = -1; RefreshLab(); }
-        if (NavHealth.IsChecked == true) BuildHealth();
+        if (NavHealth.IsChecked == true) { BuildBatteries(); BuildHealth(); }
         if (NavNet.IsChecked == true) { BuildSpeed(); UpdateDual(); BuildDownloads(); }
         if (NavTools.IsChecked == true) { BuildStartup(); UpdateShaderInfo(); }
         if (NavPhone.IsChecked == true) UpdatePhone();
@@ -332,6 +334,8 @@ public partial class ControlPanel : Window
         ShowCpu.IsChecked = S.ShowCpu;
         ShowNet.IsChecked = S.ShowNet;
         ShowDetails.IsChecked = S.Details;
+        ShowBattery.IsChecked = S.ShowBattery;
+        BatteryAlertSwitch.IsChecked = S.BatteryAlert;
         foreach (RadioButton rb in FpsWarnPanel.Children) rb.IsChecked = (int)rb.Tag == S.FpsWarn;
         foreach (RadioButton rb in PingWarnPanel.Children) rb.IsChecked = (int)rb.Tag == S.PingWarnMs;
         PingHostBox.Text = S.PingHost;
@@ -399,6 +403,7 @@ public partial class ControlPanel : Window
         S.ShowCpu = ShowCpu.IsChecked == true;
         S.ShowNet = ShowNet.IsChecked == true;
         S.Details = ShowDetails.IsChecked == true;
+        S.ShowBattery = ShowBattery.IsChecked == true;
         _host.SettingsChanged(false);
     }
 
@@ -687,6 +692,42 @@ public partial class ControlPanel : Window
         sp.Children.Add(new TextBlock { Text = value, FontSize = 17, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 3, 0, 0), FlowDirection = UiExt.DirectionOf(value), HorizontalAlignment = HorizontalAlignment.Left });
         if (sub != null) sp.Children.Add(new TextBlock { Text = sub, FontSize = 11, Foreground = (Brush)FindResource("Dim"), TextWrapping = TextWrapping.Wrap, FlowDirection = UiExt.DirectionOf(sub), HorizontalAlignment = HorizontalAlignment.Left });
         return sp;
+    }
+
+    // ---------- Device batteries (Health page) ----------
+
+    void BatteryAlert_Click(object sender, RoutedEventArgs e)
+    {
+        S.BatteryAlert = BatteryAlertSwitch.IsChecked == true;
+        _host.SettingsChanged(false);
+    }
+
+    void BuildBatteries()
+    {
+        if (BatteryBody == null) return;
+        BatteryBody.Children.Clear();
+        var list = _host.Batteries.Current;
+        if (list.Length == 0)
+        {
+            BatteryBody.Children.Add(Dim("ما لقيت جهاز لاسلكي بيقول قديش بطاريته. بيشتغل مع: فارات Attack Shark (X11 وأخواتها)، يدّات Xbox، GameSir Nova 2، وأي جهاز بلوتوث ويندوز بيعرف بطاريته."));
+            return;
+        }
+        foreach (var b in list)
+        {
+            var sp = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
+            var top = new DockPanel();
+            string color = b.Charging ? "#34D399" : b.Approx <= 15 ? "#FF5C5C" : b.Approx <= 30 ? "#FFC857" : "#34D399";
+            var pct = new TextBlock { Text = b.Text, FontWeight = FontWeights.SemiBold, FontSize = 15, Foreground = OverlayWindow.B(color), FlowDirection = UiExt.DirectionOf(b.Text) };
+            DockPanel.SetDock(pct, Dock.Right);
+            top.Children.Add(pct);
+            string title = $"{b.Icon}  {b.Name}";
+            top.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, FontSize = 15, TextTrimming = TextTrimming.CharacterEllipsis, FlowDirection = UiExt.DirectionOf(b.Name), HorizontalAlignment = HorizontalAlignment.Left });
+            sp.Children.Add(top);
+            sp.Children.Add(new ProgressBar { Style = (Style)FindResource("Meter"), Maximum = 100, Value = b.Approx, Height = 6, Margin = new Thickness(0, 6, 0, 3), FlowDirection = FlowDirection.LeftToRight, Foreground = OverlayWindow.B(color) });
+            string kind = b.Kind switch { "mouse" => "فارة", "pad" => "يد تحكم", "keyboard" => "كيبورد", "headset" => "سماعة", _ => "جهاز" };
+            sp.Children.Add(Dim(kind + " · " + b.Source + (b.Asleep ? " · نايمة هلق (آخر قراءة)" : "") + (b.Pct == null && !b.Charging ? " · بتعطي مستوى تقريبي بس" : "")));
+            BatteryBody.Children.Add(sp);
+        }
     }
 
     // ---------- Health ----------

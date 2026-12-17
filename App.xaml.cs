@@ -40,6 +40,8 @@ public partial class App : Application, IHudHost
     RemoteTunnel? _tunnel;
     PlayLog? _play;
     DownloadWatcher? _downloads;
+    readonly BatteryService _batteries = new();
+    readonly HashSet<string> _batteryWarned = new();
     ReleaseInfo? _update;
 
     // Game server detection: which internet server the game exchanges the most packets with.
@@ -64,6 +66,7 @@ public partial class App : Application, IHudHost
     public RemoteTunnel Tunnel => _tunnel!;
     public PlayLog Play => _play!;
     public DownloadWatcher Downloads => _downloads!;
+    public BatteryService Batteries => _batteries;
     public ReleaseInfo? AvailableUpdate => _update;
 
     public bool SetDualNet(bool on)
@@ -186,6 +189,7 @@ public partial class App : Application, IHudHost
             warning = _settings.AlertsOff ? null : _lastWarning,
             control = _settings.PhoneControl,
             shutdownWhenDone = _settings.ShutdownWhenDone || _shutdownPending,
+            batteries = _settings.ShowBattery ? _batteries.Current.Select(b => new { name = b.Name, icon = b.Icon, text = b.Text, approx = b.Approx, charging = b.Charging, asleep = b.Asleep }) : null,
             downloads = _downloads?.Current.Select(d => new
             {
                 store = d.Store, title = d.Title, pct = d.Pct, done = d.Done, total = d.Total, bps = d.Bps, state = d.State, paused = d.Paused,
@@ -236,7 +240,7 @@ public partial class App : Application, IHudHost
         if (wp >= 0 && wp + 1 < e.Args.Length && int.TryParse(e.Args[wp + 1], out int oldPid))
             try { using var old = Process.GetProcessById(oldPid); old.WaitForExit(15000); } catch { }
 
-        string[] testModes = { "--shots", "--nettest", "--boosttest", "--dualtest", "--phonetest", "--updatetest", "--dltest", "--remotetest", "--ctltest" };
+        string[] testModes = { "--shots", "--nettest", "--boosttest", "--dualtest", "--phonetest", "--updatetest", "--dltest", "--remotetest", "--ctltest", "--battest" };
         string? testMode = e.Args.FirstOrDefault(testModes.Contains);
         bool testRun = testMode != null;
         _testRun = testRun;
@@ -324,6 +328,24 @@ public partial class App : Application, IHudHost
             return;
         }
 
+        int bat = Array.IndexOf(e.Args, "--battest");
+        if (bat >= 0 && bat + 1 < e.Args.Length)
+        {
+            string dir = e.Args[bat + 1];
+            Directory.CreateDirectory(dir);
+            _ = Task.Run(async () =>
+            {
+                var log = new StringBuilder();
+                for (int i = 0; i < 15; i++)
+                {
+                    await Task.Delay(1000);
+                    log.AppendLine($"{DateTime.Now:HH:mm:ss} " + string.Join(" | ", _batteries.Current.Select(b => $"{b.Icon} {b.Name} [{b.Kind}/{b.Source}] {b.Text} approx={b.Approx} asleep={b.Asleep}")));
+                }
+                File.WriteAllText(Path.Combine(dir, "battest.txt"), log.ToString());
+                await Dispatcher.InvokeAsync(ExitApp);
+            });
+            return;
+        }
         int ctl = Array.IndexOf(e.Args, "--ctltest");
         if (ctl >= 0 && ctl + 1 < e.Args.Length) { ControlTest(e.Args[ctl + 1]); return; }
 
@@ -473,6 +495,8 @@ public partial class App : Application, IHudHost
         Step("play/downloads");
         if (!_testRun) _play!.Update(_gamePid, _gamePid != 0 && _fg.IsGame && _fg.Pid == _gamePid ? (string.IsNullOrWhiteSpace(_fg.Title) ? _fg.ProcName : _fg.Title) : "");
         _downloads!.Update(lastSecond);
+        Step("batteries");
+        CheckBatteries();
         Step("lab");
         var (labLine, labDone) = _lab.Update(_gamePid, _fg.IsGame && _fg.Pid == _gamePid, hw, _etw);
         if (labDone != null || (labLine != null && _lab.State == SettingsLab.Phase.Idle))
@@ -510,7 +534,7 @@ public partial class App : Application, IHudHost
         Step("render");
         string title = _fg.IsGame ? (string.IsNullOrWhiteSpace(_fg.Title) ? _fg.ProcName : _fg.Title) : "";
         var dl = _downloads!.Current.FirstOrDefault();
-        _overlay.Render(hw, net, fps, title, _settings, warning, status, dl == null ? null : DownloadWatcher.Short(dl));
+        _overlay.Render(hw, net, fps, title, _settings, warning, status, dl == null ? null : DownloadWatcher.Short(dl), _batteries.Current);
         if (!_overlay.IsVisible) _overlay.Show();
         Step("place");
         _overlay.PlaceOn(_fg.Monitor, _settings.Corner);
@@ -605,6 +629,21 @@ public partial class App : Application, IHudHost
     }
 
     Action? _balloonClick;
+
+    /// <summary>Once per device when its battery runs low (again after it was charged).</summary>
+    void CheckBatteries()
+    {
+        if (!_settings.BatteryAlert || _testRun) return;
+        foreach (var b in _batteries.Current)
+        {
+            if (b.Asleep) continue; // last known reading: already warned (or not) while it was awake
+            if (b.Charging || b.Approx > 25) { _batteryWarned.Remove(b.Name); continue; }
+            if (b.Approx > 15 || !_batteryWarned.Add(b.Name)) continue;
+            string text = $"🔋 {b.Name}: {b.Text} — اشحنها قريباً";
+            if (!_settings.AlertsOff) Flash(text, 8);
+            Balloon("البطارية ضعيفة", $"{b.Name}: {b.Text}", () => OpenPanel("health"));
+        }
+    }
 
     void Balloon(string title, string text, Action onClick)
     {
@@ -1103,6 +1142,12 @@ public partial class App : Application, IHudHost
 
     void Screenshots(string dir)
     {
+        _batteries.Sample = new[]
+        {
+            new BatteryInfo("Attack Shark X11", "mouse", 52, null, false, false, "Attack Shark"),
+            new BatteryInfo("يد التحكم", "pad", null, "متوسطة", false, false, "Xbox"),
+            new BatteryInfo("WH-1000XM5", "headset", 14, null, false, false, "Bluetooth"),
+        };
         _timer!.Stop();
         Directory.CreateDirectory(dir);
         string backup = Path.Combine(dir, "settings.backup.json");
@@ -1124,13 +1169,13 @@ public partial class App : Application, IHudHost
                 fake.GpuLoad = 98;
                 string adv = BuildFpsAdvice(54, fake);
                 _overlay!.ApplyLook(_settings);
-                _overlay.Render(hw, net, fps, "Cyberpunk 2077", _settings, adv, null);
+                _overlay.Render(hw, net, fps, "Cyberpunk 2077", _settings, adv, null, null, _batteries.Current);
                 _overlay.Show();
                 _overlay.SavePng(Path.Combine(dir, "hud-vertical.png"));
                 _settings.Layout = "Horizontal"; _settings.Details = false;
                 _settings.Colors = HudColors.Presets[1].Colors.Clone();
                 _overlay.ApplyLook(_settings);
-                _overlay.Render(hw, net, fps, "Cyberpunk 2077", _settings, null, null);
+                _overlay.Render(hw, net, fps, "Cyberpunk 2077", _settings, null, null, null, _batteries.Current);
                 _overlay.SavePng(Path.Combine(dir, "hud-horizontal.png"));
                 _overlay.Hide();
 
@@ -1380,6 +1425,7 @@ public partial class App : Application, IHudHost
         try { _downloads?.ResumeAll(); } catch { } // never leave a launcher frozen
         try { _tunnel?.Stop(); } catch { }
         try { _phone?.Stop(); } catch { }
+        try { _batteries.Dispose(); } catch { }
         try { _etw.Dispose(); } catch { }
         try { _net?.Dispose(); } catch { }
         try { _hw?.Dispose(); } catch { }

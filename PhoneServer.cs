@@ -286,6 +286,7 @@ public sealed class PhoneServer : IDisposable
     <canvas id="tempChart" style="height:70px"></canvas></div>
   <div class="card"><div class="label">VRAM</div><div class="val" style="font-size:22px" id="vram">—</div></div>
   <div class="card"><div class="label">RAM</div><div class="val" style="font-size:22px" id="ram">—</div></div>
+  <div class="card wide" id="batCard" style="display:none"><div class="label">🔋 البطاريات</div><div id="bats"></div></div>
   <div class="card wide" id="dlCard" style="display:none"><div class="label">⬇ التحميلات</div><div id="dls"></div><div id="shutRow"></div></div>
   <div class="card wide" id="playCard" style="display:none"><div class="label">⏱ ساعات اللعب</div><div class="dlMeta" id="playSession" style="margin:-2px 0 10px"></div><div class="play" id="play"></div></div>
 </div>
@@ -336,6 +337,14 @@ async function tick(signal) {
     $('net').textContent = '↓ ' + rate(d.down); $('netMeta').textContent = '↑ ' + rate(d.up) + (d.wifi ? ' · Wi-Fi' : '') + (d.vpn ? ' · VPN' : '');
     $('vram').textContent = d.vramUsed != null ? `${(d.vramUsed / 1024).toFixed(1)} / ${(d.vramTotal / 1024).toFixed(0)} GB` : '—';
     $('ram').textContent = `${num(d.ramUsed, 1)} / ${num(d.ramTotal)} GB`;
+    const bats = d.batteries || [];
+    $('batCard').style.display = bats.length ? 'block' : 'none';
+    $('bats').innerHTML = bats.map(b => {
+      const col = b.charging ? 'var(--good,#34d399)' : b.approx <= 15 ? '#ff5c5c' : b.approx <= 30 ? '#ffc857' : '#34d399';
+      return `<div class="dl"><div class="dlTitle"><span>${esc(b.icon)} <bdi>${esc(b.name)}</bdi></span><span style="color:${col}"><bdi>${esc(b.text)}</bdi></span></div>` +
+        `<div class="bar"><i style="width:${b.approx}%;background:${col}"></i></div>` +
+        (b.asleep ? `<div class="dlMeta">نايمة هلق — آخر قراءة</div>` : '') + `</div>`;
+    }).join('');
     const dls = d.downloads || [];
     $('dlCard').style.display = dls.length ? 'block' : 'none';
     $('dls').innerHTML = dls.map(x => `<div class="dl"><div class="dlTitle"><span>${esc(x.title || x.store)}</span><span class="good">${x.pct != null ? x.pct.toFixed(0) + '%' : ''}</span></div>` +

@@ -31,6 +31,10 @@ public sealed class Settings
     public bool ShowGpu { get; set; } = true;
     public bool ShowCpu { get; set; } = true;
     public bool ShowNet { get; set; } = true;
+    /// <summary>Battery row (mouse, controller…) under the FPS.</summary>
+    public bool ShowBattery { get; set; } = true;
+    /// <summary>Warn once when a device's battery gets low.</summary>
+    public bool BatteryAlert { get; set; } = true;
     public HudColors Colors { get; set; } = new();
 
     // ---- Game mode (automatic while a game runs) ----

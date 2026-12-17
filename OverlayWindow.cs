@@ -84,7 +84,7 @@ public sealed class OverlayWindow : Window
     sealed record HudBrushes(Brush Value, Brush Unit, Brush Name);
 
     readonly Border _root;
-    Row _gpu = null!, _cpu = null!, _fps = null!, _net = null!, _vram = null!, _ram = null!;
+    Row _gpu = null!, _cpu = null!, _fps = null!, _net = null!, _vram = null!, _ram = null!, _bat = null!;
     Border _warn = null!;
     TextBlock _warnText = null!, _status = null!;
     bool _horizontal;
@@ -144,6 +144,7 @@ public sealed class OverlayWindow : Window
 
         var c = new HudBrushes(B(col.Value), B(col.Unit), B(col.Name));
         _fps = new Row("FPS", B(col.Fps), c, _horizontal);
+        _bat = new Row("BAT", B(col.Fps), c, _horizontal);
         _gpu = new Row("GPU", B(col.Gpu), c, _horizontal);
         _cpu = new Row("CPU", B(col.Cpu), c, _horizontal);
         _vram = new Row("VRAM", B(col.Vram), c, _horizontal);
@@ -152,7 +153,7 @@ public sealed class OverlayWindow : Window
 
         var rows = new StackPanel { Orientation = _horizontal ? Orientation.Horizontal : Orientation.Vertical };
         Grid.SetIsSharedSizeScope(rows, !_horizontal);
-        var all = new[] { _fps, _gpu, _cpu, _vram, _ram, _net };
+        var all = new[] { _fps, _bat, _gpu, _cpu, _vram, _ram, _net };
         for (int i = 0; i < all.Length; i++)
         {
             if (_horizontal) all[i].Grid.Margin = new Thickness(i == 0 ? 0 : 14, 0, 0, 0);
@@ -189,8 +190,21 @@ public sealed class OverlayWindow : Window
         try { ColorConverter.ConvertFromString(hex); return hex; } catch { return fallback; }
     }
 
-    public void Render(HwSnapshot hw, NetSnapshot net, FpsStats fps, string gameTitle, Settings s, string? warning, string? status, string? download = null)
+    public void Render(HwSnapshot hw, NetSnapshot net, FpsStats fps, string gameTitle, Settings s, string? warning, string? status, string? download = null, BatteryInfo[]? batteries = null)
     {
+        // Batteries: one cell per device (🖱 52%), right under the FPS
+        var bats = s.ShowBattery ? batteries ?? Array.Empty<BatteryInfo>() : Array.Empty<BatteryInfo>();
+        _bat.Visible = bats.Length > 0;
+        _bat.Name.Text = bats.Length == 1 ? bats[0].Name : "";
+        for (int i = 0; i < 4; i++)
+        {
+            if (i >= bats.Length) { _bat.Cells[i].Clear(); continue; }
+            var b = bats[i];
+            var color = b.Charging ? Good : b.Approx <= 15 ? Hot : b.Approx <= 30 ? Warm : null;
+            if (b.Pct is int bp) _bat.Cells[i].Set(bp.ToString(), b.Charging ? "%⚡" : "%", color, b.Icon + " ");
+            else _bat.Cells[i].Set(b.Charging ? "⚡" : b.Level ?? "?", "", color, b.Icon + " ");
+        }
+
         _fps.Visible = s.ShowFps;
         _gpu.Visible = s.ShowGpu;
         _cpu.Visible = s.ShowCpu;

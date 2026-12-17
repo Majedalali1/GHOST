@@ -252,6 +252,18 @@
                 <StackPanel x:Name="PageHealth" Visibility="Collapsed">
                     <TextBlock Text="صحة الجهاز" Style="{StaticResource H1}"/>
                     <TextBlock Text="بيقارن حرارة القطع بنفس الضغط من أسبوع لأسبوع، وبيفحص صحة الهاردات، وبيقلّك شو أكتر قطعة بتستاهل ترقية." Style="{StaticResource DimText}" Margin="0,0,0,16"/>
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <TextBlock Text="🔋 بطاريات الأجهزة" Style="{StaticResource H2}"/>
+                            <StackPanel x:Name="BatteryBody"/>
+                            <CheckBox x:Name="BatteryAlertSwitch" Style="{StaticResource Switch}" Margin="0,10,0,0" Click="BatteryAlert_Click">
+                                <StackPanel>
+                                    <TextBlock Text="نبّهني لما تضعف البطارية" FontWeight="SemiBold"/>
+                                    <TextBlock Text="مرة وحدة لما تنزل تحت 15%، بالشريط وجنب الساعة." Style="{StaticResource DimText}"/>
+                                </StackPanel>
+                            </CheckBox>
+                        </StackPanel>
+                    </Border>
                     <StackPanel x:Name="HealthBody"/>
                 </StackPanel>
 
@@ -444,6 +456,7 @@
                                 <CheckBox x:Name="ShowCpu" Style="{StaticResource Switch}" Content="المعالج (CPU)" Margin="0,5,24,5" Click="Show_Click"/>
                                 <CheckBox x:Name="ShowNet" Style="{StaticResource Switch}" Content="النت والبينغ" Margin="0,5,24,5" Click="Show_Click"/>
                                 <CheckBox x:Name="ShowDetails" Style="{StaticResource Switch}" Content="تفاصيل أكتر (VRAM، الرام)" Margin="0,5,24,5" Click="Show_Click"/>
+                                <CheckBox x:Name="ShowBattery" Style="{StaticResource Switch}" Content="بطارية الفارة واليد (تحت الفريمات)" Margin="0,5,24,5" Click="Show_Click"/>
                             </UniformGrid>
                         </StackPanel>
                     </Border>
