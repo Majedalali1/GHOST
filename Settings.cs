@@ -35,6 +35,8 @@ public sealed class Settings
     public bool ShowBattery { get; set; } = true;
     /// <summary>Warn once when a device's battery gets low.</summary>
     public bool BatteryAlert { get; set; } = true;
+    /// <summary>Lightning across the PC's lights (via OpenRGB) when Windows starts.</summary>
+    public bool WelcomeLight { get; set; } = true;
     public HudColors Colors { get; set; } = new();
 
     // ---- Game mode (automatic while a game runs) ----

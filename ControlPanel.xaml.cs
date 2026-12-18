@@ -93,6 +93,7 @@ public partial class ControlPanel : Window
             if (PageNet.Visibility == Visibility.Visible) { UpdateDual(); BuildDownloads(); ShutdownSwitch.IsChecked = S.ShutdownWhenDone; }
             if (PageSessions.Visibility == Visibility.Visible) BuildPlay();
             if (PageHealth.Visibility == Visibility.Visible) BuildBatteries();
+            if (PageAlerts.Visibility == Visibility.Visible) BuildPrayer();
             if (PagePhone.Visibility == Visibility.Visible) UpdatePhone();
         };
         _appsTimer.Start();
@@ -133,6 +134,7 @@ public partial class ControlPanel : Window
         PagePhone.Visibility = NavPhone.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         if (NavLab.IsChecked == true) { _labCount = -1; RefreshLab(); }
         if (NavHealth.IsChecked == true) { BuildBatteries(); BuildHealth(); }
+        if (NavAlerts.IsChecked == true) BuildPrayer();
         if (NavNet.IsChecked == true) { BuildSpeed(); UpdateDual(); BuildDownloads(); }
         if (NavTools.IsChecked == true) { BuildStartup(); UpdateShaderInfo(); }
         if (NavPhone.IsChecked == true) UpdatePhone();
@@ -336,6 +338,7 @@ public partial class ControlPanel : Window
         ShowDetails.IsChecked = S.Details;
         ShowBattery.IsChecked = S.ShowBattery;
         BatteryAlertSwitch.IsChecked = S.BatteryAlert;
+        WelcomeLightSwitch.IsChecked = S.WelcomeLight;
         foreach (RadioButton rb in FpsWarnPanel.Children) rb.IsChecked = (int)rb.Tag == S.FpsWarn;
         foreach (RadioButton rb in PingWarnPanel.Children) rb.IsChecked = (int)rb.Tag == S.PingWarnMs;
         PingHostBox.Text = S.PingHost;
@@ -692,6 +695,40 @@ public partial class ControlPanel : Window
         sp.Children.Add(new TextBlock { Text = value, FontSize = 17, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 3, 0, 0), FlowDirection = UiExt.DirectionOf(value), HorizontalAlignment = HorizontalAlignment.Left });
         if (sub != null) sp.Children.Add(new TextBlock { Text = sub, FontSize = 11, Foreground = (Brush)FindResource("Dim"), TextWrapping = TextWrapping.Wrap, FlowDirection = UiExt.DirectionOf(sub), HorizontalAlignment = HorizontalAlignment.Left });
         return sp;
+    }
+
+    // ---------- Prayer times (Alerts page) ----------
+
+    void BuildPrayer()
+    {
+        if (PrayerGrid == null) return;
+        PrayerGrid.Children.Clear();
+        var times = PrayerTimes.For(PrayerTimes.NowDaraa.Date);
+        var next = PrayerTimes.Next();
+        for (int i = 0; i < times.Length; i++)
+        {
+            bool isNext = i == next.Index && times[i] == next.At;
+            var sp = new StackPanel { Margin = new Thickness(0, 0, 6, 0) };
+            sp.Children.Add(new TextBlock { Text = PrayerTimes.Names[i], FontSize = 12, Foreground = isNext ? (Brush)FindResource("Accent") : (Brush)FindResource("Dim") });
+            sp.Children.Add(new TextBlock { Text = times[i].ToString("h:mm"), FontSize = 17, FontWeight = isNext ? FontWeights.Bold : FontWeights.SemiBold, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Right, Foreground = isNext ? (Brush)FindResource("Accent") : (Brush)FindResource("Text") });
+            PrayerGrid.Children.Add(sp);
+        }
+    }
+
+    // ---------- Welcome lightning (Tools page) ----------
+
+    void WelcomeLight_Click(object sender, RoutedEventArgs e)
+    {
+        S.WelcomeLight = WelcomeLightSwitch.IsChecked == true;
+        _host.SettingsChanged(false);
+    }
+
+    async void WelcomeTest_Click(object sender, RoutedEventArgs e)
+    {
+        WelcomeTestButton.IsEnabled = false;
+        WelcomeStatus.Text = "⚡ تطلّع على الكيس…";
+        WelcomeStatus.Text = await Task.Run(() => WelcomeLight.Play(false));
+        WelcomeTestButton.IsEnabled = true;
     }
 
     // ---------- Device batteries (Health page) ----------

@@ -324,7 +324,24 @@
                 <!-- Tools -->
                 <StackPanel x:Name="PageTools" Visibility="Collapsed">
                     <TextBlock Text="أدوات" Style="{StaticResource H1}"/>
-                    <TextBlock Text="البرامج اللي بتشتغل مع ويندوز، وتنظيف كاش الشيدرات." Style="{StaticResource DimText}" Margin="0,0,0,16"/>
+                    <TextBlock Text="البرامج اللي بتشتغل مع ويندوز، تنظيف كاش الشيدرات، والإضاءة الترحيبية." Style="{StaticResource DimText}" Margin="0,0,0,16"/>
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <DockPanel>
+                                <Button x:Name="WelcomeTestButton" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="جرّب" Click="WelcomeTest_Click" VerticalAlignment="Top"/>
+                                <StackPanel>
+                                    <TextBlock Text="⚡ إضاءة ترحيبية" Style="{StaticResource H2}" Margin="0,0,0,2"/>
+                                    <TextBlock x:Name="WelcomeStatus" Style="{StaticResource DimText}" TextWrapping="Wrap" Text="برق على المذربورد والرامات والتبريد والكرت لما يفتح ويندوز، وبعدين بيرجع الضو متل ما كان."/>
+                                </StackPanel>
+                            </DockPanel>
+                            <CheckBox x:Name="WelcomeLightSwitch" Style="{StaticResource Switch}" Margin="0,10,0,0" Click="WelcomeLight_Click">
+                                <StackPanel>
+                                    <TextBlock Text="شغّل البرق مع كل إقلاع" FontWeight="SemiBold"/>
+                                    <TextBlock Text="بيشتغل عن طريق OpenRGB (أو اللي جوّا L-Connect 3). فانات Lian Li بتضل على تأثير L-Connect." Style="{StaticResource DimText}"/>
+                                </StackPanel>
+                            </CheckBox>
+                        </StackPanel>
+                    </Border>
                     <Border Style="{StaticResource CardBox}">
                         <StackPanel>
                             <TextBlock Text="البرامج اللي بتشتغل مع ويندوز" Style="{StaticResource H2}"/>
@@ -476,6 +493,13 @@
                 <StackPanel x:Name="PageAlerts" Visibility="Collapsed">
                     <TextBlock Text="التنبيهات" Style="{StaticResource H1}"/>
                     <TextBlock Text="بيطلعلك مربع صغير جوّا اللعبة بيشرحلك السبب وشو تعمل." Style="{StaticResource DimText}" Margin="0,0,0,16"/>
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <TextBlock Text="🕌 مواقيت الصلاة — بتوقيت درعا" Style="{StaticResource H2}"/>
+                            <UniformGrid x:Name="PrayerGrid" Columns="6" Margin="0,4,0,8"/>
+                            <TextBlock Text="تنبيه قبل كل صلاة بـ10 دقايق، وتنبيه وقت الأذان: بالشريط (حتى لو مخفي أو التنبيهات مطفية) وجنب الساعة. الحساب على طريقة أم القرى، ومطابق لجدول درعا." Style="{StaticResource DimText}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
                     <Border Style="{StaticResource CardBox}">
                         <CheckBox x:Name="AlertsOffSwitch" Style="{StaticResource Switch}" Click="AlertsOff_Click">
                             <StackPanel>

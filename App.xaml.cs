@@ -240,7 +240,7 @@ public partial class App : Application, IHudHost
         if (wp >= 0 && wp + 1 < e.Args.Length && int.TryParse(e.Args[wp + 1], out int oldPid))
             try { using var old = Process.GetProcessById(oldPid); old.WaitForExit(15000); } catch { }
 
-        string[] testModes = { "--shots", "--nettest", "--boosttest", "--dualtest", "--phonetest", "--updatetest", "--dltest", "--remotetest", "--ctltest", "--battest" };
+        string[] testModes = { "--shots", "--nettest", "--boosttest", "--dualtest", "--phonetest", "--updatetest", "--dltest", "--remotetest", "--ctltest", "--battest", "--welcometest" };
         string? testMode = e.Args.FirstOrDefault(testModes.Contains);
         bool testRun = testMode != null;
         _testRun = testRun;
@@ -266,6 +266,7 @@ public partial class App : Application, IHudHost
         {
             GameBoost.ResumeLeftovers();        // in case we were closed while apps were frozen
             DownloadWatcher.ResumeLeftovers();  // …or while a store download was paused
+            if (_settings.WelcomeLight) StartWelcomeLight();
         }
         _boost = new GameBoost(_settings);
         _hw = new HardwareService();
@@ -342,6 +343,17 @@ public partial class App : Application, IHudHost
                     log.AppendLine($"{DateTime.Now:HH:mm:ss} " + string.Join(" | ", _batteries.Current.Select(b => $"{b.Icon} {b.Name} [{b.Kind}/{b.Source}] {b.Text} approx={b.Approx} asleep={b.Asleep}")));
                 }
                 File.WriteAllText(Path.Combine(dir, "battest.txt"), log.ToString());
+                await Dispatcher.InvokeAsync(ExitApp);
+            });
+            return;
+        }
+        int wl = Array.IndexOf(e.Args, "--welcometest");
+        if (wl >= 0 && wl + 1 < e.Args.Length)
+        {
+            string file = e.Args[wl + 1];
+            _ = Task.Run(async () =>
+            {
+                File.WriteAllText(file, WelcomeLight.Play(false));
                 await Dispatcher.InvokeAsync(ExitApp);
             });
             return;
@@ -497,6 +509,8 @@ public partial class App : Application, IHudHost
         _downloads!.Update(lastSecond);
         Step("batteries");
         CheckBatteries();
+        Step("prayer");
+        CheckPrayer();
         Step("lab");
         var (labLine, labDone) = _lab.Update(_gamePid, _fg.IsGame && _fg.Pid == _gamePid, hw, _etw);
         if (labDone != null || (labLine != null && _lab.State == SettingsLab.Phase.Idle))
@@ -642,6 +656,39 @@ public partial class App : Application, IHudHost
             string text = $"🔋 {b.Name}: {b.Text} — اشحنها قريباً";
             if (!_settings.AlertsOff) Flash(text, 8);
             Balloon("البطارية ضعيفة", $"{b.Name}: {b.Text}", () => OpenPanel("health"));
+        }
+    }
+
+    // ---------- Prayer times (always on, Daraa time) ----------
+
+    readonly HashSet<string> _prayerFired = new();
+
+    /// <summary>10 minutes before each prayer, and when it's time. Shown even with alerts off or the HUD hidden.</summary>
+    void CheckPrayer()
+    {
+        if (_testRun) return;
+        var now = PrayerTimes.NowDaraa;
+        var times = PrayerTimes.For(now.Date);
+        string day = now.ToString("yyyyMMdd");
+        _prayerFired.RemoveWhere(k => !k.StartsWith(day));
+        foreach (int i in PrayerTimes.Prayers)
+        {
+            var at = times[i];
+            string name = PrayerTimes.Names[i];
+            double left = (at - now).TotalMinutes;
+            if (left > 0 && left <= 10 && _prayerFired.Add($"{day}-{i}-soon"))
+            {
+                int m = (int)Math.Ceiling(left);
+                string when = m == 1 ? "دقيقة" : m == 2 ? "دقيقتين" : $"{m} دقايق";
+                Flash($"🕌 صلاة {name} بعد {when} ({at:h:mm})", 20);
+                Balloon($"🕌 صلاة {name} بعد {when}", $"الأذان الساعة {at:h:mm} بتوقيت درعا.", () => OpenPanel("alerts"));
+            }
+            else if (left <= 0 && left > -5 && _prayerFired.Add($"{day}-{i}-now"))
+            {
+                _prayerFired.Add($"{day}-{i}-soon");
+                Flash($"🕌 حان وقت صلاة {name}", 30);
+                Balloon($"🕌 حان وقت صلاة {name}", $"الساعة {at:h:mm} بتوقيت درعا.", () => OpenPanel("alerts"));
+            }
         }
     }
 
@@ -1408,6 +1455,16 @@ public partial class App : Application, IHudHost
     /// (then there's no "exit" click): unfreeze apps and downloads, save the session and play time,
     /// give Windows its proxy settings back.
     /// </summary>
+    /// <summary>Lightning on the PC's lights, once per boot, when GameHUD starts with Windows.</summary>
+    static void StartWelcomeLight()
+    {
+        if (Environment.TickCount64 > 10 * 60_000) return;   // not a fresh start (e.g. restarted after an update)
+        string mark = Path.Combine(Path.GetTempPath(), "GameHUD-welcome.txt");
+        string boot = DateTime.Now.AddMilliseconds(-Environment.TickCount64).ToString("yyyyMMddHHmm");
+        try { if (File.Exists(mark) && File.ReadAllText(mark) == boot) return; File.WriteAllText(mark, boot); } catch { }
+        _ = Task.Run(() => WelcomeLight.Play(true));
+    }
+
     void Cleanup()
     {
         if (_cleanedUp) return;
