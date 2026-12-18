@@ -337,6 +337,7 @@ public partial class ControlPanel : Window
         ShowNet.IsChecked = S.ShowNet;
         ShowDetails.IsChecked = S.Details;
         ShowBattery.IsChecked = S.ShowBattery;
+        ShowWidget.IsChecked = S.ShowWidget;
         BatteryAlertSwitch.IsChecked = S.BatteryAlert;
         WelcomeLightSwitch.IsChecked = S.WelcomeLight;
         foreach (RadioButton rb in FpsWarnPanel.Children) rb.IsChecked = (int)rb.Tag == S.FpsWarn;
@@ -407,6 +408,7 @@ public partial class ControlPanel : Window
         S.ShowNet = ShowNet.IsChecked == true;
         S.Details = ShowDetails.IsChecked == true;
         S.ShowBattery = ShowBattery.IsChecked == true;
+        S.ShowWidget = ShowWidget.IsChecked == true;
         _host.SettingsChanged(false);
     }
 

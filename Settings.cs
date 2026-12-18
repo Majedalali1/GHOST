@@ -37,6 +37,10 @@ public sealed class Settings
     public bool BatteryAlert { get; set; } = true;
     /// <summary>Lightning across the PC's lights (via OpenRGB) when Windows starts.</summary>
     public bool WelcomeLight { get; set; } = true;
+    /// <summary>The card on the desktop (time, next prayer, temperatures, batteries).</summary>
+    public bool ShowWidget { get; set; } = true;
+    public double? WidgetLeft { get; set; }
+    public double? WidgetTop { get; set; }
     public HudColors Colors { get; set; } = new();
 
     // ---- Game mode (automatic while a game runs) ----

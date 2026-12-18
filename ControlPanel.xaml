@@ -474,6 +474,7 @@
                                 <CheckBox x:Name="ShowNet" Style="{StaticResource Switch}" Content="النت والبينغ" Margin="0,5,24,5" Click="Show_Click"/>
                                 <CheckBox x:Name="ShowDetails" Style="{StaticResource Switch}" Content="تفاصيل أكتر (VRAM، الرام)" Margin="0,5,24,5" Click="Show_Click"/>
                                 <CheckBox x:Name="ShowBattery" Style="{StaticResource Switch}" Content="بطارية الفارة واليد (تحت الفريمات)" Margin="0,5,24,5" Click="Show_Click"/>
+                                <CheckBox x:Name="ShowWidget" Style="{StaticResource Switch}" Content="ويدجت على سطح المكتب" Margin="0,5,24,5" Click="Show_Click"/>
                             </UniformGrid>
                         </StackPanel>
                     </Border>

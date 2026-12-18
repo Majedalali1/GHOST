@@ -511,6 +511,8 @@ public partial class App : Application, IHudHost
         CheckBatteries();
         Step("prayer");
         CheckPrayer();
+        Step("widget");
+        UpdateWidget(hw, net);
         Step("lab");
         var (labLine, labDone) = _lab.Update(_gamePid, _fg.IsGame && _fg.Pid == _gamePid, hw, _etw);
         if (labDone != null || (labLine != null && _lab.State == SettingsLab.Phase.Idle))
@@ -657,6 +659,18 @@ public partial class App : Application, IHudHost
             if (!_settings.AlertsOff) Flash(text, 8);
             Balloon("البطارية ضعيفة", $"{b.Name}: {b.Text}", () => OpenPanel("health"));
         }
+    }
+
+    // ---------- Desktop widget ----------
+
+    DesktopWidget? _widget;
+
+    void UpdateWidget(HwSnapshot hw, NetSnapshot net)
+    {
+        if (_testRun) return;
+        if (!_settings.ShowWidget) { _widget?.Close(); _widget = null; return; }
+        if (_widget == null) { _widget = new DesktopWidget(_settings, () => OpenPanel()); _widget.Show(); }
+        _widget.Update(hw, net, _batteries.Current, _downloads!.Current.FirstOrDefault());
     }
 
     // ---------- Prayer times (always on, Daraa time) ----------
@@ -1225,6 +1239,11 @@ public partial class App : Application, IHudHost
                 _overlay.Render(hw, net, fps, "Cyberpunk 2077", _settings, null, null, null, _batteries.Current);
                 _overlay.SavePng(Path.Combine(dir, "hud-horizontal.png"));
                 _overlay.Hide();
+                var widget = new DesktopWidget(_settings, () => { });
+                widget.Show();
+                widget.Update(hw, net, _batteries.Current, new DownloadInfo("Steam", "Battlefield 6", 12e6, 45_000_000_000, 100_000_000_000, null, "Downloading", false));
+                SaveWindowPng(widget, Path.Combine(dir, "widget.png"));
+                widget.Close();
 
                 void Pump(double seconds)
                 {
@@ -1467,6 +1486,7 @@ public partial class App : Application, IHudHost
 
     void Cleanup()
     {
+        try { _widget?.Close(); } catch { }
         if (_cleanedUp) return;
         _cleanedUp = true;
         _timer?.Stop();
