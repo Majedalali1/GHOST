@@ -42,12 +42,14 @@
                     <RadioButton x:Name="NavBoost" Style="{StaticResource Nav}" Tag="&#xE945;" Content="وضع اللعب" GroupName="nav" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavLab" Style="{StaticResource Nav}" Tag="&#xE768;" Content="مختبر الإعدادات" GroupName="nav" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavSessions" Style="{StaticResource Nav}" Tag="&#xE81C;" Content="الجلسات والتقرير" GroupName="nav" Checked="Nav_Checked"/>
+                    <RadioButton x:Name="NavGpu" Style="{StaticResource Nav}" Tag="&#xEC4A;" Content="الكرت (أوفركلوك ومراوح)" GroupName="nav" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavHealth" Style="{StaticResource Nav}" Tag="&#xE95E;" Content="صحة الجهاز" GroupName="nav" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavCheck" Style="{StaticResource Nav}" Tag="&#xE9F9;" Content="فحص الجهاز" GroupName="nav" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavNet" Style="{StaticResource Nav}" Tag="&#xE774;" Content="النت" GroupName="nav" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavTools" Style="{StaticResource Nav}" Tag="&#xE90F;" Content="أدوات" GroupName="nav" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavPhone" Style="{StaticResource Nav}" Tag="&#xE8EA;" Content="شاشة الموبايل" GroupName="nav" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavLook" Style="{StaticResource Nav}" Tag="&#xE790;" Content="الشكل والألوان" GroupName="nav" Checked="Nav_Checked"/>
+                    <RadioButton x:Name="NavWidgets" Style="{StaticResource Nav}" Tag="&#xECA5;" Content="الويدجت" GroupName="nav" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavAlerts" Style="{StaticResource Nav}" Tag="&#xEA8F;" Content="التنبيهات" GroupName="nav" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavGeneral" Style="{StaticResource Nav}" Tag="&#xE713;" Content="عام" GroupName="nav" Checked="Nav_Checked"/>
                 </StackPanel>
@@ -474,7 +476,6 @@
                                 <CheckBox x:Name="ShowNet" Style="{StaticResource Switch}" Content="النت والبينغ" Margin="0,5,24,5" Click="Show_Click"/>
                                 <CheckBox x:Name="ShowDetails" Style="{StaticResource Switch}" Content="تفاصيل أكتر (VRAM، الرام)" Margin="0,5,24,5" Click="Show_Click"/>
                                 <CheckBox x:Name="ShowBattery" Style="{StaticResource Switch}" Content="بطارية الفارة واليد (تحت الفريمات)" Margin="0,5,24,5" Click="Show_Click"/>
-                                <CheckBox x:Name="ShowWidget" Style="{StaticResource Switch}" Content="ويدجت على سطح المكتب" Margin="0,5,24,5" Click="Show_Click"/>
                             </UniformGrid>
                         </StackPanel>
                     </Border>
@@ -487,6 +488,33 @@
                             <TextBlock Text="أو اختار لون كل شي لحاله" Style="{StaticResource DimText}" Margin="0,0,0,8"/>
                             <UniformGrid x:Name="ColorGrid" Columns="2"/>
                         </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- Graphics card tuning -->
+                <StackPanel x:Name="PageGpu" Visibility="Collapsed">
+                    <TextBlock Text="الكرت: أوفركلوك ومراوح" Style="{StaticResource H1}"/>
+                    <TextBlock Text="حد الاستهلاك، تردد الكرت والذاكرة، حد أقصى للتردد، ومنحنى المراوح، عن طريق مكتبة NVIDIA الرسمية. كل شي بيرجع للأصلي بإعادة التشغيل، والمراوح بترجع للتلقائي لما يتسكّر البرنامج." Style="{StaticResource DimText}" TextWrapping="Wrap" Margin="0,0,0,16"/>
+                    <StackPanel x:Name="GpuPage"/>
+                </StackPanel>
+
+                <!-- Widgets -->
+                <StackPanel x:Name="PageWidgets" Visibility="Collapsed">
+                    <TextBlock Text="الويدجت" Style="{StaticResource H1}"/>
+                    <TextBlock Text="كروت على سطح المكتب، دايماً ورا النوافذ. اسحبها بالماوس لمكان ما بدك، ودبل كليك على أي وحدة بيفتح إعداداتها هون." Style="{StaticResource DimText}" TextWrapping="Wrap" Margin="0,0,0,16"/>
+
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <CheckBox x:Name="ShowWidget" Style="{StaticResource Switch}" Content="إظهار الويدجتات على سطح المكتب" Click="ShowWidget_Click"/>
+                            <TextBlock Text="ويدجتاتك" Style="{StaticResource H2}" Margin="0,16,0,8"/>
+                            <StackPanel x:Name="WidgetList"/>
+                            <TextBlock Text="ضيف ويدجت جديد" Style="{StaticResource H2}" Margin="0,18,0,8"/>
+                            <UniformGrid x:Name="KindGallery" Columns="4"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border x:Name="WidgetEditorCard" Style="{StaticResource CardBox}">
+                        <StackPanel x:Name="WidgetEditor"/>
                     </Border>
                 </StackPanel>
 

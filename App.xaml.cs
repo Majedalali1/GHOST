@@ -47,6 +47,10 @@ public partial class App : Application, IHudHost
     // Game server detection: which internet server the game exchanges the most packets with.
     readonly Queue<Dictionary<(System.Net.IPAddress Ip, bool Udp), long>> _endpointHistory = new();
     int _gamePid;
+    GpuTuner? _gpu;
+    /// <summary>Profile that was on before the game profile took over (-2 = the game profile isn't on).</summary>
+    int _gpuBeforeGame = -2;
+    DateTime _gpuPendingCheck;
     DateTime _gameSeen;
     System.Net.IPAddress? _gameServer;
 
@@ -67,6 +71,7 @@ public partial class App : Application, IHudHost
     public PlayLog Play => _play!;
     public DownloadWatcher Downloads => _downloads!;
     public BatteryService Batteries => _batteries;
+    public GpuTuner Gpu => _gpu ??= new GpuTuner();
     public ReleaseInfo? AvailableUpdate => _update;
 
     public bool SetDualNet(bool on)
@@ -240,7 +245,7 @@ public partial class App : Application, IHudHost
         if (wp >= 0 && wp + 1 < e.Args.Length && int.TryParse(e.Args[wp + 1], out int oldPid))
             try { using var old = Process.GetProcessById(oldPid); old.WaitForExit(15000); } catch { }
 
-        string[] testModes = { "--shots", "--nettest", "--boosttest", "--dualtest", "--phonetest", "--updatetest", "--dltest", "--remotetest", "--ctltest", "--battest", "--welcometest" };
+        string[] testModes = { "--shots", "--nettest", "--boosttest", "--dualtest", "--phonetest", "--updatetest", "--dltest", "--remotetest", "--ctltest", "--battest", "--welcometest", "--widgetshots", "--panelshots" };
         string? testMode = e.Args.FirstOrDefault(testModes.Contains);
         bool testRun = testMode != null;
         _testRun = testRun;
@@ -267,6 +272,7 @@ public partial class App : Application, IHudHost
             GameBoost.ResumeLeftovers();        // in case we were closed while apps were frozen
             DownloadWatcher.ResumeLeftovers();  // …or while a store download was paused
             if (_settings.WelcomeLight) StartWelcomeLight();
+            StartGpuProfile();
         }
         _boost = new GameBoost(_settings);
         _hw = new HardwareService();
@@ -356,6 +362,51 @@ public partial class App : Application, IHudHost
                 File.WriteAllText(file, WelcomeLight.Play(false));
                 await Dispatcher.InvokeAsync(ExitApp);
             });
+            return;
+        }
+        int ps = Array.IndexOf(e.Args, "--panelshots");
+        if (ps >= 0 && ps + 2 < e.Args.Length)
+        {
+            // Just the panel pages, off screen; no HUD, nothing changed on the PC.
+            _timer.Stop();
+            string dir = e.Args[ps + 1];
+            Directory.CreateDirectory(dir);
+            var panel = new ControlPanel(this) { Left = -4000, Top = 40, ShowActivated = false };
+            panel.Show();
+            var pages = e.Args[ps + 2].Split(',');
+            int i = 0;
+            var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.5) };
+            t.Tick += (_, _) =>
+            {
+                try
+                {
+                    if (i > 0) SaveElementPng(pages[i - 1] switch { "gpu" or "gpu0" => panel.PageGpu, "widgets" => panel.PageWidgets, _ => panel.PageLook }, Path.Combine(dir, $"page-{pages[i - 1]}.png"));
+                    if (i < pages.Length)
+                    {
+                        if (pages[i] == "gpu0") { _settings.GpuSelected = 0; panel.ShowPage("apps"); }
+                        panel.ShowPage(pages[i] == "gpu0" ? "gpu" : pages[i]); i++; return;
+                    }
+                }
+                catch (Exception ex) { File.WriteAllText(Path.Combine(dir, "error.txt"), ex.ToString()); }
+                t.Stop();
+                panel.Close();
+                ExitApp();
+            };
+            t.Start();
+            return;
+        }
+        int ws = Array.IndexOf(e.Args, "--widgetshots");
+        if (ws >= 0 && ws + 1 < e.Args.Length)
+        {
+            string dir = e.Args[ws + 1];
+            Directory.CreateDirectory(dir);
+            var hw = new HwSnapshot { GpuName = "RTX 5070", CpuName = "Ryzen 5 9600X", GpuTemp = 64, GpuLoad = 97, CpuTemp = 71, CpuLoad = 38,
+                RamUsedGB = 14.2, RamTotalGB = 32, RamLoad = 44, VramUsedMB = 9300, VramTotalMB = 12227, GpuFanRpm = 1650, GpuFanPct = 52, GpuPower = 221 };
+            var net = new NetSnapshot { PingMs = 38, DownBps = 9.4e6, UpBps = 310e3, Jitter = 3, Wifi = true, Vpn = "ProtonVPN",
+                Recent = Enumerable.Range(0, 40).Select(i => (double?)(34 + 8 * Math.Sin(i / 3.0) + (i == 27 ? 60 : 0))).ToList() };
+            var bats = new[] { new BatteryInfo("Attack Shark X11", "mouse", 82, null, false, false, "x"), new BatteryInfo("GameSir G7 Pro", "pad", 24, null, false, false, "x"), new BatteryInfo("L90", "headset", null, "متوسطة", true, false, "x") };
+            WidgetShots(dir, new WidgetData(hw, net, bats, new DownloadInfo("Steam", "Battlefield 6", 12e6, 45_000_000_000, 100_000_000_000, null, "Downloading", false)));
+            ExitApp();
             return;
         }
         int ctl = Array.IndexOf(e.Args, "--ctltest");
@@ -513,6 +564,8 @@ public partial class App : Application, IHudHost
         CheckPrayer();
         Step("widget");
         UpdateWidget(hw, net);
+        Step("gpu");
+        GpuTick();
         Step("lab");
         var (labLine, labDone) = _lab.Update(_gamePid, _fg.IsGame && _fg.Pid == _gamePid, hw, _etw);
         if (labDone != null || (labLine != null && _lab.State == SettingsLab.Phase.Idle))
@@ -663,14 +716,131 @@ public partial class App : Application, IHudHost
 
     // ---------- Desktop widget ----------
 
-    DesktopWidget? _widget;
+    readonly Dictionary<string, DesktopWidget> _widgets = new();
 
     void UpdateWidget(HwSnapshot hw, NetSnapshot net)
     {
         if (_testRun) return;
-        if (!_settings.ShowWidget) { _widget?.Close(); _widget = null; return; }
-        if (_widget == null) { _widget = new DesktopWidget(_settings, () => OpenPanel()); _widget.Show(); }
-        _widget.Update(hw, net, _batteries.Current, _downloads!.Current.FirstOrDefault());
+        var want = _settings.ShowWidget ? _settings.Widgets.Where(w => w.Enabled).ToList() : new();
+        foreach (var id in _widgets.Keys.Where(id => !want.Any(w => w.Id == id)).ToList())
+        {
+            try { _widgets[id].Close(); } catch { }
+            _widgets.Remove(id);
+        }
+        var data = new WidgetData(hw, net, _batteries.Current, _downloads!.Current.FirstOrDefault());
+        foreach (var c in want)
+        {
+            if (!_widgets.TryGetValue(c.Id, out var w) || w.Config != c)
+            {
+                if (w != null) try { w.Close(); } catch { }
+                w = new DesktopWidget(c, _settings, _settings.Widgets.IndexOf(c), EditWidget);
+                _widgets[c.Id] = w;
+                w.Show();
+            }
+            w.Update(data);
+        }
+    }
+
+    /// <summary>A widget's settings changed in the panel: redraw it now.</summary>
+    public void WidgetsChanged()
+    {
+        _settings.Save();
+        foreach (var w in _widgets.Values) try { w.Rebuild(); } catch (Exception ex) { Log(ex); }
+        UpdateWidget(_hw!.Latest, _net!.Latest);
+    }
+
+    // ---------- Graphics card tuning ----------
+
+    public string ApplyGpu(int profile)
+    {
+        if (profile < 0 || profile >= _settings.GpuProfiles.Count) return "";
+        if (GpuTuner.AfterburnerRunning()) return "✗ سكّر MSI Afterburner أول (وأي برنامج تاني بيتحكم بالكرت)، وإلا رح يتعاركوا على نفس الإعدادات.";
+        var (_, report) = Gpu.Apply(_settings.GpuProfiles[profile]);
+        _settings.GpuActive = profile;
+        _gpuBeforeGame = -2;
+        _settings.Save();
+        return report;
+    }
+
+    public string ResetGpu()
+    {
+        if (GpuTuner.AfterburnerRunning()) return "✗ سكّر MSI Afterburner أول.";
+        var (_, report) = Gpu.Reset();
+        _settings.GpuActive = -1;
+        _gpuBeforeGame = -2;
+        _settings.Save();
+        return report;
+    }
+
+    /// <summary>At Windows start: put the chosen profile back, unless last time's overclock seems to have crashed the PC.</summary>
+    void StartGpuProfile()
+    {
+        if (File.Exists(GpuTuner.PendingFile))
+        {
+            // Overclocked settings went on and GameHUD never got to a clean exit or 3 calm minutes: most likely a crash.
+            GpuTuner.ClearPending();
+            bool atStart = _settings.GpuApplyAtStart && _settings.GpuActive >= 0 && _settings.GpuProfiles[_settings.GpuActive].Overclocks;
+            bool inGame = _settings.GpuGameProfile >= 0 && _settings.GpuProfiles[_settings.GpuGameProfile].Overclocks;
+            if (atStart || inGame)
+            {
+                if (atStart) _settings.GpuApplyAtStart = false;
+                if (inGame) _settings.GpuGameProfile = -1;
+                _settings.GpuActive = -1;
+                _settings.Save();
+                Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() => Balloon("الكرت رجع لإعداداته الأصلية",
+                    "يبدو إنو الجهاز علّق بعد الأوفركلوك، فوقّفنا تطبيقه التلقائي. نزّل الأرقام شوي وجرّب من جديد.", () => OpenPanel("gpu"))));
+                return;
+            }
+        }
+        if (!_settings.GpuApplyAtStart || _settings.GpuActive < 0) return;
+        if (GpuTuner.AfterburnerRunning()) return;
+        try { Gpu.Apply(_settings.GpuProfiles[_settings.GpuActive]); } catch (Exception ex) { Log(ex); }
+    }
+
+    void GpuTick()
+    {
+        if (_testRun || _gpu == null && _settings.GpuActive < 0 && _settings.GpuGameProfile < 0) return;
+        var gpu = Gpu;
+        if (!gpu.Available) return;
+
+        // Game profile on while a game runs, the previous one back after.
+        int game = _settings.GpuGameProfile;
+        if (_gamePid != 0 && game >= 0 && _gpuBeforeGame == -2 && _settings.GpuActive != game && !GpuTuner.AfterburnerRunning())
+        {
+            _gpuBeforeGame = _settings.GpuActive;
+            gpu.Apply(_settings.GpuProfiles[game]);
+            if (!_settings.AlertsOff) Flash($"🎛 بروفايل الكرت: {_settings.GpuProfiles[game].Name}", 4);
+        }
+        else if (_gamePid == 0 && _gpuBeforeGame != -2)
+        {
+            int back = _gpuBeforeGame;
+            _gpuBeforeGame = -2;
+            if (!GpuTuner.AfterburnerRunning())
+            {
+                if (back >= 0) gpu.Apply(_settings.GpuProfiles[back]);
+                else gpu.Reset();
+            }
+        }
+
+        gpu.FanTick();
+
+        // Overclocked settings that have run 3 minutes without bringing the PC down count as safe.
+        if ((DateTime.UtcNow - _gpuPendingCheck).TotalSeconds >= 10)
+        {
+            _gpuPendingCheck = DateTime.UtcNow;
+            try
+            {
+                var f = new FileInfo(GpuTuner.PendingFile);
+                if (f.Exists && (DateTime.Now - f.LastWriteTime).TotalMinutes >= 3) GpuTuner.ClearPending();
+            }
+            catch { }
+        }
+    }
+
+    void EditWidget(string id)
+    {
+        OpenPanel("widgets");
+        _panel?.SelectWidget(id);
     }
 
     // ---------- Prayer times (always on, Daraa time) ----------
@@ -1239,11 +1409,7 @@ public partial class App : Application, IHudHost
                 _overlay.Render(hw, net, fps, "Cyberpunk 2077", _settings, null, null, null, _batteries.Current);
                 _overlay.SavePng(Path.Combine(dir, "hud-horizontal.png"));
                 _overlay.Hide();
-                var widget = new DesktopWidget(_settings, () => { });
-                widget.Show();
-                widget.Update(hw, net, _batteries.Current, new DownloadInfo("Steam", "Battlefield 6", 12e6, 45_000_000_000, 100_000_000_000, null, "Downloading", false));
-                SaveWindowPng(widget, Path.Combine(dir, "widget.png"));
-                widget.Close();
+                WidgetShots(dir, new WidgetData(hw, net, _batteries.Current, new DownloadInfo("Steam", "Battlefield 6", 12e6, 45_000_000_000, 100_000_000_000, null, "Downloading", false)));
 
                 void Pump(double seconds)
                 {
@@ -1290,11 +1456,13 @@ public partial class App : Application, IHudHost
 
                 var panel = new ControlPanel(this) { Left = 40, Top = 40 };
                 panel.Show();
-                foreach (var page in new[] { "apps", "boost", "lab", "sessions", "health", "check", "net", "tools", "phone", "look", "alerts", "general" })
+                foreach (var page in new[] { "apps", "boost", "lab", "sessions", "health", "check", "net", "tools", "phone", "look", "widgets", "gpu", "alerts", "general" })
                 {
                     panel.ShowPage(page);
                     Pump(page is "apps" or "boost" or "check" or "health" or "tools" ? 8 : 2);
                     SaveWindowPng(panel, Path.Combine(dir, $"panel-{page}.png"));
+                    if (page == "widgets") SaveElementPng(panel.PageWidgets, Path.Combine(dir, "panel-widgets-full.png"));
+                    if (page == "gpu") SaveElementPng(panel.PageGpu, Path.Combine(dir, "panel-gpu-full.png"));
                 }
                 panel.Close();
 
@@ -1319,8 +1487,69 @@ public partial class App : Application, IHudHost
         t.Start();
     }
 
+    /// <summary>Draws every widget kind (and every style of the full card) on a wallpaper-like background.</summary>
+    static void WidgetShots(string dir, WidgetData data)
+    {
+        var sets = new List<(string name, List<WidgetConfig> list)>
+        {
+            ("widgets-kinds.png", WidgetKinds.All.Select(k => WidgetConfig.Create(k.Id)).ToList()),
+            ("widgets-styles.png", WidgetKinds.Styles.Select((st, i) =>
+            {
+                var c = WidgetConfig.Create(i % 2 == 0 ? "Dashboard" : "Gauges");
+                c.Style = st.Id;
+                c.Accent = WidgetKinds.Accents[i % WidgetKinds.Accents.Length].Hex;
+                if (st.Id == "Light") { c.TextColor = "#1F2937"; c.Background = "#F8FAFC"; c.Opacity = 0.9; }
+                return c;
+            }).ToList()),
+        };
+        foreach (var (name, list) in sets)
+        {
+            var wrap = new System.Windows.Controls.WrapPanel { Width = 1400, FlowDirection = FlowDirection.LeftToRight };
+            foreach (var c in list)
+            {
+                var v = new WidgetView(c) { VerticalAlignment = VerticalAlignment.Top };
+                v.Update(data); v.Update(data);
+                wrap.Children.Add(v);
+            }
+            var root = new System.Windows.Controls.Border
+            {
+                Padding = new Thickness(20), Child = wrap,
+                Background = new System.Windows.Media.LinearGradientBrush(System.Windows.Media.Color.FromRgb(0x1B, 0x2A, 0x4A), System.Windows.Media.Color.FromRgb(0x5B, 0x2A, 0x3A), 30),
+            };
+            root.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            root.Arrange(new Rect(root.DesiredSize));
+            root.UpdateLayout();
+            var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+            rtb.Render(root);
+            var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(rtb));
+            using var f = File.Create(Path.Combine(dir, name));
+            enc.Save(f);
+        }
+    }
+
     /// <summary>Copies the window's pixels from the screen (exactly what the user sees).</summary>
     /// <summary>Draws the window's content straight from WPF (works even when the display is asleep or covered).</summary>
+    /// <summary>A whole page, also the part scrolled out of view.</summary>
+    static void SaveElementPng(FrameworkElement e, string path)
+    {
+        double w = e.ActualWidth, h = e.ActualHeight;
+        var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap((int)Math.Ceiling(w), (int)Math.Ceiling(h), 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+        var dv = new System.Windows.Media.DrawingVisual();
+        using (var dc = dv.RenderOpen())
+        {
+            dc.DrawRectangle(new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x0F, 0x11, 0x15)), null, new Rect(0, 0, w, h));
+            // The brush draws right-to-left pages mirrored; flip them back.
+            if (e.FlowDirection == FlowDirection.RightToLeft) dc.PushTransform(new System.Windows.Media.ScaleTransform(-1, 1, w / 2, 0));
+            dc.DrawRectangle(new System.Windows.Media.VisualBrush(e) { Stretch = System.Windows.Media.Stretch.None, AlignmentX = System.Windows.Media.AlignmentX.Left, AlignmentY = System.Windows.Media.AlignmentY.Top }, null, new Rect(0, 0, w, h));
+        }
+        rtb.Render(dv);
+        var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(rtb));
+        using var f = File.Create(path);
+        enc.Save(f);
+    }
+
     static void SaveWindowPng(Window w, string path)
     {
         w.UpdateLayout();
@@ -1486,7 +1715,12 @@ public partial class App : Application, IHudHost
 
     void Cleanup()
     {
-        try { _widget?.Close(); } catch { }
+        // Never leave the fans stuck at a fixed speed with nobody running the curve.
+        try { if (_gpu is { FansOurs: true }) _gpu.FansAuto(); } catch { }
+        // A clean exit: whatever was on the card didn't bring the PC down.
+        if (!_testRun) GpuTuner.ClearPending();
+        foreach (var w in _widgets.Values) try { w.Close(); } catch { }
+        _widgets.Clear();
         if (_cleanedUp) return;
         _cleanedUp = true;
         _timer?.Stop();

@@ -31,6 +31,10 @@
 - **الشكل:** طولي أو عرضي، ألوان قابلة للتعديل وثيمات جاهزة (نيون، أحمر غيمنغ، ماتريكس، ذهبي…).
 - بيكتشف اللعبة لحاله وبيطلع وقت تلعب بس (أو دايماً، أو مطفي).
 
+#### الجديد بنسخة 1.8
+- **الكرت (أوفركلوك ومراوح) لكروت NVIDIA:** حد الاستهلاك، زيادة تردد الكرت والذاكرة، حد أقصى للتردد (أبرد وأهدى)، والمراوح تلقائي أو ثابتة أو على منحنى بتسحب نقاطه. 3 بروفايلات (هادي، عادي، أداء)، تطبيق تلقائي مع الإقلاع ووقت اللعب، وحماية: إذا علّق الجهاز بعد أوفركلوك ما بيتطبّق بالإقلاع الجاي. كله عن طريق مكتبة NVIDIA الرسمية (NVML)، وما في تحكم بالفولت.
+- **ويدجتات سطح المكتب:** قد ما بدك منها، 8 أشكال (لوحة كاملة، ساعة، مواقيت الصلاة، عدّادات، أشرطة، الشبكة، البطاريات، شريط رفيع) و5 ستايلات، مع ألوان وحجم وشفافية وخط وشو يظهر بكل وحدة، ومعاينة مباشرة بتبويب «الويدجت».
+
 #### الجديد بنسخة 1.4
 - **تحكم بالتحميل من الموبايل:** وقّف تحميل أي متجر مؤقتاً أو كمّله، و«طفّي الكمبيوتر لما يخلص التحميل». محمي برمز من 6 أرقام (5 محاولات غلط بتقفله 10 دقايق).
 - **الرابط من برا صار أوضح:** البرنامج بيجرّب الرابط بنفسه من الإنترنت وبيقلّك إذا شغّال، وبيسجّل التفاصيل بملف `tunnel.log`. وصفحة الموبايل صارت أصبر على النت البطيء.
@@ -82,6 +86,10 @@
 - **RAM/VRAM app manager:** see which apps use memory and close them right from the panel.
 - **Looks:** vertical or horizontal layout, custom colors and presets.
 - Auto-detects games and shows only while you play (or always, or off).
+
+#### New in 1.8
+- **GPU tuning (NVIDIA):** power limit, core and memory clock offsets, a max-clock cap (cooler and quieter), and fans on auto, a fixed speed or a draggable curve. Three profiles (quiet, normal, performance), applied at startup and/or while gaming, with a crash guard that skips an overclock at the next boot if the PC went down. All through NVIDIA's documented NVML library; no voltage control.
+- **Desktop widgets:** as many as you like, 8 kinds (dashboard, clock, prayer times, gauges, bars, network, batteries, slim bar) and 5 styles, each with its own colors, size, opacity, font and contents, edited with a live preview on the new Widgets page.
 
 #### New in 1.4
 - **Download control from the phone:** pause/resume any store download and "shut down when downloads finish", protected by a 6-digit code (5 wrong tries lock it for 10 minutes).

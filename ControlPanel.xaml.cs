@@ -36,11 +36,18 @@ public interface IHudHost
     string SetShutdownWhenDone(bool on);
     DownloadWatcher Downloads { get; }
     BatteryService Batteries { get; }
+    GpuTuner Gpu { get; }
+    /// <summary>Puts a saved profile on the graphics card; returns what happened, line by line.</summary>
+    string ApplyGpu(int profile);
+    /// <summary>The card back to its own settings.</summary>
+    string ResetGpu();
     ReleaseInfo? AvailableUpdate { get; }
     Task<ReleaseInfo?> CheckForUpdate();
     Task<string?> InstallUpdate(IProgress<double> progress);
     /// <summary>Saves settings and refreshes the HUD; rebuildLook = colors/layout/size changed.</summary>
     void SettingsChanged(bool rebuildLook);
+    /// <summary>Saves settings and redraws the desktop widgets.</summary>
+    void WidgetsChanged();
     bool StartupEnabled();
     void SetStartup(bool on);
     void ExitApp();
@@ -48,6 +55,7 @@ public interface IHudHost
 
 public partial class ControlPanel : Window
 {
+    readonly DispatcherTimer _widgetTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     readonly IHudHost _host;
     Settings S => _host.Settings;
     bool _loading;
@@ -96,9 +104,15 @@ public partial class ControlPanel : Window
             if (PageAlerts.Visibility == Visibility.Visible) BuildPrayer();
             if (PagePhone.Visibility == Visibility.Visible) UpdatePhone();
         };
+        _widgetTimer.Tick += (_, _) =>
+        {
+            if (PageWidgets.Visibility == Visibility.Visible) UpdateWidgetPreview();
+            if (PageGpu.Visibility == Visibility.Visible) UpdateGpuLive();
+        };
+        _widgetTimer.Start();
         _appsTimer.Start();
         Loaded += (_, _) => RefreshApps();
-        Closed += (_, _) => _appsTimer.Stop();
+        Closed += (_, _) => { _appsTimer.Stop(); _widgetTimer.Stop(); };
     }
 
     // ---------- Window chrome: dark title bar that blends with the window ----------
@@ -122,6 +136,10 @@ public partial class ControlPanel : Window
         if (PageApps == null) return;
         PageApps.Visibility = NavApps.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageLook.Visibility = NavLook.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PageWidgets.Visibility = NavWidgets.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PageGpu.Visibility = NavGpu.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        if (NavGpu.IsChecked == true) BuildGpu();
+        if (NavWidgets.IsChecked == true) BuildWidgets();
         PageAlerts.Visibility = NavAlerts.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageGeneral.Visibility = NavGeneral.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageBoost.Visibility = NavBoost.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
@@ -150,7 +168,7 @@ public partial class ControlPanel : Window
     {
         (page switch
         {
-            "look" => NavLook, "alerts" => NavAlerts, "general" => NavGeneral,
+            "look" => NavLook, "widgets" => NavWidgets, "gpu" => NavGpu, "alerts" => NavAlerts, "general" => NavGeneral,
             "boost" => NavBoost, "check" => NavCheck, "sessions" => NavSessions,
             "lab" => NavLab, "health" => NavHealth, "net" => NavNet, "tools" => NavTools, "phone" => NavPhone, _ => NavApps,
         }).IsChecked = true;
@@ -408,7 +426,6 @@ public partial class ControlPanel : Window
         S.ShowNet = ShowNet.IsChecked == true;
         S.Details = ShowDetails.IsChecked == true;
         S.ShowBattery = ShowBattery.IsChecked == true;
-        S.ShowWidget = ShowWidget.IsChecked == true;
         _host.SettingsChanged(false);
     }
 

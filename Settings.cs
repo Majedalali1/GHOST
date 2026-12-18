@@ -37,11 +37,26 @@ public sealed class Settings
     public bool BatteryAlert { get; set; } = true;
     /// <summary>Lightning across the PC's lights (via OpenRGB) when Windows starts.</summary>
     public bool WelcomeLight { get; set; } = true;
-    /// <summary>The card on the desktop (time, next prayer, temperatures, batteries).</summary>
+    /// <summary>Master switch for the desktop widgets.</summary>
     public bool ShowWidget { get; set; } = true;
+    /// <summary>Position of the single 1.7 widget (moved into Widgets on first load).</summary>
     public double? WidgetLeft { get; set; }
     public double? WidgetTop { get; set; }
+    public List<WidgetConfig> Widgets { get; set; } = new();
+    /// <summary>The widget list has been set up once (so deleting every widget sticks).</summary>
+    public bool WidgetsInit { get; set; }
     public HudColors Colors { get; set; } = new();
+
+    // ---- Graphics card tuning (power, clocks, fans) ----
+    public List<GpuProfile> GpuProfiles { get; set; } = GpuProfile.Defaults();
+    /// <summary>The profile open in the editor.</summary>
+    public int GpuSelected { get; set; } = 1;
+    /// <summary>The profile on the card (-1 = the card's own settings).</summary>
+    public int GpuActive { get; set; } = -1;
+    /// <summary>Put GpuActive back on the card when Windows starts.</summary>
+    public bool GpuApplyAtStart { get; set; }
+    /// <summary>Switch to this profile while a game runs (-1 = don't).</summary>
+    public int GpuGameProfile { get; set; } = -1;
 
     // ---- Game mode (automatic while a game runs) ----
     public bool BoostEnabled { get; set; } = true;
@@ -109,10 +124,30 @@ public sealed class Settings
         try
         {
             if (File.Exists(FilePath))
-                return JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath), JsonOpts) ?? new Settings();
+                return Migrate(JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath), JsonOpts) ?? new Settings());
         }
         catch { }
-        return new Settings();
+        return Migrate(new Settings());
+    }
+
+    static Settings Migrate(Settings s)
+    {
+        if (!s.WidgetsInit)
+        {
+            // The one widget of 1.7 becomes the first entry of the list, where it was.
+            var w = WidgetConfig.Create("Dashboard");
+            w.Left = s.WidgetLeft; w.Top = s.WidgetTop;
+            s.Widgets.Add(w);
+            s.WidgetsInit = true;
+        }
+        s.Widgets.RemoveAll(w => w == null);
+        if (s.GpuProfiles == null || s.GpuProfiles.Count != 3) s.GpuProfiles = GpuProfile.Defaults();
+        foreach (var p in s.GpuProfiles)
+            if (p.Curve == null || p.Curve.Count != GpuProfile.CurveTemps.Length) p.Curve = new() { 0, 0, 40, 55, 70, 85, 100 };
+        s.GpuSelected = Math.Clamp(s.GpuSelected, 0, 2);
+        if (s.GpuActive > 2) s.GpuActive = -1;
+        if (s.GpuGameProfile > 2) s.GpuGameProfile = -1;
+        return s;
     }
 
     public void Save()
