@@ -17,7 +17,7 @@ public sealed class StressTest : IDisposable
     public string? Failure;
     public DateTime Started;
     public TimeSpan Duration;
-    public bool WithCpu, WithGpu = true;
+    public bool WithCpu, WithGpu = true, Heavy;
     public string? AdapterName;
 
     Thread? _gpu;
@@ -26,8 +26,9 @@ public sealed class StressTest : IDisposable
 
     public TimeSpan Elapsed => Running || Started != default ? DateTime.Now - Started : TimeSpan.Zero;
 
-    public void Start(TimeSpan duration, bool gpu, bool cpu)
+    public void Start(TimeSpan duration, bool gpu, bool cpu, bool heavy = false)
     {
+        Heavy = heavy;
         if (Running) return;
         _stop = false;
         Passes = Errors = CpuLoops = 0;
@@ -109,11 +110,43 @@ void main(uint3 id : SV_DispatchThreadID)
     o[id.x] = a + b + c;
 }";
 
+    /// <summary>
+    /// Heavy: the same checked arithmetic, plus every thread reading and writing scattered spots of a 512 MB
+    /// buffer, so the video memory and its controller work too: closer to a demanding game's power draw and heat.
+    /// The checked output only depends on the arithmetic, so it must still match exactly.
+    /// </summary>
+    const string HlslHeavy = @"
+RWStructuredBuffer<float> o : register(u0);
+RWStructuredBuffer<float4> big : register(u1);
+[numthreads(256,1,1)]
+void main(uint3 id : SV_DispatchThreadID)
+{
+    float a = id.x * 0.000013f + 0.1f, b = 1.0001f, c = 0.9999f;
+    uint n = BIGN;
+    uint idx = id.x % n; // neighbours touch neighbouring memory: full-speed streaming, not waiting on scattered reads
+    float4 acc = 0;
+    [loop] for (int i = 0; i < 1024; i++)
+    {
+        a = mad(a, b, c); b = mad(b, c, a) * 0.5f; c = sin(a) + c * 0.999f;
+        a = frac(a) + 0.5f; b = frac(b) + 0.25f;
+        if ((i & 3) == 0)
+        {
+            float4 v = big[idx];
+            acc += v;
+            big[idx] = v * 0.999f + 0.001f;
+            idx = (idx + 1048576u) % n;
+        }
+    }
+    o[id.x] = a + b + c;
+    if (acc.x == 12345.678f) o[0] = acc.y; // keeps the memory work from being optimised away; never true
+}";
+
     const int Elements = 1 << 20;
+    const int BigCount = 32 << 20; // float4s = 512 MB
 
     void GpuLoop()
     {
-        IntPtr dev = 0, ctx = 0, buf = 0, stage = 0, uav = 0, cs = 0, query = 0, query2 = 0, code = 0, err = 0;
+        IntPtr dev = 0, ctx = 0, buf = 0, stage = 0, uav = 0, cs = 0, query = 0, query2 = 0, code = 0, err = 0, big = 0, bigUav = 0;
         try
         {
             Status = "عم يجهّز الكرت…";
@@ -122,7 +155,7 @@ void main(uint3 id : SV_DispatchThreadID)
             if (adapter != 0) Marshal.Release(adapter);
             if (hr < 0) { Failure = $"ما قدر يفتح Direct3D (0x{hr:X8})"; return; }
 
-            var src = Encoding.ASCII.GetBytes(Hlsl);
+            var src = Encoding.ASCII.GetBytes(Heavy ? HlslHeavy.Replace("BIGN", BigCount + "u") : Hlsl);
             hr = D3DCompile(src, src.Length, "stress", 0, 0, "main", "cs_5_0", 1 << 15 /* O3 */, 0, out code, out err);
             if (hr < 0) { Failure = "ما قدر يجهّز الشيدر"; return; }
             hr = Call<CreateComputeShaderFn>(dev, 18)(dev, Call<BlobPtrFn>(code, 3)(code), Call<BlobSizeFn>(code, 4)(code), 0, out cs);
@@ -137,14 +170,23 @@ void main(uint3 id : SV_DispatchThreadID)
             var udesc = new UavDesc { Format = 0, ViewDimension = 1, FirstElement = 0, NumElements = Elements };
             hr = Call<CreateUavFn>(dev, 8)(dev, buf, ref udesc, out uav);
             if (hr < 0) { Failure = $"CreateUAV 0x{hr:X8}"; return; }
+            if (Heavy)
+            {
+                var bdesc = new BufferDesc { ByteWidth = BigCount * 16, Usage = 0, BindFlags = 0x80, MiscFlags = 0x40, StructureByteStride = 16 };
+                hr = Call<CreateBufferFn>(dev, 3)(dev, ref bdesc, 0, out big);
+                if (hr < 0) { Failure = $"ما في ذاكرة كفاية بالكرت للاختبار التقيل (0x{hr:X8})"; return; }
+                var bu = new UavDesc { Format = 0, ViewDimension = 1, FirstElement = 0, NumElements = BigCount };
+                hr = Call<CreateUavFn>(dev, 8)(dev, big, ref bu, out bigUav);
+                if (hr < 0) { Failure = $"CreateUAV 0x{hr:X8}"; return; }
+            }
             var qdesc = new QueryDesc { Query = 0 /* EVENT */ };
             hr = Call<CreateQueryFn>(dev, 24)(dev, ref qdesc, out query);
             if (hr >= 0) hr = Call<CreateQueryFn>(dev, 24)(dev, ref qdesc, out query2);
             if (hr < 0) { Failure = $"CreateQuery 0x{hr:X8}"; return; }
 
             Call<CSSetShaderFn>(ctx, 69)(ctx, cs, 0, 0);
-            IntPtr[] uavs = { uav };
-            Call<CSSetUavsFn>(ctx, 68)(ctx, 0, 1, uavs, 0);
+            IntPtr[] uavs = Heavy ? new[] { uav, bigUav } : new[] { uav };
+            Call<CSSetUavsFn>(ctx, 68)(ctx, 0, uavs.Length, uavs, 0);
 
             float[]? reference = null;
             var now = new float[Elements];
@@ -157,7 +199,7 @@ void main(uint3 id : SV_DispatchThreadID)
             int cur = 0;
             void Submit(IntPtr q)
             {
-                for (int i = 0; i < 6; i++) Call<DispatchFn>(ctx, 41)(ctx, Elements / 256, 1, 1);
+                for (int i = 0; i < (Heavy ? 3 : 6); i++) Call<DispatchFn>(ctx, 41)(ctx, Elements / 256, 1, 1);
                 Call<EndFn>(ctx, 28)(ctx, q);
                 Call<FlushFn>(ctx, 111)(ctx);
             }
@@ -193,7 +235,7 @@ void main(uint3 id : SV_DispatchThreadID)
         catch (Exception ex) { Failure = "صار خطأ: " + ex.Message; }
         finally
         {
-            foreach (var p in new[] { query, query2, uav, stage, buf, cs, code, err, ctx, dev })
+            foreach (var p in new[] { query, query2, bigUav, big, uav, stage, buf, cs, code, err, ctx, dev })
                 if (p != 0) try { Marshal.Release(p); } catch { }
         }
     }

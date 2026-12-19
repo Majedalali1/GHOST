@@ -42,7 +42,11 @@ public interface IHudHost
     string? BoardFanError { get; }
     /// <summary>Settings.BoardFans/BoardFanControl changed: hand the new plan to the fan driver.</summary>
     void BoardFansChanged();
+    /// <summary>One board fan at 100% for 5 s, to tell which it is.</summary>
+    void IdentifyFan(string key);
     StressTest Stress { get; }
+    /// <summary>dark / light / auto: saves it, recolours the app and reopens the panel on the same page.</summary>
+    void SetTheme(string theme);
     /// <summary>Puts a saved profile on the graphics card; returns what happened, line by line.</summary>
     string ApplyGpu(int profile);
     /// <summary>The card back to its own settings.</summary>
@@ -97,7 +101,8 @@ public partial class ControlPanel : Window
 
         BuildStaticParts();
         LoadValues();
-        NavApps.IsChecked = true;
+        InitNav();
+        NavHome.IsChecked = true;
 
         _appsTimer.Tick += (_, _) =>
         {
@@ -115,6 +120,7 @@ public partial class ControlPanel : Window
             if (PageWidgets.Visibility == Visibility.Visible) UpdateWidgetPreview();
             if (PageGpu.Visibility == Visibility.Visible) UpdateGpuLive();
             if (PageBoard.Visibility == Visibility.Visible) UpdateBoardLive();
+            if (PageHome.Visibility == Visibility.Visible) UpdateHome();
         };
         _widgetTimer.Start();
         _appsTimer.Start();
@@ -130,7 +136,7 @@ public partial class ControlPanel : Window
     {
         base.OnSourceInitialized(e);
         var h = new WindowInteropHelper(this).Handle;
-        int on = 1, caption = 0x00151110 /* #101115 as BGR */, round = 2;
+        int on = App.IsDark ? 1 : 0, caption = App.IsDark ? 0x00151110 /* #101115 as BGR */ : 0x00F7F5F3, round = 2;
         DwmSetWindowAttribute(h, 20, ref on, 4);       // immersive dark mode
         DwmSetWindowAttribute(h, 35, ref caption, 4);  // caption color
         DwmSetWindowAttribute(h, 33, ref round, 4);    // rounded corners
@@ -149,6 +155,13 @@ public partial class ControlPanel : Window
         PageLibrary.Visibility = NavLibrary.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageBoard.Visibility = NavBoard.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         if (NavLibrary.IsChecked == true) BuildLibrary();
+        PageHome.Visibility = NavHome.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PageSaves.Visibility = NavSaves.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PageClean.Visibility = NavClean.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PageLight.Visibility = NavLight.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        if (NavHome.IsChecked == true) BuildHome();
+        if (NavSaves.IsChecked == true) BuildSaves();
+        if (NavClean.IsChecked == true) { BuildClean(); UpdateShaderInfo(); }
         if (NavBoard.IsChecked == true) BuildBoard();
         if (NavWidgets.IsChecked == true) BuildWidgets();
         PageAlerts.Visibility = NavAlerts.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
@@ -165,7 +178,7 @@ public partial class ControlPanel : Window
         if (NavHealth.IsChecked == true) { BuildBatteries(); BuildHealth(); }
         if (NavAlerts.IsChecked == true) BuildPrayer();
         if (NavNet.IsChecked == true) { BuildSpeed(); UpdateDual(); BuildDownloads(); }
-        if (NavTools.IsChecked == true) { BuildStartup(); UpdateShaderInfo(); }
+        if (NavTools.IsChecked == true) BuildStartup();
         if (NavPhone.IsChecked == true) UpdatePhone();
         if (NavGeneral.IsChecked == true) RefreshUpdate();
         if (NavGeneral.IsChecked == true) BuildGamesList();
@@ -173,15 +186,17 @@ public partial class ControlPanel : Window
         if (NavBoost.IsChecked == true) { BuildFreezeList(); UpdateBoostStatus(); }
         if (NavCheck.IsChecked == true && !_checkedOnce) RunCheck();
         if (NavSessions.IsChecked == true) BuildSessions();
+        SyncNav();
     }
 
     public void ShowPage(string page)
     {
         (page switch
         {
-            "look" => NavLook, "widgets" => NavWidgets, "gpu" => NavGpu, "library" => NavLibrary, "board" => NavBoard, "alerts" => NavAlerts, "general" => NavGeneral,
+            "look" => NavLook, "widgets" => NavWidgets, "gpu" => NavGpu, "library" => NavLibrary, "board" => NavBoard,
+            "home" => NavHome, "saves" => NavSaves, "clean" => NavClean, "light" => NavLight, "alerts" => NavAlerts, "general" => NavGeneral,
             "boost" => NavBoost, "check" => NavCheck, "sessions" => NavSessions,
-            "lab" => NavLab, "health" => NavHealth, "net" => NavNet, "tools" => NavTools, "phone" => NavPhone, _ => NavApps,
+            "lab" => NavLab, "health" => NavHealth, "net" => NavNet, "tools" => NavTools, "phone" => NavPhone, "apps" => NavApps, _ => NavHome,
         }).IsChecked = true;
     }
 

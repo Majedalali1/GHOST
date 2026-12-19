@@ -18,17 +18,23 @@ public partial class ControlPanel
 
     const string AsusFanService = "AsusFanControlService";
 
-    static bool IsPump(string name) => name.Contains("PUMP", StringComparison.OrdinalIgnoreCase) || name.Contains("AIO", StringComparison.OrdinalIgnoreCase) || name.Contains("W_", StringComparison.OrdinalIgnoreCase);
+    /// <summary>A water pump: named so, or spinning faster than fans do (the AIO pump runs ~3000–6000 RPM).</summary>
+    static bool IsPump(BoardFan f) => f.Pump || f.Name.Contains("PUMP", StringComparison.OrdinalIgnoreCase) || f.Name.Contains("AIO", StringComparison.OrdinalIgnoreCase) || f.Name.Contains("W_", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Nothing plugged in: no speed, and left to the BIOS.</summary>
+    bool IsEmptyHeader(BoardFan f) => f.Rpm is null or <= 0 && !IsPump(f) && (S.BoardFans.FirstOrDefault(x => x.Key == f.Key)?.Mode ?? "Auto") == "Auto";
 
     BoardFanConfig BoardCfg(BoardFan f)
     {
         var c = S.BoardFans.FirstOrDefault(x => x.Key == f.Key);
         if (c != null) return c;
         c = new BoardFanConfig { Key = f.Key };
-        if (IsPump(f.Name)) { c.Floor = 60; c.Fixed = 80; c.Curve = new() { 60, 60, 65, 70, 80, 90, 100 }; }
+        if (IsPump(f)) PumpDefaults(c);
         S.BoardFans.Add(c);
         return c;
     }
+
+    static void PumpDefaults(BoardFanConfig c) { c.Floor = Math.Max(c.Floor, HardwareService.PumpFloor); c.Fixed = Math.Max(c.Fixed, 80); c.Curve = c.Curve.Select(v => Math.Max(v, HardwareService.PumpFloor)).ToList(); }
 
     void BoardChanged() { S.Save(); _host.BoardFansChanged(); }
 
@@ -41,7 +47,7 @@ public partial class ControlPanel
         var fans = _host.BoardFans;
         _boardCount = fans.Count;
 
-        _boardWarn = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = OverlayWindow.B("#FBBF24") };
+        _boardWarn = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = (Brush)FindResource("Warn") };
         var warnBox = new StackPanel();
         warnBox.Children.Add(_boardWarn);
         if (AsusServiceState() is { } st && st.State == "Running")
@@ -51,7 +57,7 @@ public partial class ControlPanel
             warnBox.Children.Add(stop);
         }
         _boardWarnCard = Card(warnBox);
-        _boardWarnCard.BorderBrush = OverlayWindow.B("#66FBBF24");
+        _boardWarnCard.BorderBrush = (Brush)FindResource("Warn");
         BoardPage.Children.Add(_boardWarnCard);
 
         var top = new StackPanel();
@@ -88,18 +94,35 @@ public partial class ControlPanel
             return;
         }
 
-        foreach (var f in fans.Where(x => x.Controllable))
+        foreach (var f in fans.Where(x => x.Controllable && !IsEmptyHeader(x)))
         {
             var cfg = BoardCfg(f);
+            bool pump = IsPump(f);
+            if (pump && cfg.Floor < HardwareService.PumpFloor) { PumpDefaults(cfg); BoardChanged(); }
             var box = new StackPanel();
             var head = new DockPanel();
-            var live = new TextBlock { FontWeight = FontWeights.SemiBold, FlowDirection = FlowDirection.LeftToRight, VerticalAlignment = VerticalAlignment.Center };
+            var live = new TextBlock { FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
             DockPanel.SetDock(live, Dock.Right);
             head.Children.Add(live);
-            var label = new TextBox { Text = cfg.Label == "" ? f.Name : cfg.Label, Width = 220, HorizontalAlignment = HorizontalAlignment.Left, ToolTip = $"سمّيه متل ما بدك. اسمه بالبورد: {f.Name}" };
+            if (!pump)
+            {
+                var who = new Button { Style = (Style)FindResource("Btn"), Content = "مين هاد؟", Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(10, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center,
+                    ToolTip = "بيشغّل هالفان 100% لخمس ثواني، شوف أي واحد علّى صوته وسمّيه" };
+                var key = f.Key;
+                who.Click += (_, _) => { _host.IdentifyFan(key); who.Content = "اسمع…"; who.IsEnabled = false; _ = Task.Delay(5500).ContinueWith(_ => Dispatcher.Invoke(() => { who.Content = "مين هاد؟"; who.IsEnabled = true; })); };
+                DockPanel.SetDock(who, Dock.Right);
+                head.Children.Add(who);
+            }
+            var label = new TextBox { Text = cfg.Label != "" ? cfg.Label : pump ? "المضخة (AIO)" : f.Name, Width = 220, HorizontalAlignment = HorizontalAlignment.Left, ToolTip = $"سمّيه متل ما بدك. اسمه بالبورد: {f.Name}", VerticalAlignment = VerticalAlignment.Center };
             label.LostFocus += (_, _) => { cfg.Label = label.Text.Trim() == f.Name ? "" : label.Text.Trim(); S.Save(); };
             head.Children.Add(label);
             box.Children.Add(head);
+            if (pump)
+                box.Children.Add(new TextBlock
+                {
+                    Text = $"💧 هاد مضخة التبريد المائي ({f.Rpm:0} RPM). المضخة بتشتغل أسرع بكتير من الفانات وهاد طبيعي. ما بنخليها تنزل تحت {HardwareService.PumpFloor}%: إذا وقفت المعالج بيسخن بثواني.",
+                    Style = (Style)FindResource("DimText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0),
+                });
 
             var modes = new UniformGrid { Columns = 3, Width = 420, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 0) };
             foreach (var (id, name) in new[] { ("Auto", "البيوس (متل ما هو)"), ("Fixed", "سرعة ثابتة"), ("Curve", "منحنى") })
@@ -116,8 +139,8 @@ public partial class ControlPanel
                 var grid = new UniformGrid { Columns = 2, Margin = new Thickness(0, 12, 0, 0) };
                 if (cfg.Mode == "Fixed")
                     grid.Children.Add(GpuSlider("السرعة", cfg.Floor, 100, 1, Math.Max(cfg.Fixed, cfg.Floor), v => $"{v:0}%", v => cfg.Fixed = (int)v, null, BoardChanged));
-                grid.Children.Add(GpuSlider("أقل سرعة مسموحة", 0, 80, 5, cfg.Floor, v => $"{v:0}%", v => cfg.Floor = (int)v,
-                    IsPump(f.Name) ? "هاد مضخة: لا تنزّلها تحت 50–60%" : "0 = الفان بيوقف إذا الحرارة منخفضة (إذا البورد بتسمح)", () => { BoardChanged(); BuildBoard(); }));
+                grid.Children.Add(GpuSlider("أقل سرعة مسموحة", pump ? HardwareService.PumpFloor : 0, pump ? 100 : 80, 5, cfg.Floor, v => $"{v:0}%", v => cfg.Floor = (int)v,
+                    pump ? $"مضخة: أقل شي {HardwareService.PumpFloor}%" : "0 = الفان بيوقف إذا الحرارة منخفضة (إذا البورد بتسمح)", () => { BoardChanged(); BuildBoard(); }));
                 box.Children.Add(grid);
                 if (cfg.Mode == "Curve")
                 {
@@ -136,6 +159,13 @@ public partial class ControlPanel
             _boardLive.Add((f.Key, live, now, cfg.Source));
             BoardPage.Children.Add(Card(box));
         }
+        var empty = fans.Where(x => x.Controllable && IsEmptyHeader(x)).ToList();
+        if (empty.Count > 0)
+            BoardPage.Children.Add(Card(new TextBlock
+            {
+                Text = $"مداخل فاضية ({empty.Count}): {string.Join("، ", empty.Select(x => x.Name))}. ما في شي موصول عليهن، فخبّيناهن. إذا وصلت فان رح يطلع هون لحاله.",
+                Style = (Style)FindResource("DimText"), TextWrapping = TextWrapping.Wrap,
+            }));
         var readOnly = fans.Where(x => !x.Controllable).ToList();
         if (readOnly.Count > 0)
             BoardPage.Children.Add(Card(new TextBlock { Text = "بس قراءة: " + string.Join("، ", readOnly.Select(x => x.Name)), Style = (Style)FindResource("DimText") }));
@@ -149,6 +179,8 @@ public partial class ControlPanel
     {
         var fans = _host.BoardFans;
         if (_boardCount == 0 && fans.Count > 0) { BuildBoard(); return; } // the board's chip just finished loading
+        // A header got a fan plugged in (or the pump got recognised): show it.
+        if (fans.Count(x => x.Controllable && !IsEmptyHeader(x)) != _boardLive.Count && _boardCount > 0 && !_loading) { BuildBoard(); return; }
         var warn = new List<string>();
         if (!IsAdmin()) warn.Add("⚠ البرنامج مو شغّال كأدمن، فما بيقدر يغيّر سرعة المراوح.");
         if (AsusServiceState() is { State: "Running" })
@@ -164,7 +196,9 @@ public partial class ControlPanel
         {
             var f = fans.FirstOrDefault(x => x.Key == key);
             if (f == null) continue;
-            live.Text = (f.Rpm is > 0 ? $"{f.Rpm:0} RPM" : "واقف / ما في شي موصول") + (f.Pct is { } p ? $"  ·  {p:0}%" : "") + (f.Ours ? "  ·  GameHUD" : "");
+            // Numbers wrapped in LTR marks so the Arabic line doesn't scramble them.
+            const string L = "\u2066", E = "\u2069";
+            live.Text = (f.Rpm is > 0 ? $"{L}{f.Rpm:0} RPM{E}" : "واقف") + (f.Pct is { } p ? $"  ·  {L}{p:0}%{E}" : "") + (f.Ours ? "  ·  GameHUD" : "");
             if (now != null)
             {
                 float? t = source == "GPU" ? hw.GpuTemp : hw.CpuTemp;

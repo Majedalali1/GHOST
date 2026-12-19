@@ -22,7 +22,7 @@ public partial class ControlPanel
     Button? _stressBtn;
     ProgressBar? _stressBar;
     int _stressMinutes = 5;
-    bool _stressCpu;
+    bool _stressCpu, _stressHeavy;
 
     const double CW = 520, CH = 170, CL = 40, CB = 24, CT = 18;
 
@@ -49,7 +49,7 @@ public partial class ControlPanel
         _loading = true;
 
         // Warnings (another tuning app, no admin rights)
-        _gpuWarn = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = OverlayWindow.B("#FBBF24") };
+        _gpuWarn = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = (Brush)FindResource("Warn") };
         _gpuWarnCard = Card(_gpuWarn);
         _gpuWarnCard.BorderBrush = OverlayWindow.B("#66FBBF24");
         GpuPage.Children.Add(_gpuWarnCard);
@@ -208,12 +208,21 @@ public partial class ControlPanel
         cpu.Click += (_, _) => _stressCpu = cpu.IsChecked == true;
         row.Children.Add(cpu);
         st.Children.Add(row);
+        var kind = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
+        foreach (var (heavy, name) in new[] { (false, "عادي"), (true, "تقيل (مع ذاكرة الكرت)") })
+        {
+            bool h = heavy;
+            var rb = SegButton(name, "stresskind", _stressHeavy == h, () => _stressHeavy = h);
+            kind.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = new CornerRadius(8), Margin = new Thickness(2), Child = rb, Width = h ? 184 : 90 });
+        }
+        kind.Children.Add(new TextBlock { Text = "التقيل بيسحب واط أكتر وبيفحص أوفركلوك الذاكرة كمان", Style = (Style)FindResource("DimText"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) });
+        st.Children.Add(kind);
         _stressBtn = new Button { Style = (Style)FindResource("Primary"), Padding = new Thickness(16, 7, 16, 7), Margin = new Thickness(0, 12, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
         _stressBtn.Click += (_, _) =>
         {
             var t = _host.Stress;
             if (t.Running) t.Stop();
-            else t.Start(TimeSpan.FromMinutes(_stressMinutes), true, _stressCpu);
+            else t.Start(TimeSpan.FromMinutes(_stressMinutes), true, _stressCpu, _stressHeavy);
             UpdateStress();
         };
         st.Children.Add(_stressBtn);

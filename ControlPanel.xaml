@@ -28,6 +28,12 @@
 
                 <StackPanel DockPanel.Dock="Bottom">
                     <TextBlock x:Name="HwText" Style="{StaticResource DimText}" FlowDirection="LeftToRight" HorizontalAlignment="Right" Margin="4,0,4,8"/>
+                    <Button x:Name="ThemeButton" Style="{StaticResource Btn}" HorizontalAlignment="Stretch" Click="Theme_Click" Margin="0,0,0,6">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="ThemeIcon" Text="&#xE706;" FontFamily="{StaticResource IconFont}" Margin="0,1,8,0"/>
+                            <TextBlock x:Name="ThemeLabel" Text="الوضع النهاري"/>
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="ExitButton" Style="{StaticResource Btn}" HorizontalAlignment="Stretch" Click="Exit_Click">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE7E8;" FontFamily="{StaticResource IconFont}" Margin="0,1,8,0"/>
@@ -36,8 +42,28 @@
                     </Button>
                 </StackPanel>
 
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel>
+                    <Grid Margin="0,0,0,14">
+                        <TextBox x:Name="SearchBox" TextChanged="Search_TextChanged" PreviewKeyDown="Search_KeyDown" ToolTip="Ctrl+K"/>
+                        <TextBlock x:Name="SearchHint" Text="دوّر على أي إعداد…  Ctrl+K" Style="{StaticResource DimText}" IsHitTestVisible="False" Margin="11,0,11,0" VerticalAlignment="Center"/>
+                        <Popup x:Name="SearchPopup" PlacementTarget="{Binding ElementName=SearchBox}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" Width="260">
+                            <Border Background="{DynamicResource Card}" BorderBrush="{DynamicResource Stroke}" BorderThickness="1" CornerRadius="10" Padding="4" Margin="0,4,0,0">
+                                <StackPanel x:Name="SearchResults" FlowDirection="RightToLeft"/>
+                            </Border>
+                        </Popup>
+                    </Grid>
+                    <RadioButton x:Name="SecHome" Style="{StaticResource Nav}" Tag="&#xE80F;" Content="الرئيسية" GroupName="sec" Click="Section_Click"/>
+                    <RadioButton x:Name="SecGames" Style="{StaticResource Nav}" Tag="&#xE7FC;" Content="الألعاب" GroupName="sec" Click="Section_Click"/>
+                    <RadioButton x:Name="SecPerf" Style="{StaticResource Nav}" Tag="&#xEC4A;" Content="الأداء" GroupName="sec" Click="Section_Click"/>
+                    <RadioButton x:Name="SecSystem" Style="{StaticResource Nav}" Tag="&#xE950;" Content="النظام" GroupName="sec" Click="Section_Click"/>
+                    <RadioButton x:Name="SecLook" Style="{StaticResource Nav}" Tag="&#xE790;" Content="الشكل" GroupName="sec" Click="Section_Click"/>
+                    <RadioButton x:Name="SecSettings" Style="{StaticResource Nav}" Tag="&#xE713;" Content="الإعدادات" GroupName="sec" Click="Section_Click"/>
+                    <StackPanel Visibility="Collapsed">
+                        <RadioButton x:Name="NavHome" Style="{StaticResource Nav}" Content="الرئيسية" GroupName="nav" Checked="Nav_Checked"/>
+                        <RadioButton x:Name="NavSaves" Style="{StaticResource Nav}" Content="نسخ الحفظ" GroupName="nav" Checked="Nav_Checked"/>
+                        <RadioButton x:Name="NavClean" Style="{StaticResource Nav}" Content="التنظيف" GroupName="nav" Checked="Nav_Checked"/>
+                        <RadioButton x:Name="NavLight" Style="{StaticResource Nav}" Content="الإضاءة" GroupName="nav" Checked="Nav_Checked"/>
+
                     <RadioButton x:Name="NavApps" Style="{StaticResource Nav}" Tag="&#xE9D9;" Content="البرامج والذاكرة" GroupName="nav" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavLibrary" Style="{StaticResource Nav}" Tag="&#xE7FC;" Content="مكتبة الألعاب" GroupName="nav" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavBoost" Style="{StaticResource Nav}" Tag="&#xE945;" Content="وضع اللعب" GroupName="nav" Checked="Nav_Checked"/>
@@ -54,14 +80,72 @@
                     <RadioButton x:Name="NavWidgets" Style="{StaticResource Nav}" Tag="&#xECA5;" Content="الويدجت" GroupName="nav" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavAlerts" Style="{StaticResource Nav}" Tag="&#xEA8F;" Content="التنبيهات" GroupName="nav" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavGeneral" Style="{StaticResource Nav}" Tag="&#xE713;" Content="عام" GroupName="nav" Checked="Nav_Checked"/>
+                                    </StackPanel>
                 </StackPanel>
-                </ScrollViewer>
             </DockPanel>
         </Border>
 
         <!-- Pages -->
-        <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="26,20,26,10">
+        <DockPanel Grid.Column="1">
+        <Border DockPanel.Dock="Top" x:Name="SubTabBar" Padding="26,16,26,0">
+            <StackPanel x:Name="SubTabs" Orientation="Horizontal"/>
+        </Border>
+        <ScrollViewer x:Name="PageScroll" VerticalScrollBarVisibility="Auto" Padding="26,14,26,10">
             <Grid>
+                <!-- Home -->
+                <StackPanel x:Name="PageHome" Visibility="Collapsed">
+                    <StackPanel x:Name="HomePage"/>
+                </StackPanel>
+
+                <!-- Save backups -->
+                <StackPanel x:Name="PageSaves" Visibility="Collapsed">
+                    <TextBlock Text="نسخ ملفات الحفظ" Style="{StaticResource H1}"/>
+                    <TextBlock Text="نسخة من ملفات حفظ كل لعبة، تلقائي كل ما تفتحها، بمجلد «GameHUD Save Backups» بالمستندات. إذا خرب الحفظ بترجّع أي نسخة بكبسة." Style="{StaticResource DimText}" TextWrapping="Wrap" Margin="0,0,0,16"/>
+                    <StackPanel x:Name="SavesPage"/>
+                </StackPanel>
+
+                <!-- Clean-up -->
+                <StackPanel x:Name="PageClean" Visibility="Collapsed">
+                    <TextBlock Text="التنظيف" Style="{StaticResource H1}"/>
+                    <TextBlock Text="ملفات ما إلها لزمة بتاكل من القرص. ما بينمسح شي مستعمل، وبقايا البرامج بتروح عالسلة مو نهائي." Style="{StaticResource DimText}" TextWrapping="Wrap" Margin="0,0,0,16"/>
+                    <StackPanel x:Name="CleanPage"/>
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <DockPanel>
+                                <Button x:Name="ShaderButton" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="نظّف" Click="Shader_Click" VerticalAlignment="Top"/>
+                                <StackPanel>
+                                    <TextBlock Text="تنظيف كاش الشيدرات" Style="{StaticResource H2}" Margin="0,0,0,2"/>
+                                    <TextBlock x:Name="ShaderStatus" Style="{StaticResource DimText}"/>
+                                </StackPanel>
+                            </DockPanel>
+                            <TextBlock Text="بعد تحديث تعريف الكرت أحياناً الألعاب بتصير تقطّع، والحل المعروف إنك تمسح هالكاش. الألعاب بتبنيه من جديد لحالها (أول كم دقيقة ممكن التحميل يكون أبطأ شوي). سكّر الألعاب قبل التنظيف." Style="{StaticResource DimText}" Margin="0,10,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- Lighting -->
+                <StackPanel x:Name="PageLight" Visibility="Collapsed">
+                    <TextBlock Text="الإضاءة" Style="{StaticResource H1}"/>
+                    <TextBlock Text="الإضاءة الترحيبية على البورد والرامات والتبريد." Style="{StaticResource DimText}" TextWrapping="Wrap" Margin="0,0,0,16"/>
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <DockPanel>
+                                <Button x:Name="WelcomeTestButton" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="جرّب" Click="WelcomeTest_Click" VerticalAlignment="Top"/>
+                                <StackPanel>
+                                    <TextBlock Text="⚡ إضاءة ترحيبية" Style="{StaticResource H2}" Margin="0,0,0,2"/>
+                                    <TextBlock x:Name="WelcomeStatus" Style="{StaticResource DimText}" TextWrapping="Wrap" Text="برق على المذربورد والرامات والتبريد والكرت لما يفتح ويندوز، وبعدين بيرجع الضو متل ما كان."/>
+                                </StackPanel>
+                            </DockPanel>
+                            <CheckBox x:Name="WelcomeLightSwitch" Style="{StaticResource Switch}" Margin="0,10,0,0" Click="WelcomeLight_Click">
+                                <StackPanel>
+                                    <TextBlock Text="شغّل البرق مع كل إقلاع" FontWeight="SemiBold"/>
+                                    <TextBlock Text="بيشتغل عن طريق OpenRGB (أو اللي جوّا L-Connect 3). فانات Lian Li بتضل على تأثير L-Connect." Style="{StaticResource DimText}"/>
+                                </StackPanel>
+                            </CheckBox>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
                 <!-- Apps -->
                 <StackPanel x:Name="PageApps">
                     <TextBlock Text="البرامج والذاكرة" Style="{StaticResource H1}"/>
@@ -327,42 +411,13 @@
 
                 <!-- Tools -->
                 <StackPanel x:Name="PageTools" Visibility="Collapsed">
-                    <TextBlock Text="أدوات" Style="{StaticResource H1}"/>
-                    <TextBlock Text="البرامج اللي بتشتغل مع ويندوز، تنظيف كاش الشيدرات، والإضاءة الترحيبية." Style="{StaticResource DimText}" Margin="0,0,0,16"/>
-                    <Border Style="{StaticResource CardBox}">
-                        <StackPanel>
-                            <DockPanel>
-                                <Button x:Name="WelcomeTestButton" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="جرّب" Click="WelcomeTest_Click" VerticalAlignment="Top"/>
-                                <StackPanel>
-                                    <TextBlock Text="⚡ إضاءة ترحيبية" Style="{StaticResource H2}" Margin="0,0,0,2"/>
-                                    <TextBlock x:Name="WelcomeStatus" Style="{StaticResource DimText}" TextWrapping="Wrap" Text="برق على المذربورد والرامات والتبريد والكرت لما يفتح ويندوز، وبعدين بيرجع الضو متل ما كان."/>
-                                </StackPanel>
-                            </DockPanel>
-                            <CheckBox x:Name="WelcomeLightSwitch" Style="{StaticResource Switch}" Margin="0,10,0,0" Click="WelcomeLight_Click">
-                                <StackPanel>
-                                    <TextBlock Text="شغّل البرق مع كل إقلاع" FontWeight="SemiBold"/>
-                                    <TextBlock Text="بيشتغل عن طريق OpenRGB (أو اللي جوّا L-Connect 3). فانات Lian Li بتضل على تأثير L-Connect." Style="{StaticResource DimText}"/>
-                                </StackPanel>
-                            </CheckBox>
-                        </StackPanel>
-                    </Border>
+                    <TextBlock Text="برامج الإقلاع" Style="{StaticResource H1}"/>
+                    <TextBlock Text="البرامج والمهام اللي بتشتغل لحالها مع ويندوز." Style="{StaticResource DimText}" Margin="0,0,0,16"/>
                     <Border Style="{StaticResource CardBox}">
                         <StackPanel>
                             <TextBlock Text="البرامج اللي بتشتغل مع ويندوز" Style="{StaticResource H2}"/>
                             <TextBlock Text="كل برنامج هون بيفتح لحاله مع الجهاز وبياكل رام بالخلفية. طفّي اللي ما بتحتاجه — بترجّعه بكبسة، وما بينمسح شي (نفس طريقة إدارة المهام)." Style="{StaticResource DimText}" Margin="0,0,0,10"/>
                             <StackPanel x:Name="StartupList"/>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CardBox}">
-                        <StackPanel>
-                            <DockPanel>
-                                <Button x:Name="ShaderButton" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="نظّف" Click="Shader_Click" VerticalAlignment="Top"/>
-                                <StackPanel>
-                                    <TextBlock Text="تنظيف كاش الشيدرات" Style="{StaticResource H2}" Margin="0,0,0,2"/>
-                                    <TextBlock x:Name="ShaderStatus" Style="{StaticResource DimText}"/>
-                                </StackPanel>
-                            </DockPanel>
-                            <TextBlock Text="بعد تحديث تعريف الكرت أحياناً الألعاب بتصير تقطّع، والحل المعروف إنك تمسح هالكاش. الألعاب بتبنيه من جديد لحالها (أول كم دقيقة ممكن التحميل يكون أبطأ شوي). سكّر الألعاب قبل التنظيف." Style="{StaticResource DimText}" Margin="0,10,0,0"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -386,7 +441,7 @@
                                     <StackPanel>
                                         <TextBlock Text="من أي مكان (برا البيت)" FontWeight="SemiBold"/>
                                         <TextBlock Text="رابط https سري عبر Cloudflare، بيفتح على نت الموبايل أو أي واي فاي. الصفحة بتعرض أرقام بس، وما فيها أي تحكم بالجهاز." Style="{StaticResource DimText}" TextWrapping="Wrap"/>
-                                        <TextBlock x:Name="RemoteStatus" Style="{StaticResource DimText}" Foreground="#A78BFA" Margin="0,4,0,0" Visibility="Collapsed"/>
+                                        <TextBlock x:Name="RemoteStatus" Style="{StaticResource DimText}" Foreground="{StaticResource Accent}" Margin="0,4,0,0" Visibility="Collapsed"/>
                                     </StackPanel>
                                 </CheckBox>
                             </DockPanel>
@@ -410,7 +465,7 @@
                                 </StackPanel>
                             </Grid>
                             <DockPanel x:Name="PhoneCtlRow" Margin="0,18,0,0" Visibility="Collapsed">
-                                <Border DockPanel.Dock="Right" Background="#1E1836" CornerRadius="10" Padding="14,8" Margin="14,0,0,0" VerticalAlignment="Center">
+                                <Border DockPanel.Dock="Right" Background="{StaticResource Card2}" CornerRadius="10" Padding="14,8" Margin="14,0,0,0" VerticalAlignment="Center">
                                     <StackPanel>
                                         <TextBlock Text="رمز التحكم" Style="{StaticResource DimText}" HorizontalAlignment="Center"/>
                                         <TextBlock x:Name="PinText" FontSize="22" FontWeight="SemiBold" FlowDirection="LeftToRight" HorizontalAlignment="Center"/>
@@ -423,7 +478,7 @@
                                     </StackPanel>
                                 </CheckBox>
                             </DockPanel>
-                            <TextBlock x:Name="PhoneError" Foreground="#FF8FA3" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed"/>
+                            <TextBlock x:Name="PhoneError" Foreground="{StaticResource Danger}" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -598,7 +653,13 @@
                 <!-- General -->
                 <StackPanel x:Name="PageGeneral" Visibility="Collapsed">
                     <TextBlock Text="عام" Style="{StaticResource H1}"/>
-                    <TextBlock Text="متى يظهر الـHUD، والتشغيل مع ويندوز، والتحديثات، والاختصارات." Style="{StaticResource DimText}" Margin="0,0,0,16"/>
+                    <TextBlock Text="الوضع الليلي والنهاري، متى يظهر الـHUD، والتشغيل مع ويندوز، والتحديثات، والاختصارات." Style="{StaticResource DimText}" Margin="0,0,0,16"/>
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <TextBlock Text="شكل البرنامج" Style="{StaticResource H2}"/>
+                            <UniformGrid x:Name="ThemeSegs" Columns="3" Width="420" HorizontalAlignment="Left"/>
+                        </StackPanel>
+                    </Border>
                     <Border x:Name="UpdateCard" Style="{StaticResource CardBox}">
                         <StackPanel>
                             <DockPanel>
@@ -669,6 +730,7 @@
                 </StackPanel>
             </Grid>
         </ScrollViewer>
+        </DockPanel>
 
         <!-- Shared color picker -->
         <Popup x:Name="ColorPopup" StaysOpen="False" AllowsTransparency="True" Placement="Bottom" PopupAnimation="Fade">

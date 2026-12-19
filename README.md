@@ -31,6 +31,15 @@
 - **الشكل:** طولي أو عرضي، ألوان قابلة للتعديل وثيمات جاهزة (نيون، أحمر غيمنغ، ماتريكس، ذهبي…).
 - بيكتشف اللعبة لحاله وبيطلع وقت تلعب بس (أو دايماً، أو مطفي).
 
+#### الجديد بنسخة 2.0
+- **تصميم جديد**: ست أقسام بالجنب (الرئيسية، الألعاب، الأداء، النظام، الشكل، الإعدادات) وكل قسم صفحاته تبويبات فوق، وبحث عن أي إعداد بـ Ctrl+K.
+- **وضع ليلي ونهاري**: داكن، فاتح، أو حسب ويندوز، وزر سريع بالجنب.
+- **صفحة رئيسية**: حرارة الكرت والمعالج والرام والبنق، آخر لعبة بزر «العب»، بروفايل الكرت بكبسة، وكل شي بدو انتباهك.
+- **نسخ ملفات الحفظ**: بيلاقي وين بتحفظ كل لعبة، بيعمل نسخة لحاله كل ما تفتحها (وحدة كل نص ساعة بالكتير، آخر 15 نسخة)، وبترجّع أي نسخة بكبسة.
+- **التنظيف**: الملفات المؤقتة، كاش تحديثات ويندوز، تقارير الأعطال، تثبيتات NVIDIA القديمة، السلة، وبقايا البرامج المحذوفة (بتروح عالسلة).
+- **المضخة**: بتنعرف من سرعتها (فوق 2500 RPM) وما بتنزل تحت 60%. المداخل الفاضية صارت سطر واحد، وزر «مين هاد؟» بيشغّل الفان 100% خمس ثواني لتعرفه.
+- **اختبار ثبات تقيل**: بيشغّل ذاكرة الكرت كمان وبيسحب واط أكتر.
+
 #### الجديد بنسخة 1.9
 - **مكتبة الألعاب:** كل ألعابك من Steam وEpic وUbisoft وGOG وEA وRockstar (وأي لعبة بتضيفها بإيدك) بكروت مع صورها وساعات لعبك. كبسة بتشغّلها، واللانشر بيفتح لحاله وقت اللعبة بتحتاجه.
 - **مراوح الكيس والمضخة:** المراوح الموصولة على البورد بسرعة ثابتة أو منحنى حسب حرارة المعالج أو الكرت، مع حد أدنى لكل فان وحماية (90° للمعالج / 85° للكرت = 100%). بترجع للبيوس لما تطفيه أو يتسكّر البرنامج.
@@ -93,6 +102,15 @@
 - **RAM/VRAM app manager:** see which apps use memory and close them right from the panel.
 - **Looks:** vertical or horizontal layout, custom colors and presets.
 - Auto-detects games and shows only while you play (or always, or off).
+
+#### New in 2.0
+- **New design**: six sections in the sidebar (Home, Games, Performance, System, Look, Settings), each with its pages as tabs on top, plus search for any setting with Ctrl+K.
+- **Dark and light mode**: dark, light, or follow Windows, with a quick toggle in the sidebar.
+- **Home page**: GPU/CPU temperature, RAM and ping at a glance, the last game with a Play button, the GPU profile in one click, and anything that needs you.
+- **Save backups**: finds where each game saves, copies it automatically whenever the game starts (at most every 30 minutes, newest 15 kept), and restores any copy in one click.
+- **Clean-up**: temp files, the Windows Update cache, crash dumps, old NVIDIA installers, the Recycle Bin, and folders left by uninstalled programs (sent to the Recycle Bin).
+- **Pump**: recognised by its speed (over 2500 RPM) and never set below 60%. Empty fan headers fold into one line, and «Who's this?» runs a fan at 100% for 5 seconds so you can tell which it is.
+- **Heavy stability test**: works the video memory too, for a higher power draw.
 
 #### New in 1.9
 - **Game library:** every installed game from Steam, Epic, Ubisoft, GOG, EA and Rockstar (plus any you add by hand) as cover cards with your play time. One click plays it; the store opens only when the game needs it.

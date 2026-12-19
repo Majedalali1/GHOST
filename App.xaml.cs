@@ -3,6 +3,7 @@ using System.IO;
 using System.Text;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 using Drawing = System.Drawing;
@@ -64,6 +65,7 @@ public partial class App : Application, IHudHost
     public bool PawnIoInstalled => _hw?.PawnIoInstalled ?? true;
     public IReadOnlyList<BoardFan> BoardFans => _hw?.BoardFans ?? Array.Empty<BoardFan>();
     public string? BoardFanError => _hw?.FanError;
+    public void IdentifyFan(string key) { if (!_testRun) _hw?.Identify(key); }
     public void BoardFansChanged() { if (!_testRun) _hw?.SetFanPlan(_settings.BoardFanControl, _settings.BoardFans); }
     readonly StressTest _stress = new();
     public StressTest Stress => _stress;
@@ -273,6 +275,7 @@ public partial class App : Application, IHudHost
             try { File.Delete(Path.Combine(AppContext.BaseDirectory, leftover)); } catch { }
 
         _settings = Settings.Load();
+        ApplyTheme();
         if (!testRun)
         {
             GameBoost.ResumeLeftovers();        // in case we were closed while apps were frozen
@@ -379,12 +382,12 @@ public partial class App : Application, IHudHost
             {
                 var log = new StringBuilder();
                 using var test = new StressTest();
-                test.Start(TimeSpan.FromSeconds(stressSecs), true, e.Args.Contains("--cpu"));
+                test.Start(TimeSpan.FromSeconds(stressSecs), true, e.Args.Contains("--cpu"), e.Args.Contains("--heavy"));
                 while (test.Running)
                 {
                     await Task.Delay(1000);
                     var h = _hw!.Latest;
-                    log.AppendLine($"{DateTime.Now:HH:mm:ss} {test.Status} passes={test.Passes} errors={test.Errors} cpu={test.CpuLoops} gpuLoad={h.GpuLoad} gpuTemp={h.GpuTemp} gpuW={h.GpuPower} cpuLoad={h.CpuLoad}");
+                    log.AppendLine($"{DateTime.Now:HH:mm:ss} {test.Status} passes={test.Passes} errors={test.Errors} cpu={test.CpuLoops} gpuLoad={h.GpuLoad} gpuTemp={h.GpuTemp} gpuW={h.GpuPower} clock={h.GpuClock} mem={h.GpuMemClock} cpuLoad={h.CpuLoad}");
                 }
                 log.AppendLine("adapter=" + test.AdapterName);
                 log.AppendLine("final: " + test.Status);
@@ -423,6 +426,8 @@ public partial class App : Application, IHudHost
             _timer.Stop();
             string dir = e.Args[ps + 1];
             Directory.CreateDirectory(dir);
+            Settings.NoSave = true;
+            if (e.Args.Contains("--light")) { _settings.Theme = "light"; ApplyTheme(); }
             var panel = new ControlPanel(this) { Left = -4000, Top = 40, ShowActivated = false };
             panel.Show();
             var pages = e.Args[ps + 2].Split(',');
@@ -432,7 +437,8 @@ public partial class App : Application, IHudHost
             {
                 try
                 {
-                    if (i > 0) SaveElementPng(pages[i - 1] switch { "gpu" or "gpu0" => panel.PageGpu, "widgets" => panel.PageWidgets, "library" => panel.PageLibrary, "board" => panel.PageBoard, "tools" => panel.PageTools, _ => panel.PageLook }, Path.Combine(dir, $"page-{pages[i - 1]}.png"));
+                    if (i > 0) SaveElementPng(pages[i - 1] switch { "gpu" or "gpu0" => panel.PageGpu, "widgets" => panel.PageWidgets, "library" => panel.PageLibrary, "board" => panel.PageBoard, "tools" => panel.PageTools,
+                        "home" => panel, "saves" => panel, "clean" => panel, "light" => panel, "general" => panel, "full" => panel, _ => panel.PageLook }, Path.Combine(dir, $"page-{pages[i - 1]}.png"));
                     if (i < pages.Length)
                     {
                         if (pages[i] == "gpu0") { _settings.GpuSelected = 0; panel.ShowPage("apps"); }
@@ -667,7 +673,7 @@ public partial class App : Application, IHudHost
         // Keep following the game for a minute after alt-tab, so the server isn't lost.
         if (_fg!.IsGame)
         {
-            if (_gamePid != _fg.Pid) { _gamePid = _fg.Pid; _endpointHistory.Clear(); _gameServer = null; RememberGame(_gamePid); }
+            if (_gamePid != _fg.Pid) { _gamePid = _fg.Pid; _endpointHistory.Clear(); _gameServer = null; RememberGame(_gamePid); AutoBackupSaves(_gamePid); }
             _gameSeen = DateTime.UtcNow;
         }
         else if (_gamePid != 0 && ((DateTime.UtcNow - _gameSeen).TotalSeconds > 60 || !ProcessAlive(_gamePid)))
@@ -705,6 +711,42 @@ public partial class App : Application, IHudHost
     }
 
     /// <summary>The system check looks at which drive recent games are on.</summary>
+    readonly Dictionary<string, DateTime> _savedAt = new();
+    List<LibraryGame>? _saveLib;
+    DateTime _saveLibAt;
+    bool _saveBusy;
+
+    /// <summary>
+    /// A game just started: copy its saves (once per 30 min per game) before it gets the chance to break them.
+    /// Runs in the background, quietly; the library scan is cached for an hour.
+    /// </summary>
+    void AutoBackupSaves(int pid)
+    {
+        if (_testRun || !_settings.SaveAuto || _saveBusy) return;
+        var exe = Native.ExePath(pid);
+        if (exe == null) return;
+        _saveBusy = true;
+        var s = _settings;
+        var play = _play!;
+        Task.Run(() =>
+        {
+            if (_saveLib == null || DateTime.Now - _saveLibAt > TimeSpan.FromHours(1)) { _saveLib = GameLibrary.Scan(s, play); _saveLibAt = DateTime.Now; }
+            var game = _saveLib.FirstOrDefault(g => g.Dir.Length > 3 && exe.StartsWith(g.Dir.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase));
+            if (game == null || s.SaveAutoOff.Contains(game.Key)) return null;
+            lock (_savedAt) if (_savedAt.TryGetValue(game.Key, out var at) && DateTime.Now - at < TimeSpan.FromMinutes(30)) return null;
+            var t = SaveBackups.Find(new[] { game }, s).FirstOrDefault();
+            if (t == null || t.Folder == "") return null;
+            if (t.Backups.Count > 0 && DateTime.Now - t.Backups[0].When < TimeSpan.FromMinutes(30)) return null;
+            SaveBackups.Backup(t, "تلقائي");
+            lock (_savedAt) _savedAt[game.Key] = DateTime.Now;
+            return game.Name;
+        }).ContinueWith(r => Dispatcher.Invoke(() =>
+        {
+            _saveBusy = false;
+            if (r.IsCompletedSuccessfully && r.Result is string name && !_settings.AlertsOff) Flash($"💾 انحفظت نسخة من سيفات {name}", 3);
+        }));
+    }
+
     void RememberGame(int pid)
     {
         var exe = Native.ExePath(pid);
@@ -1180,6 +1222,59 @@ public partial class App : Application, IHudHost
 
     // ---------- Control panel ----------
 
+    // ---------- Light / dark ----------
+
+    public static bool IsDark { get; private set; } = true;
+
+    static readonly Dictionary<string, (string Dark, string Light)> Palette = new()
+    {
+        ["Bg"] = ("#0F1115", "#F3F4F7"), ["Side"] = ("#13161B", "#E9EBF0"), ["Card"] = ("#171B21", "#FFFFFF"),
+        ["Card2"] = ("#1F242C", "#EEF0F4"), ["Hover"] = ("#272D37", "#E2E5EB"), ["Stroke"] = ("#262C35", "#D9DDE4"),
+        ["Text"] = ("#ECEEF2", "#14161B"), ["Dim"] = ("#8E97A6", "#5B6473"), ["Accent"] = ("#8B5CF6", "#7C3AED"),
+        ["Accent2"] = ("#22D3EE", "#0891B2"), ["Danger"] = ("#F43F5E", "#E11D48"), ["DangerSoft"] = ("#33F43F5E", "#1FE11D48"),
+        ["Warn"] = ("#FBBF24", "#B45309"),
+    };
+
+    /// <summary>Puts the theme's colours into the app's resources (the panel's styles pick them up live).</summary>
+    void ApplyTheme()
+    {
+        IsDark = _settings.Theme switch { "light" => false, "auto" => WindowsUsesDark(), _ => true };
+        foreach (var (key, (dark, light)) in Palette)
+        {
+            var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(IsDark ? dark : light));
+            b.Freeze();
+            // Into Theme.xaml's own dictionary, where the styles live, so their DynamicResource follows.
+            var theme = Resources.MergedDictionaries.FirstOrDefault(d => d.Contains("Bg")) ?? Resources;
+            theme[key] = b;
+        }
+    }
+
+    static bool WindowsUsesDark()
+    {
+        try { return Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")?.GetValue("AppsUseLightTheme") is not int v || v == 0; }
+        catch { return true; }
+    }
+
+    public void SetTheme(string theme)
+    {
+        _settings.Theme = theme;
+        _settings.Save();
+        ApplyTheme();
+        // Pages are built in code from the colours of the moment: reopen the panel where it was.
+        if (_panel != null && _panel.IsLoaded)
+        {
+            string page = _panel.CurrentPage;
+            var bounds = new Rect(_panel.Left, _panel.Top, _panel.Width, _panel.Height);
+            var state = _panel.WindowState;
+            _panel.Close();
+            _panel = new ControlPanel(this) { WindowStartupLocation = WindowStartupLocation.Manual, Left = bounds.Left, Top = bounds.Top, Width = bounds.Width, Height = bounds.Height };
+            _panel.Closed += (_, _) => { _panel = null; Tick(); };
+            _panel.Show();
+            _panel.WindowState = state;
+            _panel.ShowPage(page);
+        }
+    }
+
     void OpenPanel(string? page = null)
     {
         if (_panel == null || !_panel.IsLoaded)
@@ -1612,9 +1707,9 @@ public partial class App : Application, IHudHost
         var dv = new System.Windows.Media.DrawingVisual();
         using (var dc = dv.RenderOpen())
         {
-            dc.DrawRectangle(new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x0F, 0x11, 0x15)), null, new Rect(0, 0, w, h));
+            dc.DrawRectangle((System.Windows.Media.Brush)Current.Resources["Bg"], null, new Rect(0, 0, w, h));
             // The brush draws right-to-left pages mirrored; flip them back.
-            if (e.FlowDirection == FlowDirection.RightToLeft) dc.PushTransform(new System.Windows.Media.ScaleTransform(-1, 1, w / 2, 0));
+            if (e.FlowDirection == FlowDirection.RightToLeft && e is not Window) dc.PushTransform(new System.Windows.Media.ScaleTransform(-1, 1, w / 2, 0));
             dc.DrawRectangle(new System.Windows.Media.VisualBrush(e) { Stretch = System.Windows.Media.Stretch.None, AlignmentX = System.Windows.Media.AlignmentX.Left, AlignmentY = System.Windows.Media.AlignmentY.Top }, null, new Rect(0, 0, w, h));
         }
         rtb.Render(dv);

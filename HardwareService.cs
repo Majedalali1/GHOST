@@ -14,7 +14,7 @@ public sealed class HwSnapshot
 }
 
 /// <summary>A fan header on the motherboard (Super I/O chip): speed, how hard it's driven, and whether we can set it.</summary>
-public sealed record BoardFan(string Key, string Name, float? Rpm, float? Pct, bool Controllable, bool Ours);
+public sealed record BoardFan(string Key, string Name, float? Rpm, float? Pct, bool Controllable, bool Ours, bool Pump);
 
 /// <summary>Reads CPU/GPU sensors via LibreHardwareMonitor on a background thread (1 Hz), and drives the motherboard's fan headers.</summary>
 public sealed class HardwareService : IDisposable
@@ -27,6 +27,14 @@ public sealed class HardwareService : IDisposable
     volatile bool _fansOn;
     readonly Dictionary<string, (float Value, DateTime At)> _fanSet = new();
     readonly object _fanLock = new();
+    /// <summary>Headers seen spinning faster than any fan does: a water pump (AIO), never slowed down much.</summary>
+    readonly HashSet<string> _pumps = new();
+    volatile string? _identKey;
+    DateTime _identUntil;
+    public const int PumpRpm = 2500, PumpFloor = 60;
+
+    /// <summary>Runs one header at 100% for a few seconds so you can tell which fan it is.</summary>
+    public void Identify(string key, int seconds = 5) { lock (_fanLock) { _identKey = key; _identUntil = DateTime.Now.AddSeconds(seconds); } }
 
     public IReadOnlyList<BoardFan> BoardFans => _boardFans;
     public string? BoardName { get; private set; }
@@ -99,9 +107,14 @@ public sealed class HardwareService : IDisposable
             {
                 var rpm = h.Sensors.FirstOrDefault(x => x.SensorType == SensorType.Fan && x.Index == ctl.Index);
                 string key = ctl.Identifier.ToString();
-                bool ours;
-                lock (_fanLock) ours = _fanSet.ContainsKey(key);
-                list.Add(new BoardFan(key, ctl.Name, rpm?.Value, ctl.Value, ctl.Control != null, ours));
+                bool ours, pump;
+                lock (_fanLock)
+                {
+                    ours = _fanSet.ContainsKey(key);
+                    if (rpm?.Value > PumpRpm || IsPumpName(ctl.Name)) _pumps.Add(key);
+                    pump = _pumps.Contains(key);
+                }
+                list.Add(new BoardFan(key, ctl.Name, rpm?.Value, ctl.Value, ctl.Control != null, ours, pump));
             }
         }
         _boardFans = list;
@@ -118,16 +131,22 @@ public sealed class HardwareService : IDisposable
             {
                 string key = ctl.Identifier.ToString();
                 var cfg = plan?.FirstOrDefault(c => c.Key == key);
-                if (cfg == null || cfg.Mode == "Auto")
+                bool ident = _identKey == key && now < _identUntil;
+                if (!ident && (cfg == null || cfg.Mode == "Auto"))
                 {
                     if (_fanSet.Remove(key)) try { ctl.Control!.SetDefault(); } catch { }
                     continue;
                 }
-                float? temp = cfg.Source == "GPU" ? s.GpuTemp : s.CpuTemp;
-                float target = cfg.Mode == "Fixed" ? cfg.Fixed : cfg.For(temp ?? 80); // no reading: assume warm, never starve a cooler
-                // Hot is hot, whatever the user picked.
-                if ((s.CpuTemp ?? 0) >= 90 || (s.GpuTemp ?? 0) >= 85) target = 100;
-                target = Math.Clamp(target, cfg.Floor, 100);
+                float target;
+                if (ident) target = 100;
+                else
+                {
+                    float? temp = cfg!.Source == "GPU" ? s.GpuTemp : s.CpuTemp;
+                    target = cfg.Mode == "Fixed" ? cfg.Fixed : cfg.For(temp ?? 80); // no reading: assume warm, never starve a cooler
+                    // Hot is hot, whatever the user picked.
+                    if ((s.CpuTemp ?? 0) >= 90 || (s.GpuTemp ?? 0) >= 85) target = 100;
+                    target = Math.Clamp(target, Math.Max(cfg.Floor, _pumps.Contains(key) ? PumpFloor : 0), 100);
+                }
 
                 // Speed up at once; slow down in small steps so the fans don't keep surging.
                 if (_fanSet.TryGetValue(key, out var last))
@@ -145,6 +164,8 @@ public sealed class HardwareService : IDisposable
             }
         }
     }
+
+    static bool IsPumpName(string n) => n.Contains("PUMP", StringComparison.OrdinalIgnoreCase) || n.Contains("AIO", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Every header we touched back to the board's own control.</summary>
     void ReleaseFans()

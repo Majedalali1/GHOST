@@ -70,6 +70,16 @@ public sealed class Settings
     public List<string> LibraryHidden { get; set; } = new();
     public string LibrarySort { get; set; } = "recent";
 
+    // 2.0
+    /// <summary>dark, light, or auto (follow Windows).</summary>
+    public string Theme { get; set; } = "dark";
+    /// <summary>Back up a game's saves when it starts.</summary>
+    public bool SaveAuto { get; set; } = true;
+    /// <summary>Games whose saves aren't backed up automatically (library key).</summary>
+    public List<string> SaveAutoOff { get; set; } = new();
+    /// <summary>Save folders picked by hand (library key → folder).</summary>
+    public Dictionary<string, string> SaveFolders { get; set; } = new();
+
     // ---- Game mode (automatic while a game runs) ----
     public bool BoostEnabled { get; set; } = true;
     /// <summary>Give the game "High" CPU priority.</summary>
@@ -166,14 +176,21 @@ public sealed class Settings
         }
         s.LibraryExtra ??= new();
         s.LibraryHidden ??= new();
+        s.SaveAutoOff ??= new();
+        s.SaveFolders ??= new();
+        if (s.Theme is not ("dark" or "light" or "auto")) s.Theme = "dark";
         s.GpuSelected = Math.Clamp(s.GpuSelected, 0, 2);
         if (s.GpuActive > 2) s.GpuActive = -1;
         if (s.GpuGameProfile > 2) s.GpuGameProfile = -1;
         return s;
     }
 
+    /// <summary>Screenshot runs: look, don't write.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public static bool NoSave;
+
     public void Save()
     {
+        if (NoSave) return;
         try
         {
             Directory.CreateDirectory(Dir);
