@@ -13,7 +13,12 @@ public sealed class StartupItem
     public string Where = "";
     public bool Enabled;
     public long RamBytes;
+    /// <summary>Its program was uninstalled: the entry is left-over junk.</summary>
+    public bool Broken;
+    /// <summary>A scheduled task that runs at sign-in/boot (path in Task Scheduler), not a Run entry.</summary>
+    public string? TaskPath;
     internal RegistryKey Root = Registry.CurrentUser;
+    internal string RunPath = "";
     internal string ApprovedPath = "";
     internal string ApprovedName = "";
 }
@@ -35,6 +40,10 @@ public static class StartupApps
         ReadRun(items, hklm, @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run", "Run32", "لكل المستخدمين");
         ReadFolder(items, Registry.CurrentUser, Environment.GetFolderPath(Environment.SpecialFolder.Startup), "مجلد Startup");
         ReadFolder(items, hklm, Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup), "مجلد Startup العام");
+        try { ReadTasks(items); } catch { }
+        foreach (var it in items)
+            it.Broken = it.ExePath != null && it.ExePath.Contains('\\') && !File.Exists(it.ExePath)
+                        && !it.ExePath.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.Windows), StringComparison.OrdinalIgnoreCase);
 
         // How heavy each one is right now (if it's running).
         var ram = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
@@ -59,7 +68,7 @@ public static class StartupApps
             items.Add(new StartupItem
             {
                 Name = name, Command = cmd, ExePath = ExeFrom(cmd), Where = where,
-                Root = root, ApprovedPath = Approved + approvedKey, ApprovedName = name,
+                Root = root, RunPath = path, ApprovedPath = Approved + approvedKey, ApprovedName = name,
                 Enabled = IsEnabled(root, Approved + approvedKey, name),
             });
         }
@@ -80,6 +89,47 @@ public static class StartupApps
         }
     }
 
+    /// <summary>Non-Microsoft scheduled tasks that start at sign-in or boot (where many apps hide their autostart).</summary>
+    static void ReadTasks(List<StartupItem> items)
+    {
+        var t = Type.GetTypeFromProgID("Schedule.Service");
+        if (t == null) return;
+        dynamic svc = Activator.CreateInstance(t)!;
+        svc.Connect();
+        void Walk(dynamic folder)
+        {
+            string fp = folder.Path;
+            if (fp.StartsWith(@"\Microsoft", StringComparison.OrdinalIgnoreCase)) return;
+            foreach (dynamic task in folder.GetTasks(1 /* include hidden */))
+            {
+                try
+                {
+                    string name = task.Name;
+                    if (name.Contains("GameHUD", StringComparison.OrdinalIgnoreCase)) continue;
+                    dynamic def = task.Definition;
+                    bool atStart = false;
+                    foreach (dynamic trig in def.Triggers)
+                    {
+                        int type = trig.Type;
+                        if (type is 8 or 9) atStart = true; // boot, logon
+                    }
+                    if (!atStart) continue;
+                    string cmd = "";
+                    foreach (dynamic a in def.Actions)
+                        if ((int)a.Type == 0) { cmd = ((string)a.Path).Trim('"') + " " + (a.Arguments as string ?? ""); break; }
+                    if (cmd == "") continue;
+                    items.Add(new StartupItem
+                    {
+                        Name = name, Command = cmd.Trim(), ExePath = ExeFrom(cmd), Where = "مهمة مجدولة", Enabled = task.Enabled, TaskPath = task.Path,
+                    });
+                }
+                catch { }
+            }
+            foreach (dynamic sub in folder.GetFolders(0)) Walk(sub);
+        }
+        Walk(svc.GetFolder(@"\"));
+    }
+
     /// <summary>No entry = on; first byte even (02/06) = on, odd (03) = switched off.</summary>
     static bool IsEnabled(RegistryKey root, string path, string name)
     {
@@ -89,12 +139,52 @@ public static class StartupApps
 
     public static void SetEnabled(StartupItem item, bool enabled)
     {
+        if (item.TaskPath != null)
+        {
+            dynamic svc = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service")!)!;
+            svc.Connect();
+            dynamic task = svc.GetFolder(@"\").GetTask(item.TaskPath);
+            task.Enabled = enabled;
+            item.Enabled = enabled;
+            return;
+        }
         using var k = item.Root.CreateSubKey(item.ApprovedPath, true);
         var data = new byte[12];
         data[0] = enabled ? (byte)0x02 : (byte)0x03;
         if (!enabled) BitConverter.GetBytes(DateTime.UtcNow.ToFileTimeUtc()).CopyTo(data, 4);
         k.SetValue(item.ApprovedName, data, RegistryValueKind.Binary);
         item.Enabled = enabled;
+    }
+
+    /// <summary>
+    /// Removes a left-over entry whose program is gone (only those: a working program is only ever switched off).
+    /// Returns a line saying what was removed, so it can be put back by hand if ever needed.
+    /// </summary>
+    public static string Remove(StartupItem item)
+    {
+        if (!item.Broken) throw new InvalidOperationException("البرنامج موجود؛ طفّيه بدل ما تمسحه.");
+        if (item.TaskPath != null)
+        {
+            dynamic svc = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service")!)!;
+            svc.Connect();
+            string path = item.TaskPath;
+            int cut = path.LastIndexOf('\\');
+            svc.GetFolder(cut <= 0 ? @"\" : path[..cut]).DeleteTask(path[(cut + 1)..], 0);
+        }
+        else if (item.RunPath != "")
+        {
+            using (var k = item.Root.OpenSubKey(item.RunPath, true)) k?.DeleteValue(item.Name, false);
+            using (var a = item.Root.OpenSubKey(item.ApprovedPath, true)) a?.DeleteValue(item.ApprovedName, false);
+        }
+        else if (File.Exists(item.Command)) File.Delete(item.Command);
+        Log(item);
+        return $"انمسح «{item.Name}» ({item.Command})";
+    }
+
+    static void Log(StartupItem item)
+    {
+        try { File.AppendAllText(Path.Combine(Settings.Dir, "startup-removed.txt"), $"{DateTime.Now:yyyy-MM-dd HH:mm} | {item.Where} | {item.Name} | {item.Command}{Environment.NewLine}"); }
+        catch { }
     }
 
     static string? ExeFrom(string cmd)

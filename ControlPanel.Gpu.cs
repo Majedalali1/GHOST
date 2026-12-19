@@ -16,10 +16,13 @@ public partial class ControlPanel
     TextBlock? _gpuResult;
     Border? _gpuWarnCard;
     TextBlock? _gpuWarn;
-    Canvas? _curve;
     Line? _curveNow;
-    int _dragPoint = -1;
     string _gpuReport = "";
+    TextBlock? _stressText;
+    Button? _stressBtn;
+    ProgressBar? _stressBar;
+    int _stressMinutes = 5;
+    bool _stressCpu;
 
     const double CW = 520, CH = 170, CL = 40, CB = 24, CT = 18;
 
@@ -35,7 +38,7 @@ public partial class ControlPanel
     {
         GpuPage.Children.Clear();
         _gpuTiles.Clear();
-        _curve = null; _curveNow = null;
+        _curveNow = null;
         var g = _host.Gpu;
         if (!g.Available)
         {
@@ -133,7 +136,7 @@ public partial class ControlPanel
         foreach (var (id, name) in new[] { ("Auto", "تلقائي (الكرت)"), ("Fixed", "سرعة ثابتة"), ("Curve", "منحنى") })
         {
             var mode = id;
-            var rb = SegButton(name, "gfan", p.FanMode == mode, () => { p.FanMode = mode; S.Save(); BuildGpu(); });
+            var rb = SegButton(name, "gfan", p.FanMode == mode, () => { p.FanMode = mode; S.Save(); FansLive(p); BuildGpu(); });
             fanSegs.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = new CornerRadius(8), Margin = new Thickness(2), Child = rb });
         }
         ed.Children.Add(fanSegs);
@@ -141,7 +144,8 @@ public partial class ControlPanel
             ed.Children.Add(new TextBlock { Text = "هالكرت ما بيسمح بالتحكم بالمراوح من التعريف.", Style = (Style)FindResource("DimText"), Margin = new Thickness(0, 8, 0, 0) });
         else if (p.FanMode == "Fixed")
         {
-            var fixedBox = GpuSlider("سرعة المراوح", g.FanMin, g.FanMax, 1, Math.Clamp(p.FanFixed, (int)g.FanMin, (int)g.FanMax), v => $"{v:0}%", v => p.FanFixed = (int)v, null);
+            var fixedBox = GpuSlider("سرعة المراوح", g.FanMin, g.FanMax, 1, Math.Clamp(p.FanFixed, (int)g.FanMin, (int)g.FanMax), v => $"{v:0}%", v => p.FanFixed = (int)v,
+                S.GpuActive == S.GpuSelected ? "هالبروفايل مطبّق: السرعة بتتغير فوراً لما تترك المؤشر" : "بتوصل للكرت لما تضغط «طبّق»", () => FansLive(p));
             fixedBox.Margin = new Thickness(0, 12, 0, 0);
             fixedBox.Width = 300; fixedBox.HorizontalAlignment = HorizontalAlignment.Left;
             ed.Children.Add(fixedBox);
@@ -178,13 +182,76 @@ public partial class ControlPanel
             Style = (Style)FindResource("DimText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0),
         });
         GpuPage.Children.Add(Card(auto));
+        GpuPage.Children.Add(Card(StressCard()));
 
         _loading = was;
         UpdateGpuLive();
     }
 
+    FrameworkElement StressCard()
+    {
+        var st = new StackPanel();
+        st.Children.Add(H2("اختبار ثبات"));
+        st.Children.Add(new TextBlock
+        {
+            Text = "بعد أي أوفركلوك: بيشغّل الكرت على آخره وبيفحص نتايج حساباته كل 3 ثواني. الكرت الثابت بيعطي نفس الأرقام كل مرة؛ إذا طلع ولا غلط أو عمل التعريف ريست، الأوفركلوك مو ثابت. سكّر الألعاب قبل ما تبلّش.",
+            Style = (Style)FindResource("DimText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, -4, 0, 12),
+        });
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (var m in new[] { 1, 5, 15, 30 })
+        {
+            int mins = m;
+            var rb = SegButton($"{m} دقيقة", "stressdur", _stressMinutes == m, () => _stressMinutes = mins);
+            row.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = new CornerRadius(8), Margin = new Thickness(2), Child = rb, Width = 90 });
+        }
+        var cpu = new CheckBox { Style = (Style)FindResource("Switch"), Content = "ومعه المعالج (كل الأنوية)", IsChecked = _stressCpu, Margin = new Thickness(16, 4, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        cpu.Click += (_, _) => _stressCpu = cpu.IsChecked == true;
+        row.Children.Add(cpu);
+        st.Children.Add(row);
+        _stressBtn = new Button { Style = (Style)FindResource("Primary"), Padding = new Thickness(16, 7, 16, 7), Margin = new Thickness(0, 12, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
+        _stressBtn.Click += (_, _) =>
+        {
+            var t = _host.Stress;
+            if (t.Running) t.Stop();
+            else t.Start(TimeSpan.FromMinutes(_stressMinutes), true, _stressCpu);
+            UpdateStress();
+        };
+        st.Children.Add(_stressBtn);
+        _stressBar = new ProgressBar { Height = 6, Maximum = 1, Margin = new Thickness(0, 12, 0, 0), Foreground = (Brush)FindResource("Accent"), Background = (Brush)FindResource("Card2"), BorderThickness = new Thickness(0) };
+        st.Children.Add(_stressBar);
+        _stressText = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
+        st.Children.Add(_stressText);
+        UpdateStress();
+        return st;
+    }
+
+    void UpdateStress()
+    {
+        if (_stressText == null || _stressBtn == null || _stressBar == null) return;
+        var t = _host.Stress;
+        _stressBtn.Content = t.Running ? "وقّف الاختبار" : "ابدأ الاختبار";
+        if (t.Running)
+        {
+            var el = t.Elapsed;
+            _stressBar.Value = Math.Clamp(el.TotalSeconds / Math.Max(1, t.Duration.TotalSeconds), 0, 1);
+            _stressBar.Visibility = Visibility.Visible;
+            var hw = _host.Hw;
+            _stressText.Text = $"{t.Status} · {StressTest.Fmt(el)} من {StressTest.Fmt(t.Duration)} · جولات الفحص: {t.Passes:N0} · أخطاء: {t.Errors:N0}"
+                + (hw.GpuTemp is { } gt ? $" · الكرت {gt:0}°" : "") + (hw.GpuPower is { } gw ? $" {gw:0}W" : "") + (t.WithCpu && hw.CpuTemp is { } ct ? $" · المعالج {ct:0}°" : "");
+            _stressText.Foreground = t.Errors > 0 ? (Brush)FindResource("Danger") : (Brush)FindResource("Text");
+        }
+        else
+        {
+            _stressBar.Visibility = t.Status == "" ? Visibility.Collapsed : Visibility.Visible;
+            _stressBar.Value = t.Status == "" ? 0 : 1;
+            _stressText.Text = t.Status;
+            _stressText.Foreground = t.Status.StartsWith("✗") ? (Brush)FindResource("Danger") : t.Status.StartsWith("✓") ? (Brush)FindResource("Accent") : (Brush)FindResource("Text");
+        }
+    }
+
     void UpdateGpuLive()
     {
+        UpdateStress();
         var g = _host.Gpu;
         if (!g.Available || _gpuTiles.Count < 5) return;
         var warn = new List<string>();
@@ -230,82 +297,8 @@ public partial class ControlPanel
 
     // ---------- fan curve ----------
 
-    FrameworkElement CurveEditor(GpuProfile p, GpuTuner g)
-    {
-        var c = new Canvas { Width = CL + CW + 16, Height = CT + CH + CB, FlowDirection = FlowDirection.LeftToRight, Background = Brushes.Transparent, ClipToBounds = false };
-        _curve = c;
-        var dim = (Brush)FindResource("Dim");
-        var stroke = (Brush)FindResource("Stroke");
-        double Y(double pct) => CT + CH * (1 - pct / 100);
-        double X(int i) => CL + CW * i / (GpuProfile.CurveTemps.Length - 1);
-
-        // Below the fans' lowest speed
-        var low = new Rectangle { Width = CW, Height = CH * g.FanMin / 100.0, Fill = new SolidColorBrush(Color.FromArgb(0x18, 0xFB, 0xBF, 0x24)) };
-        Canvas.SetLeft(low, CL); Canvas.SetTop(low, Y(g.FanMin));
-        c.Children.Add(low);
-        foreach (var pct in new[] { 0, 25, 50, 75, 100 })
-        {
-            c.Children.Add(new Line { X1 = CL, X2 = CL + CW, Y1 = Y(pct), Y2 = Y(pct), Stroke = stroke, StrokeThickness = 1 });
-            var t = new TextBlock { Text = pct + "%", Foreground = dim, FontSize = 11 };
-            Canvas.SetLeft(t, 0); Canvas.SetTop(t, Y(pct) - 8);
-            c.Children.Add(t);
-        }
-        for (int i = 0; i < GpuProfile.CurveTemps.Length; i++)
-        {
-            var t = new TextBlock { Text = GpuProfile.CurveTemps[i] + "°", Foreground = dim, FontSize = 11 };
-            Canvas.SetLeft(t, X(i) - 9); Canvas.SetTop(t, CT + CH + 5);
-            c.Children.Add(t);
-        }
-        _curveNow = new Line { Y1 = CT, Y2 = CT + CH, Stroke = (Brush)FindResource("Accent2"), StrokeThickness = 1.5, StrokeDashArray = new DoubleCollection { 4, 3 }, Visibility = Visibility.Collapsed };
-        c.Children.Add(_curveNow);
-
-        var accent = (Brush)FindResource("Accent");
-        var line = new Polyline { Stroke = accent, StrokeThickness = 2.5, StrokeLineJoin = PenLineJoin.Round };
-        c.Children.Add(line);
-        var dots = new List<Ellipse>();
-        var labels = new List<TextBlock>();
-        void Redraw()
-        {
-            var pts = new PointCollection();
-            for (int i = 0; i < p.Curve.Count; i++)
-            {
-                pts.Add(new Point(X(i), Y(p.Curve[i])));
-                Canvas.SetLeft(dots[i], X(i) - 7); Canvas.SetTop(dots[i], Y(p.Curve[i]) - 7);
-                labels[i].Text = p.Curve[i] + "%";
-                Canvas.SetLeft(labels[i], X(i) - 12); Canvas.SetTop(labels[i], Y(p.Curve[i]) - 24);
-            }
-            line.Points = pts;
-        }
-        for (int i = 0; i < p.Curve.Count; i++)
-        {
-            var dot = new Ellipse { Width = 14, Height = 14, Fill = accent, Stroke = Brushes.White, StrokeThickness = 2, Cursor = Cursors.SizeNS };
-            int idx = i;
-            dot.MouseLeftButtonDown += (_, e) => { _dragPoint = idx; c.CaptureMouse(); e.Handled = true; };
-            var lab = new TextBlock { FontSize = 11, Foreground = (Brush)FindResource("Text"), IsHitTestVisible = false };
-            dots.Add(dot); labels.Add(lab);
-            c.Children.Add(dot); c.Children.Add(lab);
-        }
-        c.MouseMove += (_, e) =>
-        {
-            if (_dragPoint < 0) return;
-            double pct = Math.Round((1 - (e.GetPosition(c).Y - CT) / CH) * 100);
-            int i = _dragPoint;
-            // A fan curve only goes up: keep each point between its neighbours.
-            double lo = i > 0 ? p.Curve[i - 1] : 0, hi = i < p.Curve.Count - 1 ? p.Curve[i + 1] : 100;
-            p.Curve[i] = (int)Math.Clamp(pct, lo, hi);
-            Redraw();
-        };
-        c.MouseLeftButtonUp += (_, _) =>
-        {
-            if (_dragPoint < 0) return;
-            _dragPoint = -1;
-            c.ReleaseMouseCapture();
-            S.Save();
-        };
-        c.LostMouseCapture += (_, _) => _dragPoint = -1;
-        Redraw();
-        return new Border { Child = c, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0) };
-    }
+    FrameworkElement CurveEditor(GpuProfile p, GpuTuner g) =>
+        CurveCanvas(p.Curve, (int)g.FanMin, () => { S.Save(); FansLive(p); }, l => _curveNow = l);
 
     // ---------- small builders ----------
 
@@ -313,7 +306,16 @@ public partial class ControlPanel
 
     TextBlock H2(string text, double top = 0) => new() { Text = text, Style = (Style)FindResource("H2"), Margin = new Thickness(0, top, 0, 10) };
 
-    FrameworkElement GpuSlider(string label, double min, double max, double step, double value, Func<double, string> fmt, Action<double> set, string? hint)
+    /// <summary>Fan changes on the profile that's on reach the card at once (no need to press apply again).</summary>
+    void FansLive(GpuProfile p)
+    {
+        if (S.GpuActive < 0 || S.GpuProfiles[S.GpuActive] != p) return;
+        if (GpuTuner.AfterburnerRunning()) { _gpuReport = "✗ سكّر MSI Afterburner أول."; return; }
+        _gpuReport = _host.Gpu.ApplyFans(p);
+        if (_gpuResult != null) { _gpuResult.Text = _gpuReport; _gpuResult.Visibility = Visibility.Visible; }
+    }
+
+    FrameworkElement GpuSlider(string label, double min, double max, double step, double value, Func<double, string> fmt, Action<double> set, string? hint, Action? done = null)
     {
         var p = new StackPanel { Margin = new Thickness(0, 0, 28, 14) };
         var d = new DockPanel();
@@ -329,7 +331,7 @@ public partial class ControlPanel
             if (_loading) return;
             set(e.NewValue);
         };
-        s.PreviewMouseLeftButtonUp += (_, _) => S.Save();
+        s.PreviewMouseLeftButtonUp += (_, _) => { S.Save(); done?.Invoke(); };
         s.LostKeyboardFocus += (_, _) => S.Save();
         p.Children.Add(s);
         if (hint != null) p.Children.Add(new TextBlock { Text = hint, Style = (Style)FindResource("DimText"), FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });

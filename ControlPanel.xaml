@@ -39,10 +39,12 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel>
                     <RadioButton x:Name="NavApps" Style="{StaticResource Nav}" Tag="&#xE9D9;" Content="البرامج والذاكرة" GroupName="nav" Checked="Nav_Checked"/>
+                    <RadioButton x:Name="NavLibrary" Style="{StaticResource Nav}" Tag="&#xE7FC;" Content="مكتبة الألعاب" GroupName="nav" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavBoost" Style="{StaticResource Nav}" Tag="&#xE945;" Content="وضع اللعب" GroupName="nav" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavLab" Style="{StaticResource Nav}" Tag="&#xE768;" Content="مختبر الإعدادات" GroupName="nav" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavSessions" Style="{StaticResource Nav}" Tag="&#xE81C;" Content="الجلسات والتقرير" GroupName="nav" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavGpu" Style="{StaticResource Nav}" Tag="&#xEC4A;" Content="الكرت (أوفركلوك ومراوح)" GroupName="nav" Checked="Nav_Checked"/>
+                    <RadioButton x:Name="NavBoard" Style="{StaticResource Nav}" Tag="&#xE950;" Content="مراوح الكيس والمضخة" GroupName="nav" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavHealth" Style="{StaticResource Nav}" Tag="&#xE95E;" Content="صحة الجهاز" GroupName="nav" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavCheck" Style="{StaticResource Nav}" Tag="&#xE9F9;" Content="فحص الجهاز" GroupName="nav" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavNet" Style="{StaticResource Nav}" Tag="&#xE774;" Content="النت" GroupName="nav" Checked="Nav_Checked"/>
@@ -496,6 +498,20 @@
                     <TextBlock Text="الكرت: أوفركلوك ومراوح" Style="{StaticResource H1}"/>
                     <TextBlock Text="حد الاستهلاك، تردد الكرت والذاكرة، حد أقصى للتردد، ومنحنى المراوح، عن طريق مكتبة NVIDIA الرسمية. كل شي بيرجع للأصلي بإعادة التشغيل، والمراوح بترجع للتلقائي لما يتسكّر البرنامج." Style="{StaticResource DimText}" TextWrapping="Wrap" Margin="0,0,0,16"/>
                     <StackPanel x:Name="GpuPage"/>
+                </StackPanel>
+
+                <!-- Game library -->
+                <StackPanel x:Name="PageLibrary" Visibility="Collapsed">
+                    <TextBlock Text="مكتبة الألعاب" Style="{StaticResource H1}"/>
+                    <TextBlock Text="كل ألعابك من Steam وEpic وUbisoft وGOG وEA وRockstar بمكان واحد، ومعها ساعات لعبك من GameHUD." Style="{StaticResource DimText}" TextWrapping="Wrap" Margin="0,0,0,16"/>
+                    <StackPanel x:Name="LibraryPage"/>
+                </StackPanel>
+
+                <!-- Motherboard fans -->
+                <StackPanel x:Name="PageBoard" Visibility="Collapsed">
+                    <TextBlock Text="مراوح الكيس والمضخة" Style="{StaticResource H1}"/>
+                    <TextBlock Text="المراوح الموصولة على البورد: سرعة ثابتة أو منحنى حسب حرارة المعالج أو الكرت، بدل FAN XPERT وArmoury Crate." Style="{StaticResource DimText}" TextWrapping="Wrap" Margin="0,0,0,16"/>
+                    <StackPanel x:Name="BoardPage"/>
                 </StackPanel>
 
                 <!-- Widgets -->

@@ -1,0 +1,228 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace GameHUD;
+
+/// <summary>The game library page: every installed game from every store, as cover cards; click to play.</summary>
+public partial class ControlPanel
+{
+    List<LibraryGame>? _games;
+    HashSet<string> _runningGames = new();
+    bool _scanning;
+    TextBox? _libSearch;
+    WrapPanel? _libGrid;
+    TextBlock? _libStatus;
+    readonly Dictionary<string, ImageSource?> _libArt = new();
+
+    void BuildLibrary(bool rescan = false)
+    {
+        LibraryPage.Children.Clear();
+        _libArt.Clear();
+
+        var bar = new DockPanel { Margin = new Thickness(0, 0, 0, 14) };
+        var add = new Button { Style = (Style)FindResource("Btn"), Content = "＋ ضيف لعبة", Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(8, 0, 0, 0) };
+        add.Click += (_, _) => AddGameByHand();
+        var refresh = new Button { Style = (Style)FindResource("Btn"), Content = "حدّث", Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(8, 0, 0, 0) };
+        refresh.Click += (_, _) => BuildLibrary(true);
+        DockPanel.SetDock(refresh, Dock.Right); DockPanel.SetDock(add, Dock.Right);
+        bar.Children.Add(refresh); bar.Children.Add(add);
+
+        var sorts = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 0, 0, 0) };
+        foreach (var (id, name) in new[] { ("recent", "آخر وحدة لعبتها"), ("hours", "الأكتر لعب"), ("name", "الاسم") })
+        {
+            var sid = id;
+            var rb = SegButton(name, "libsort", S.LibrarySort == sid, () => { S.LibrarySort = sid; S.Save(); FillLibrary(); });
+            sorts.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = new CornerRadius(8), Margin = new Thickness(2, 0, 2, 0), Child = rb, MinWidth = 110 });
+        }
+        DockPanel.SetDock(sorts, Dock.Right);
+        bar.Children.Add(sorts);
+        _libSearch = new TextBox { ToolTip = "دوّر على لعبة" };
+        _libSearch.TextChanged += (_, _) => FillLibrary();
+        bar.Children.Add(_libSearch);
+        LibraryPage.Children.Add(bar);
+
+        _libStatus = new TextBlock { Style = (Style)FindResource("DimText"), Margin = new Thickness(0, 0, 0, 10), TextWrapping = TextWrapping.Wrap };
+        LibraryPage.Children.Add(_libStatus);
+        _libGrid = new WrapPanel();
+        LibraryPage.Children.Add(_libGrid);
+
+        if (_games != null && !rescan) { FillLibrary(); return; }
+        if (_scanning) return;
+        _scanning = true;
+        _libStatus.Text = "عم دوّر على الألعاب…";
+        var play = _host.Play;
+        Task.Run(() =>
+        {
+            var g = GameLibrary.Scan(S, play);
+            var on = GameLibrary.Running(g);
+            return (g, on);
+        }).ContinueWith(t => Dispatcher.Invoke(() =>
+        {
+            _scanning = false;
+            if (t.IsCompletedSuccessfully) { _games = t.Result.g; _runningGames = t.Result.on; }
+            else _games ??= new();
+            FillLibrary();
+        }));
+    }
+
+    void FillLibrary()
+    {
+        if (_libGrid == null || _games == null || _libStatus == null) return;
+        _libGrid.Children.Clear();
+        string q = _libSearch?.Text.Trim() ?? "";
+        IEnumerable<LibraryGame> list = _games.Where(g => q == "" || g.Name.Contains(q, StringComparison.OrdinalIgnoreCase));
+        list = S.LibrarySort switch
+        {
+            "name" => list.OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase),
+            "hours" => list.OrderByDescending(g => g.Minutes).ThenByDescending(g => g.LastPlayed),
+            _ => list.OrderByDescending(g => g.LastPlayed ?? DateTime.MinValue).ThenBy(g => g.Name),
+        };
+        var shown = list.ToList();
+        var stores = _games.GroupBy(g => g.Source).Select(gr => $"{gr.Key} {gr.Count()}");
+        string hidden = S.LibraryHidden.Count > 0 ? $" · {S.LibraryHidden.Count} مخفية" : "";
+        _libStatus.Text = _games.Count == 0
+            ? "ما لقيت ألعاب. ضيف وحدة بإيدك من «ضيف لعبة»."
+            : $"{_games.Count} لعبة ({string.Join("، ", stores)}){hidden}. كبسة وحدة بتشغّلها، وكليك يمين لخيارات تانية. اللانشر بيفتح لحاله وقت اللعبة بتحتاجه، فما في داعي يشتغل مع ويندوز.";
+        foreach (var g in shown) _libGrid.Children.Add(GameCard(g));
+        if (S.LibraryHidden.Count > 0)
+        {
+            var unhide = new Button { Style = (Style)FindResource("Btn"), Content = $"رجّع المخفيات ({S.LibraryHidden.Count})", Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
+            unhide.Click += (_, _) => { S.LibraryHidden.Clear(); S.Save(); BuildLibrary(true); };
+            _libGrid.Children.Add(new Border { Width = 2000, Child = unhide });
+        }
+    }
+
+    FrameworkElement GameCard(LibraryGame g)
+    {
+        const double W = 150, H = 225;
+        var art = new Grid { Width = W, Height = H, ClipToBounds = true };
+        art.Clip = new RectangleGeometry(new Rect(0, 0, W, H), 12, 12);
+        var cover = LoadArt(g.Cover, 300);
+        if (cover != null)
+            art.Children.Add(new Image { Source = cover, Stretch = Stretch.UniformToFill });
+        else
+        {
+            // No store art: the game's icon on a colour made from its name.
+            int h = Math.Abs(g.Name.GetHashCode());
+            var c1 = Color.FromRgb((byte)(40 + h % 60), (byte)(30 + h / 7 % 50), (byte)(60 + h / 13 % 80));
+            art.Children.Add(new Border { Background = new LinearGradientBrush(c1, Color.FromRgb(16, 17, 21), 90) });
+            var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10) };
+            var icon = LoadIcon(g.Icon ?? g.Exe);
+            if (icon != null) stack.Children.Add(new Image { Source = icon, Width = 56, Height = 56, Margin = new Thickness(0, 0, 0, 12) });
+            stack.Children.Add(new TextBlock { Text = g.Name, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White });
+            art.Children.Add(stack);
+        }
+        bool running = _runningGames.Contains(g.Key);
+        if (running || g.Missing)
+            art.Children.Add(new Border
+            {
+                Background = OverlayWindow.B(running ? "#E022C55E" : "#E0374151"), CornerRadius = new CornerRadius(6), Padding = new Thickness(7, 2, 7, 3),
+                HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(8),
+                Child = new TextBlock { Text = running ? "شغّالة" : "القرص مو موصول", FontSize = 11, Foreground = Brushes.White },
+            });
+        var hover = new Border { Background = new SolidColorBrush(Color.FromArgb(0x99, 0, 0, 0)), Opacity = 0 };
+        hover.Child = new Border
+        {
+            Width = 54, Height = 54, CornerRadius = new CornerRadius(27), Background = (Brush)FindResource("Accent"),
+            Child = new TextBlock { Text = "\uE768", FontFamily = (FontFamily)FindResource("IconFont"), FontSize = 22, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(3, 0, 0, 0) },
+        };
+        art.Children.Add(hover);
+
+        var info = new StackPanel { Margin = new Thickness(2, 8, 2, 0), Width = W };
+        info.Children.Add(new TextBlock { Text = g.Name, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = g.Name });
+        string meta = g.Source;
+        if (g.Minutes >= 1) meta += " · " + (g.Minutes >= 60 ? $"{g.Minutes / 60:0.#} ساعة" : $"{g.Minutes:0} د");
+        else if (g.LastPlayed != null) meta += " · " + Ago(g.LastPlayed.Value);
+        info.Children.Add(new TextBlock { Text = meta, Style = (Style)FindResource("DimText"), FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis });
+
+        var card = new StackPanel { Margin = new Thickness(0, 0, 14, 18), Cursor = Cursors.Hand, Opacity = g.Missing ? 0.55 : 1, ToolTip = g.Dir };
+        card.Children.Add(art);
+        card.Children.Add(info);
+        card.MouseEnter += (_, _) => hover.Opacity = 1;
+        card.MouseLeave += (_, _) => hover.Opacity = 0;
+        card.MouseLeftButtonUp += (_, _) => PlayGame(g);
+
+        var menu = new ContextMenu { FlowDirection = FlowDirection.RightToLeft };
+        void Item(string text, Action a) { var mi = new MenuItem { Header = text }; mi.Click += (_, _) => a(); menu.Items.Add(mi); }
+        Item("شغّل", () => PlayGame(g));
+        Item("افتح المجلد", () => GameLibrary.OpenFolder(g));
+        if (g.Source == "يدوي") Item("شيلها من المكتبة", () => { S.LibraryExtra.Remove(g.Id); S.Save(); BuildLibrary(true); });
+        else Item("خبّيها من المكتبة", () => { S.LibraryHidden.Add(g.Key); S.Save(); BuildLibrary(true); });
+        card.ContextMenu = menu;
+        return card;
+    }
+
+    void PlayGame(LibraryGame g)
+    {
+        if (g.Missing) { if (_libStatus != null) _libStatus.Text = $"«{g.Name}» على قرص مو موصول هلق."; return; }
+        try
+        {
+            GameLibrary.Launch(g);
+            if (_libStatus != null) _libStatus.Text = $"▶ عم تفتح «{g.Name}»…" + (g.Source is "Steam" or "Epic" or "Ubisoft" ? $" (إذا {g.Source} مسكّر رح يفتح أول)" : "");
+        }
+        catch (Exception ex) { if (_libStatus != null) _libStatus.Text = "ما زبط التشغيل: " + ex.Message; }
+    }
+
+    void AddGameByHand()
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "لعبة (*.exe)|*.exe", Title = "اختار ملف تشغيل اللعبة" };
+        if (dlg.ShowDialog(this) != true) return;
+        if (!S.LibraryExtra.Contains(dlg.FileName, StringComparer.OrdinalIgnoreCase)) S.LibraryExtra.Add(dlg.FileName);
+        S.Save();
+        BuildLibrary(true);
+    }
+
+    static string Ago(DateTime t)
+    {
+        var d = DateTime.Now - t;
+        return d.TotalDays >= 365 ? $"من {(int)(d.TotalDays / 365)} سنة" : d.TotalDays >= 30 ? $"من {(int)(d.TotalDays / 30)} شهر"
+             : d.TotalDays >= 1 ? $"من {(int)d.TotalDays} يوم" : d.TotalHours >= 1 ? $"من {(int)d.TotalHours} ساعة" : "هلق";
+    }
+
+    ImageSource? LoadArt(string? file, int width)
+    {
+        if (file == null) return null;
+        if (_libArt.TryGetValue(file, out var cached)) return cached;
+        ImageSource? img = null;
+        try
+        {
+            var b = new BitmapImage();
+            b.BeginInit();
+            b.UriSource = new Uri(file);
+            b.DecodePixelWidth = width;
+            b.CacheOption = BitmapCacheOption.OnLoad; // don't keep Steam's file open
+            b.EndInit();
+            b.Freeze();
+            img = b;
+        }
+        catch { }
+        return _libArt[file] = img;
+    }
+
+    ImageSource? LoadIcon(string? exe)
+    {
+        if (exe == null || !File.Exists(exe)) return null;
+        if (_libArt.TryGetValue("icon:" + exe, out var cached)) return cached;
+        ImageSource? img = null;
+        try
+        {
+            if (exe.EndsWith(".ico", StringComparison.OrdinalIgnoreCase)) img = LoadArt(exe, 64);
+            else
+            {
+                using var ico = System.Drawing.Icon.ExtractAssociatedIcon(exe);
+                if (ico != null)
+                {
+                    var src = System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(ico.Handle, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+                    src.Freeze();
+                    img = src;
+                }
+            }
+        }
+        catch { }
+        return _libArt["icon:" + exe] = img;
+    }
+}

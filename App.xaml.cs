@@ -50,6 +50,7 @@ public partial class App : Application, IHudHost
     GpuTuner? _gpu;
     /// <summary>Profile that was on before the game profile took over (-2 = the game profile isn't on).</summary>
     int _gpuBeforeGame = -2;
+    DateTime _gpuOnCardCheck;
     DateTime _gpuPendingCheck;
     DateTime _gameSeen;
     System.Net.IPAddress? _gameServer;
@@ -61,6 +62,11 @@ public partial class App : Application, IHudHost
     public Settings Settings => _settings;
     public HwSnapshot Hw => _hw?.Latest ?? new HwSnapshot();
     public bool PawnIoInstalled => _hw?.PawnIoInstalled ?? true;
+    public IReadOnlyList<BoardFan> BoardFans => _hw?.BoardFans ?? Array.Empty<BoardFan>();
+    public string? BoardFanError => _hw?.FanError;
+    public void BoardFansChanged() { if (!_testRun) _hw?.SetFanPlan(_settings.BoardFanControl, _settings.BoardFans); }
+    readonly StressTest _stress = new();
+    public StressTest Stress => _stress;
     public NetSnapshot Net => _net?.Latest ?? new NetSnapshot();
     public GameBoost Boost => _boost!;
     public SessionTracker Sessions => _sessions!;
@@ -245,7 +251,7 @@ public partial class App : Application, IHudHost
         if (wp >= 0 && wp + 1 < e.Args.Length && int.TryParse(e.Args[wp + 1], out int oldPid))
             try { using var old = Process.GetProcessById(oldPid); old.WaitForExit(15000); } catch { }
 
-        string[] testModes = { "--shots", "--nettest", "--boosttest", "--dualtest", "--phonetest", "--updatetest", "--dltest", "--remotetest", "--ctltest", "--battest", "--welcometest", "--widgetshots", "--panelshots" };
+        string[] testModes = { "--shots", "--nettest", "--boosttest", "--dualtest", "--phonetest", "--updatetest", "--dltest", "--remotetest", "--ctltest", "--battest", "--welcometest", "--widgetshots", "--panelshots", "--stresstest", "--scantest" };
         string? testMode = e.Args.FirstOrDefault(testModes.Contains);
         bool testRun = testMode != null;
         _testRun = testRun;
@@ -276,6 +282,7 @@ public partial class App : Application, IHudHost
         }
         _boost = new GameBoost(_settings);
         _hw = new HardwareService();
+        BoardFansChanged();
         _net = new NetworkService(_settings);
         _etw.Start();
         _sessions = new SessionTracker(_settings, _etw);
@@ -364,6 +371,51 @@ public partial class App : Application, IHudHost
             });
             return;
         }
+        int st = Array.IndexOf(e.Args, "--stresstest");
+        if (st >= 0 && st + 2 < e.Args.Length && int.TryParse(e.Args[st + 1], out int stressSecs))
+        {
+            string file = e.Args[st + 2];
+            _ = Task.Run(async () =>
+            {
+                var log = new StringBuilder();
+                using var test = new StressTest();
+                test.Start(TimeSpan.FromSeconds(stressSecs), true, e.Args.Contains("--cpu"));
+                while (test.Running)
+                {
+                    await Task.Delay(1000);
+                    var h = _hw!.Latest;
+                    log.AppendLine($"{DateTime.Now:HH:mm:ss} {test.Status} passes={test.Passes} errors={test.Errors} cpu={test.CpuLoops} gpuLoad={h.GpuLoad} gpuTemp={h.GpuTemp} gpuW={h.GpuPower} cpuLoad={h.CpuLoad}");
+                }
+                log.AppendLine("adapter=" + test.AdapterName);
+                log.AppendLine("final: " + test.Status);
+                File.WriteAllText(file, log.ToString());
+                await Dispatcher.InvokeAsync(ExitApp);
+            });
+            return;
+        }
+        int sc = Array.IndexOf(e.Args, "--scantest");
+        if (sc >= 0 && sc + 1 < e.Args.Length)
+        {
+            string file = e.Args[sc + 1];
+            _ = Task.Run(async () =>
+            {
+                var log = new StringBuilder();
+                try
+                {
+                    foreach (var g in GameLibrary.Scan(_settings)) log.AppendLine($"{g.Source} | {g.Name} | {g.Id} | exe={g.Exe} | dir={g.Dir} | cover={g.Cover} | icon={g.Icon}");
+                    log.AppendLine("--- startup");
+                    foreach (var it in StartupApps.List()) log.AppendLine($"{it.Where} | {it.Name} | on={it.Enabled} | broken={it.Broken} | {it.Command}");
+                    await Task.Delay(4000);
+                    log.AppendLine("--- board fans");
+                    foreach (var f in _hw!.BoardFans) log.AppendLine($"{f.Key} | {f.Name} | rpm={f.Rpm} | pct={f.Pct} | ctl={f.Controllable}");
+                    log.AppendLine("board=" + _hw.BoardName + " sio=" + _hw.SuperIoName + " fanErr=" + _hw.FanError);
+                }
+                catch (Exception ex) { log.AppendLine(ex.ToString()); }
+                File.WriteAllText(file, log.ToString());
+                await Dispatcher.InvokeAsync(ExitApp);
+            });
+            return;
+        }
         int ps = Array.IndexOf(e.Args, "--panelshots");
         if (ps >= 0 && ps + 2 < e.Args.Length)
         {
@@ -380,7 +432,7 @@ public partial class App : Application, IHudHost
             {
                 try
                 {
-                    if (i > 0) SaveElementPng(pages[i - 1] switch { "gpu" or "gpu0" => panel.PageGpu, "widgets" => panel.PageWidgets, _ => panel.PageLook }, Path.Combine(dir, $"page-{pages[i - 1]}.png"));
+                    if (i > 0) SaveElementPng(pages[i - 1] switch { "gpu" or "gpu0" => panel.PageGpu, "widgets" => panel.PageWidgets, "library" => panel.PageLibrary, "board" => panel.PageBoard, "tools" => panel.PageTools, _ => panel.PageLook }, Path.Combine(dir, $"page-{pages[i - 1]}.png"));
                     if (i < pages.Length)
                     {
                         if (pages[i] == "gpu0") { _settings.GpuSelected = 0; panel.ShowPage("apps"); }
@@ -792,9 +844,19 @@ public partial class App : Application, IHudHost
                 return;
             }
         }
-        if (!_settings.GpuApplyAtStart || _settings.GpuActive < 0) return;
-        if (GpuTuner.AfterburnerRunning()) return;
-        try { Gpu.Apply(_settings.GpuProfiles[_settings.GpuActive]); } catch (Exception ex) { Log(ex); }
+        if (_settings.GpuActive < 0 || GpuTuner.AfterburnerRunning()) return;
+        try
+        {
+            if (_settings.GpuApplyAtStart) Gpu.Apply(_settings.GpuProfiles[_settings.GpuActive]);
+            else if (Gpu.Available && !Gpu.OnCard(_settings.GpuProfiles[_settings.GpuActive]))
+            {
+                // The PC restarted: the card is on its own settings again, so don't claim the profile is on
+                // (and the in-game profile, if it's the same one, gets applied when a game starts).
+                _settings.GpuActive = -1;
+                _settings.Save();
+            }
+        }
+        catch (Exception ex) { Log(ex); }
     }
 
     void GpuTick()
@@ -823,6 +885,18 @@ public partial class App : Application, IHudHost
         }
 
         gpu.FanTick();
+
+        // Every 30 s: is the profile we say is on still on the card (sleep, a driver reset, another app)?
+        if (_gpuBeforeGame == -2 && _settings.GpuActive >= 0 && (DateTime.UtcNow - _gpuOnCardCheck).TotalSeconds >= 30)
+        {
+            _gpuOnCardCheck = DateTime.UtcNow;
+            var prof = _settings.GpuProfiles[_settings.GpuActive];
+            if (!GpuTuner.AfterburnerRunning() && !gpu.OnCard(prof))
+            {
+                if (_settings.GpuApplyAtStart) gpu.Apply(prof);
+                else { _settings.GpuActive = -1; _settings.Save(); }
+            }
+        }
 
         // Overclocked settings that have run 3 minutes without bringing the PC down count as safe.
         if ((DateTime.UtcNow - _gpuPendingCheck).TotalSeconds >= 10)
@@ -1717,6 +1791,7 @@ public partial class App : Application, IHudHost
     {
         // Never leave the fans stuck at a fixed speed with nobody running the curve.
         try { if (_gpu is { FansOurs: true }) _gpu.FansAuto(); } catch { }
+        try { _stress.Stop(); } catch { }
         // A clean exit: whatever was on the card didn't bring the PC down.
         if (!_testRun) GpuTuner.ClearPending();
         foreach (var w in _widgets.Values) try { w.Close(); } catch { }

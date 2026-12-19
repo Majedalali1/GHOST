@@ -31,6 +31,13 @@
 - **الشكل:** طولي أو عرضي، ألوان قابلة للتعديل وثيمات جاهزة (نيون، أحمر غيمنغ، ماتريكس، ذهبي…).
 - بيكتشف اللعبة لحاله وبيطلع وقت تلعب بس (أو دايماً، أو مطفي).
 
+#### الجديد بنسخة 1.9
+- **مكتبة الألعاب:** كل ألعابك من Steam وEpic وUbisoft وGOG وEA وRockstar (وأي لعبة بتضيفها بإيدك) بكروت مع صورها وساعات لعبك. كبسة بتشغّلها، واللانشر بيفتح لحاله وقت اللعبة بتحتاجه.
+- **مراوح الكيس والمضخة:** المراوح الموصولة على البورد بسرعة ثابتة أو منحنى حسب حرارة المعالج أو الكرت، مع حد أدنى لكل فان وحماية (90° للمعالج / 85° للكرت = 100%). بترجع للبيوس لما تطفيه أو يتسكّر البرنامج.
+- **اختبار ثبات للأوفركلوك:** بيشغّل الكرت على آخره (Direct3D 11) وبيفحص نتايج حساباته كل 3 ثواني، ومعه المعالج إذا بدك.
+- **برامج الإقلاع:** صارت تبيّن المهام المجدولة كمان، وبتعلّم الزبالة (برنامجها انمسح) وبتنظفها بكبسة.
+- **إصلاحات:** البروفايل ما عاد ينعرض «مطبّق» بعد إعادة التشغيل لما الكرت يكون رجع للأصلي (فبروفايل اللعب صار يتطبّق صح)، تعديل مراوح البروفايل المطبّق بيوصل فوراً، والضغط على اسم ويدجت ما عاد يطلّع غلط.
+
 #### الجديد بنسخة 1.8
 - **الكرت (أوفركلوك ومراوح) لكروت NVIDIA:** حد الاستهلاك، زيادة تردد الكرت والذاكرة، حد أقصى للتردد (أبرد وأهدى)، والمراوح تلقائي أو ثابتة أو على منحنى بتسحب نقاطه. 3 بروفايلات (هادي، عادي، أداء)، تطبيق تلقائي مع الإقلاع ووقت اللعب، وحماية: إذا علّق الجهاز بعد أوفركلوك ما بيتطبّق بالإقلاع الجاي. كله عن طريق مكتبة NVIDIA الرسمية (NVML)، وما في تحكم بالفولت.
 - **ويدجتات سطح المكتب:** قد ما بدك منها، 8 أشكال (لوحة كاملة، ساعة، مواقيت الصلاة، عدّادات، أشرطة، الشبكة، البطاريات، شريط رفيع) و5 ستايلات، مع ألوان وحجم وشفافية وخط وشو يظهر بكل وحدة، ومعاينة مباشرة بتبويب «الويدجت».
@@ -86,6 +93,13 @@
 - **RAM/VRAM app manager:** see which apps use memory and close them right from the panel.
 - **Looks:** vertical or horizontal layout, custom colors and presets.
 - Auto-detects games and shows only while you play (or always, or off).
+
+#### New in 1.9
+- **Game library:** every installed game from Steam, Epic, Ubisoft, GOG, EA and Rockstar (plus any you add by hand) as cover cards with your play time. One click plays it; the store opens only when the game needs it.
+- **Case and pump fans:** motherboard fan headers on a fixed speed or a curve driven by CPU or GPU temperature, with a per-fan floor and a safety override (CPU 90° / GPU 85° = 100%). Back to the BIOS when switched off or when GameHUD closes.
+- **Overclock stability test:** full GPU load through Direct3D 11 with the results checked every 3 seconds, optionally with all CPU cores.
+- **Startup apps:** now include scheduled tasks, flag left-overs whose program is gone, and clean them in one click.
+- **Fixes:** a profile no longer shows as applied after a restart put the card back to stock (so the in-game profile now kicks in), fan edits on the active profile apply at once, and clicking a widget's name no longer throws an error.
 
 #### New in 1.8
 - **GPU tuning (NVIDIA):** power limit, core and memory clock offsets, a max-clock cap (cooler and quieter), and fans on auto, a fixed speed or a draggable curve. Three profiles (quiet, normal, performance), applied at startup and/or while gaming, with a crash guard that skips an overclock at the next boot if the PC went down. All through NVIDIA's documented NVML library; no voltage control.

@@ -58,6 +58,18 @@ public sealed class Settings
     /// <summary>Switch to this profile while a game runs (-1 = don't).</summary>
     public int GpuGameProfile { get; set; } = -1;
 
+    // Motherboard fans (1.9)
+    /// <summary>Master switch: off = every header is left to the board (BIOS / ASUS) as before.</summary>
+    public bool BoardFanControl { get; set; }
+    public List<BoardFanConfig> BoardFans { get; set; } = new();
+
+    // Game library (1.9)
+    /// <summary>Games the user added by hand (path to the .exe).</summary>
+    public List<string> LibraryExtra { get; set; } = new();
+    /// <summary>Games the user hid from the library (source:id).</summary>
+    public List<string> LibraryHidden { get; set; } = new();
+    public string LibrarySort { get; set; } = "recent";
+
     // ---- Game mode (automatic while a game runs) ----
     public bool BoostEnabled { get; set; } = true;
     /// <summary>Give the game "High" CPU priority.</summary>
@@ -144,6 +156,16 @@ public sealed class Settings
         if (s.GpuProfiles == null || s.GpuProfiles.Count != 3) s.GpuProfiles = GpuProfile.Defaults();
         foreach (var p in s.GpuProfiles)
             if (p.Curve == null || p.Curve.Count != GpuProfile.CurveTemps.Length) p.Curve = new() { 0, 0, 40, 55, 70, 85, 100 };
+        s.BoardFans ??= new();
+        s.BoardFans.RemoveAll(f => f == null || string.IsNullOrEmpty(f.Key));
+        foreach (var f in s.BoardFans)
+        {
+            if (f.Curve == null || f.Curve.Count != GpuProfile.CurveTemps.Length) f.Curve = new() { 25, 30, 40, 55, 70, 85, 100 };
+            f.Floor = Math.Clamp(f.Floor, 0, 100);
+            f.Fixed = Math.Clamp(f.Fixed, f.Floor, 100);
+        }
+        s.LibraryExtra ??= new();
+        s.LibraryHidden ??= new();
         s.GpuSelected = Math.Clamp(s.GpuSelected, 0, 2);
         if (s.GpuActive > 2) s.GpuActive = -1;
         if (s.GpuGameProfile > 2) s.GpuGameProfile = -1;

@@ -13,11 +13,26 @@ public sealed class HwSnapshot
     public int RamLoad;
 }
 
-/// <summary>Reads CPU/GPU sensors via LibreHardwareMonitor on a background thread (1 Hz).</summary>
+/// <summary>A fan header on the motherboard (Super I/O chip): speed, how hard it's driven, and whether we can set it.</summary>
+public sealed record BoardFan(string Key, string Name, float? Rpm, float? Pct, bool Controllable, bool Ours);
+
+/// <summary>Reads CPU/GPU sensors via LibreHardwareMonitor on a background thread (1 Hz), and drives the motherboard's fan headers.</summary>
 public sealed class HardwareService : IDisposable
 {
     Computer? _computer;
-    IHardware? _cpu, _gpu;
+    IHardware? _cpu, _gpu, _board;
+    readonly List<IHardware> _sio = new();
+    volatile List<BoardFan> _boardFans = new();
+    volatile List<BoardFanConfig>? _fanConfigs;
+    volatile bool _fansOn;
+    readonly Dictionary<string, (float Value, DateTime At)> _fanSet = new();
+    readonly object _fanLock = new();
+
+    public IReadOnlyList<BoardFan> BoardFans => _boardFans;
+    public string? BoardName { get; private set; }
+    public string? SuperIoName { get; private set; }
+    /// <summary>Set when a header refused our value (no driver, no admin…).</summary>
+    public string? FanError { get; private set; }
     volatile HwSnapshot _latest = new();
     volatile bool _stop;
     readonly Thread _thread;
@@ -37,8 +52,15 @@ public sealed class HardwareService : IDisposable
         try
         {
             try { PawnIoInstalled = LibreHardwareMonitor.PawnIo.PawnIo.IsInstalled; } catch { }
-            _computer = new Computer { IsCpuEnabled = true, IsGpuEnabled = true };
+            _computer = new Computer { IsCpuEnabled = true, IsGpuEnabled = true, IsMotherboardEnabled = true };
             _computer.Open();
+            _board = _computer.Hardware.FirstOrDefault(h => h.HardwareType == HardwareType.Motherboard);
+            if (_board != null)
+            {
+                BoardName = _board.Name;
+                _sio.AddRange(_board.SubHardware.Where(h => h.HardwareType == HardwareType.SuperIO));
+                SuperIoName = _sio.FirstOrDefault()?.Name;
+            }
             _cpu = _computer.Hardware.FirstOrDefault(h => h.HardwareType == HardwareType.Cpu);
             _gpu = _computer.Hardware
                 .Where(h => h.HardwareType is HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel)
@@ -51,8 +73,85 @@ public sealed class HardwareService : IDisposable
         while (!_stop)
         {
             try { _latest = Read(); } catch { }
+            try { ReadBoard(); DriveBoardFans(_latest); } catch { }
             Thread.Sleep(1000);
         }
+        try { lock (_fanLock) ReleaseFans(); } catch { }
+    }
+
+    // ---------- motherboard fans ----------
+
+    /// <summary>What GameHUD should do with each header (null or master switch off = leave them all to the board).</summary>
+    public void SetFanPlan(bool on, List<BoardFanConfig>? configs)
+    {
+        _fanConfigs = configs?.Select(c => c.Copy()).ToList();
+        _fansOn = on;
+    }
+
+    void ReadBoard()
+    {
+        if (_sio.Count == 0) return;
+        var list = new List<BoardFan>();
+        foreach (var h in _sio)
+        {
+            h.Update();
+            foreach (var ctl in h.Sensors.Where(x => x.SensorType == SensorType.Control))
+            {
+                var rpm = h.Sensors.FirstOrDefault(x => x.SensorType == SensorType.Fan && x.Index == ctl.Index);
+                string key = ctl.Identifier.ToString();
+                bool ours;
+                lock (_fanLock) ours = _fanSet.ContainsKey(key);
+                list.Add(new BoardFan(key, ctl.Name, rpm?.Value, ctl.Value, ctl.Control != null, ours));
+            }
+        }
+        _boardFans = list;
+    }
+
+    void DriveBoardFans(HwSnapshot s)
+    {
+        if (_sio.Count == 0) return;
+        lock (_fanLock)
+        {
+            var plan = _fansOn ? _fanConfigs : null;
+            var now = DateTime.Now;
+            foreach (var ctl in _sio.SelectMany(h => h.Sensors).Where(x => x.SensorType == SensorType.Control && x.Control != null))
+            {
+                string key = ctl.Identifier.ToString();
+                var cfg = plan?.FirstOrDefault(c => c.Key == key);
+                if (cfg == null || cfg.Mode == "Auto")
+                {
+                    if (_fanSet.Remove(key)) try { ctl.Control!.SetDefault(); } catch { }
+                    continue;
+                }
+                float? temp = cfg.Source == "GPU" ? s.GpuTemp : s.CpuTemp;
+                float target = cfg.Mode == "Fixed" ? cfg.Fixed : cfg.For(temp ?? 80); // no reading: assume warm, never starve a cooler
+                // Hot is hot, whatever the user picked.
+                if ((s.CpuTemp ?? 0) >= 90 || (s.GpuTemp ?? 0) >= 85) target = 100;
+                target = Math.Clamp(target, cfg.Floor, 100);
+
+                // Speed up at once; slow down in small steps so the fans don't keep surging.
+                if (_fanSet.TryGetValue(key, out var last))
+                {
+                    if (Math.Abs(target - last.Value) < 1) continue;
+                    if (target < last.Value && (last.Value - target < 3 || now - last.At < TimeSpan.FromSeconds(4))) continue;
+                }
+                try
+                {
+                    ctl.Control!.SetSoftware(target);
+                    _fanSet[key] = (target, now);
+                    FanError = null;
+                }
+                catch (Exception ex) { FanError = ex.Message; }
+            }
+        }
+    }
+
+    /// <summary>Every header we touched back to the board's own control.</summary>
+    void ReleaseFans()
+    {
+        foreach (var ctl in _sio.SelectMany(h => h.Sensors).Where(x => x.SensorType == SensorType.Control && x.Control != null))
+            if (_fanSet.Remove(ctl.Identifier.ToString()))
+                try { ctl.Control!.SetDefault(); } catch { }
     }
 
     // Prefer the discrete card over the CPU's integrated graphics.

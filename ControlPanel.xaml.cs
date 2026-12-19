@@ -37,6 +37,12 @@ public interface IHudHost
     DownloadWatcher Downloads { get; }
     BatteryService Batteries { get; }
     GpuTuner Gpu { get; }
+    /// <summary>Motherboard fan headers, as last read.</summary>
+    IReadOnlyList<BoardFan> BoardFans { get; }
+    string? BoardFanError { get; }
+    /// <summary>Settings.BoardFans/BoardFanControl changed: hand the new plan to the fan driver.</summary>
+    void BoardFansChanged();
+    StressTest Stress { get; }
     /// <summary>Puts a saved profile on the graphics card; returns what happened, line by line.</summary>
     string ApplyGpu(int profile);
     /// <summary>The card back to its own settings.</summary>
@@ -108,6 +114,7 @@ public partial class ControlPanel : Window
         {
             if (PageWidgets.Visibility == Visibility.Visible) UpdateWidgetPreview();
             if (PageGpu.Visibility == Visibility.Visible) UpdateGpuLive();
+            if (PageBoard.Visibility == Visibility.Visible) UpdateBoardLive();
         };
         _widgetTimer.Start();
         _appsTimer.Start();
@@ -139,6 +146,10 @@ public partial class ControlPanel : Window
         PageWidgets.Visibility = NavWidgets.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageGpu.Visibility = NavGpu.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         if (NavGpu.IsChecked == true) BuildGpu();
+        PageLibrary.Visibility = NavLibrary.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PageBoard.Visibility = NavBoard.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        if (NavLibrary.IsChecked == true) BuildLibrary();
+        if (NavBoard.IsChecked == true) BuildBoard();
         if (NavWidgets.IsChecked == true) BuildWidgets();
         PageAlerts.Visibility = NavAlerts.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageGeneral.Visibility = NavGeneral.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
@@ -168,7 +179,7 @@ public partial class ControlPanel : Window
     {
         (page switch
         {
-            "look" => NavLook, "widgets" => NavWidgets, "gpu" => NavGpu, "alerts" => NavAlerts, "general" => NavGeneral,
+            "look" => NavLook, "widgets" => NavWidgets, "gpu" => NavGpu, "library" => NavLibrary, "board" => NavBoard, "alerts" => NavAlerts, "general" => NavGeneral,
             "boost" => NavBoost, "check" => NavCheck, "sessions" => NavSessions,
             "lab" => NavLab, "health" => NavHealth, "net" => NavNet, "tools" => NavTools, "phone" => NavPhone, _ => NavApps,
         }).IsChecked = true;
@@ -1003,13 +1014,36 @@ public partial class ControlPanel : Window
             StartupList.Children.Clear();
             var items = t.IsCompletedSuccessfully ? t.Result : new();
             if (items.Count == 0) { StartupList.Children.Add(Dim("ما في برامج.")); return; }
+            var junk = items.Where(i => i.Broken).ToList();
+            if (junk.Count > 0)
+            {
+                var box = new Border { Background = (Brush)FindResource("DangerSoft"), CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 0, 0, 10) };
+                var d = new DockPanel();
+                var clean = new Button { Style = (Style)FindResource("DangerBtn"), Content = $"نظّف الزبالة ({junk.Count})", VerticalAlignment = VerticalAlignment.Center };
+                clean.Click += (_, _) =>
+                {
+                    var done = new List<string>();
+                    foreach (var j in junk)
+                        try { done.Add(StartupApps.Remove(j)); }
+                        catch (Exception ex) { done.Add($"✗ «{j.Name}»: {ex.Message}"); }
+                    BuildStartup();
+                    MessageBox.Show(this, string.Join("\n", done), "GameHUD");
+                };
+                DockPanel.SetDock(clean, Dock.Right);
+                d.Children.Add(clean);
+                d.Children.Add(new TextBlock { Text = $"🗑 {junk.Count} بتشتغل مع ويندوز وبرنامجها انمسح: " + string.Join("، ", junk.Select(j => j.Name)), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
+                box.Child = d;
+                StartupList.Children.Add(box);
+            }
             foreach (var it in items)
             {
                 var item = it;
                 var sw = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = it.Enabled, Margin = new Thickness(0, 4, 0, 4) };
                 var label = new StackPanel();
                 label.Children.Add(new TextBlock { Text = it.Name, FontWeight = FontWeights.SemiBold });
-                label.Children.Add(Dim($"{it.Where}{(it.RamBytes > 0 ? $" · شغّال هلق وآكل {Gb(it.RamBytes)}" : "")}"));
+                var sub = Dim($"{it.Where}{(it.RamBytes > 0 ? $" · شغّال هلق وآكل {Gb(it.RamBytes)}" : "")}");
+                if (it.Broken) { sub.Text = it.Where + " · زبالة: برنامجه مو موجود"; sub.Foreground = (Brush)FindResource("Danger"); }
+                label.Children.Add(sub);
                 sw.Content = label;
                 sw.ToolTip = it.Command;
                 sw.Click += (_, _) =>

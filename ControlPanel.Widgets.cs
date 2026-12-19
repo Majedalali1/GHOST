@@ -135,7 +135,8 @@ public partial class ControlPanel
 
     static bool IsInside(DependencyObject o, DependencyObject parent)
     {
-        for (var x = o; x != null; x = VisualTreeHelper.GetParent(x))
+        // Text runs aren't visuals: step through them by the logical tree.
+        for (var x = o; x != null; x = x is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(x) : LogicalTreeHelper.GetParent(x))
             if (x == parent) return true;
         return false;
     }

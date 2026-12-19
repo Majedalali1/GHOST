@@ -130,6 +130,22 @@ public sealed class PlayLog
         }
     }
 
+    /// <summary>Minutes and last time played, per game name (window title), for the game library.</summary>
+    public Dictionary<string, (double Minutes, DateTime Last)> MinutesByGame()
+    {
+        lock (_lock)
+        {
+            var d = new Dictionary<string, (double Minutes, DateTime Last)>();
+            foreach (var e in _entries)
+            {
+                if (string.IsNullOrWhiteSpace(e.G)) continue;
+                var cur = d.GetValueOrDefault(e.G);
+                d[e.G] = (cur.Minutes + Math.Max(0, (e.E - e.S).TotalMinutes), e.E > cur.Last ? e.E : cur.Last);
+            }
+            return d;
+        }
+    }
+
     static List<Entry> Load()
     {
         try { if (File.Exists(FilePath)) return JsonSerializer.Deserialize<List<Entry>>(File.ReadAllText(FilePath)) ?? new(); }

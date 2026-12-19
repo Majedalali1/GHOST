@@ -45,6 +45,36 @@ public sealed class GpuProfile
     }
 }
 
+/// <summary>What GameHUD does with one motherboard fan header.</summary>
+public sealed class BoardFanConfig
+{
+    public string Key { get; set; } = "";
+    /// <summary>The user's own name for the header ("فان المضخة", "فانات الكيس"…); empty = the board's name.</summary>
+    public string Label { get; set; } = "";
+    /// <summary>Auto (the board's own curve), Fixed, Curve.</summary>
+    public string Mode { get; set; } = "Auto";
+    public int Fixed { get; set; } = 50;
+    /// <summary>Which temperature drives the curve: CPU or GPU.</summary>
+    public string Source { get; set; } = "CPU";
+    /// <summary>Never below this (a pump or a radiator fan must not stop).</summary>
+    public int Floor { get; set; } = 20;
+    public List<int> Curve { get; set; } = new() { 25, 30, 40, 55, 70, 85, 100 };
+
+    public int For(double temp)
+    {
+        var t = GpuProfile.CurveTemps;
+        if (Curve.Count != t.Length) return 70;
+        if (temp <= t[0]) return Curve[0];
+        if (temp >= t[^1]) return Curve[^1];
+        for (int i = 1; i < t.Length; i++)
+            if (temp <= t[i])
+                return (int)Math.Round(Curve[i - 1] + (Curve[i] - Curve[i - 1]) * (temp - t[i - 1]) / (t[i] - t[i - 1]));
+        return Curve[^1];
+    }
+
+    public BoardFanConfig Copy() => new() { Key = Key, Label = Label, Mode = Mode, Fixed = Fixed, Source = Source, Floor = Floor, Curve = Curve.ToList() };
+}
+
 /// <summary>A snapshot of the card's tuning state, for the panel.</summary>
 public sealed record GpuState(uint PowerLimitW, uint PowerDrawW, int CoreOffset, int MemOffset, uint CoreClock, uint MemClock,
     uint Temp, uint[] Fans, bool FansManual);
@@ -212,6 +242,27 @@ public sealed class GpuTuner
         if (fanLine.StartsWith("✗")) ok = false;
         return (ok, string.Join("\n", lines));
     }
+
+    /// <summary>
+    /// Is this profile really on the card? A restart (or Fast Startup / some sleeps) puts the card back to
+    /// its own settings while our settings file still says the profile is on.
+    /// </summary>
+    public bool OnCard(GpuProfile p)
+    {
+        var st = Read();
+        if (st == null) return true; // can't tell: don't second-guess
+        if (PowerDefaultW > 0)
+        {
+            uint w = (uint)Math.Clamp(PowerDefaultW * p.PowerPct / 100.0, PowerMinW, PowerMaxW);
+            if (Math.Abs((int)st.PowerLimitW - (int)w) > 2) return false;
+        }
+        if (CoreMax > CoreMin && st.CoreOffset != Math.Clamp(p.CoreOffset, CoreMin, CoreMax)) return false;
+        if (MemMax > MemMin && st.MemOffset != Math.Clamp(p.MemOffset, MemMin, MemMax)) return false;
+        return true;
+    }
+
+    /// <summary>Only the fan part of a profile (when the fans of the profile that's on get changed).</summary>
+    public string ApplyFans(GpuProfile p) => Available ? SetFans(p) : Error ?? "";
 
     string SetFans(GpuProfile p)
     {
