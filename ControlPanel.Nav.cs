@@ -22,6 +22,7 @@ public partial class ControlPanel
         ("home", "الرئيسية نظرة عامة ملخص"),
         ("library", "مكتبة الألعاب العاب شغل لعبة steam ستيم epic"),
         ("sessions", "الجلسات التقرير ساعات اللعب فريمات تقرير اسبوعي"),
+        ("assist", "مساعد اللعب ذكاء اصطناعي جيميناي gemini ai شات لغز بوس مساعدة شرح"),
         ("saves", "نسخ الحفظ سيف save backup نسخة احتياطية ملفات الحفظ"),
         ("boost", "وضع اللعب تجميد البرامج boost"),
         ("lab", "مختبر الإعدادات تجربة اعدادات windows"),
@@ -46,7 +47,7 @@ public partial class ControlPanel
         _sections = new()
         {
             new NavSection("home", SecHome, new[] { new Sub("home", "نظرة عامة", NavHome) }),
-            new NavSection("games", SecGames, new[] { new Sub("library", "المكتبة", NavLibrary), new Sub("sessions", "الجلسات والتقرير", NavSessions), new Sub("saves", "نسخ الحفظ", NavSaves), new Sub("boost", "وضع اللعب", NavBoost), new Sub("lab", "مختبر الإعدادات", NavLab) }),
+            new NavSection("games", SecGames, new[] { new Sub("library", "المكتبة", NavLibrary), new Sub("sessions", "الجلسات والتقرير", NavSessions), new Sub("assist", "المساعد", NavAssist), new Sub("saves", "نسخ الحفظ", NavSaves), new Sub("boost", "وضع اللعب", NavBoost), new Sub("lab", "مختبر الإعدادات", NavLab) }),
             new NavSection("perf", SecPerf, new[] { new Sub("gpu", "الكرت", NavGpu), new Sub("board", "مراوح الكيس والمضخة", NavBoard), new Sub("health", "صحة الجهاز", NavHealth), new Sub("check", "فحص الجهاز", NavCheck) }),
             new NavSection("system", SecSystem, new[] { new Sub("apps", "البرامج والذاكرة", NavApps), new Sub("tools", "برامج الإقلاع", NavTools), new Sub("clean", "التنظيف", NavClean), new Sub("net", "النت", NavNet) }),
             new NavSection("look", SecLook, new[] { new Sub("look", "الـ HUD", NavLook), new Sub("widgets", "الويدجت", NavWidgets), new Sub("alerts", "التنبيهات والصلاة", NavAlerts), new Sub("light", "الإضاءة", NavLight) }),

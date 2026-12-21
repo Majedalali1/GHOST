@@ -63,6 +63,7 @@
                         <RadioButton x:Name="NavSaves" Style="{StaticResource Nav}" Content="نسخ الحفظ" GroupName="nav" Checked="Nav_Checked"/>
                         <RadioButton x:Name="NavClean" Style="{StaticResource Nav}" Content="التنظيف" GroupName="nav" Checked="Nav_Checked"/>
                         <RadioButton x:Name="NavLight" Style="{StaticResource Nav}" Content="الإضاءة" GroupName="nav" Checked="Nav_Checked"/>
+                        <RadioButton x:Name="NavAssist" Style="{StaticResource Nav}" Content="المساعد" GroupName="nav" Checked="Nav_Checked"/>
 
                     <RadioButton x:Name="NavApps" Style="{StaticResource Nav}" Tag="&#xE9D9;" Content="البرامج والذاكرة" GroupName="nav" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavLibrary" Style="{StaticResource Nav}" Tag="&#xE7FC;" Content="مكتبة الألعاب" GroupName="nav" Checked="Nav_Checked"/>
@@ -95,6 +96,13 @@
                 <!-- Home -->
                 <StackPanel x:Name="PageHome" Visibility="Collapsed">
                     <StackPanel x:Name="HomePage"/>
+                </StackPanel>
+
+                <!-- Game assistant -->
+                <StackPanel x:Name="PageAssist" Visibility="Collapsed">
+                    <TextBlock Text="مساعد اللعب" Style="{StaticResource H1}"/>
+                    <TextBlock Text="وانت عم تلعب اكبس Ctrl+Shift+A: بياخد صورة للعبة وبيطلعلك شات على جنب الشاشة بيشرحلك اللغز أو البوس أو وين تروح. شغّال بجيميناي المجاني." Style="{StaticResource DimText}" TextWrapping="Wrap" Margin="0,0,0,16"/>
+                    <StackPanel x:Name="AssistPage"/>
                 </StackPanel>
 
                 <!-- Save backups -->

@@ -56,7 +56,7 @@ public partial class App : Application, IHudHost
     DateTime _gameSeen;
     System.Net.IPAddress? _gameServer;
 
-    const int HK_MODE = 1, HK_DETAILS = 2, HK_GAME = 3, HK_LAYOUT = 4, HK_PANEL = 5, HK_LAB = 6;
+    const int HK_MODE = 1, HK_DETAILS = 2, HK_GAME = 3, HK_LAYOUT = 4, HK_PANEL = 5, HK_LAB = 6, HK_AI = 7;
 
     // ---------- IHudHost ----------
 
@@ -253,7 +253,7 @@ public partial class App : Application, IHudHost
         if (wp >= 0 && wp + 1 < e.Args.Length && int.TryParse(e.Args[wp + 1], out int oldPid))
             try { using var old = Process.GetProcessById(oldPid); old.WaitForExit(15000); } catch { }
 
-        string[] testModes = { "--shots", "--nettest", "--boosttest", "--dualtest", "--phonetest", "--updatetest", "--dltest", "--remotetest", "--ctltest", "--battest", "--welcometest", "--widgetshots", "--panelshots", "--stresstest", "--scantest" };
+        string[] testModes = { "--shots", "--nettest", "--boosttest", "--dualtest", "--phonetest", "--updatetest", "--dltest", "--remotetest", "--ctltest", "--battest", "--welcometest", "--widgetshots", "--panelshots", "--stresstest", "--scantest", "--aitest" };
         string? testMode = e.Args.FirstOrDefault(testModes.Contains);
         bool testRun = testMode != null;
         _testRun = testRun;
@@ -322,6 +322,7 @@ public partial class App : Application, IHudHost
         Native.RegisterHotKey(_overlay.Handle, HK_LAYOUT, mods, 0x4C);  // L
         Native.RegisterHotKey(_overlay.Handle, HK_PANEL, mods, 0x48);   // H
         Native.RegisterHotKey(_overlay.Handle, HK_LAB, mods, 0x42);     // B — settings lab
+        Native.RegisterHotKey(_overlay.Handle, HK_AI, mods, 0x41);      // A — the game assistant
 
         SetupTray();
         if (!testRun) ListenForShowRequests();
@@ -431,6 +432,18 @@ public partial class App : Application, IHudHost
             var panel = new ControlPanel(this) { Left = -4000, Top = 40, ShowActivated = false };
             panel.Show();
             var pages = e.Args[ps + 2].Split(',');
+            if (pages.Contains("assistwin"))
+            {
+                byte[]? shot = null; // no real screen in screenshots
+                var aw = new AssistantWindow(_settings, () => { }, IntPtr.Zero, "ELDEN RING NIGHTREIGN", "nightreign.exe", shot, false, () => { }) { Left = -3000 };
+                aw.Show();
+                aw.Demo();
+                var at2 = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+                at2.Tick += (_, _) => { at2.Stop(); SaveElementPng((FrameworkElement)aw.Content, Path.Combine(dir, "assistwin.png")); aw.Close(); if (pages.Length == 1) { panel.Close(); ExitApp(); } };
+                at2.Start();
+                if (pages.Length == 1) return;
+                pages = pages.Where(x => x != "assistwin").ToArray();
+            }
             int i = 0;
             var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.5) };
             t.Tick += (_, _) =>
@@ -438,7 +451,7 @@ public partial class App : Application, IHudHost
                 try
                 {
                     if (i > 0) SaveElementPng(pages[i - 1] switch { "gpu" or "gpu0" => panel.PageGpu, "widgets" => panel.PageWidgets, "library" => panel.PageLibrary, "board" => panel.PageBoard, "tools" => panel.PageTools,
-                        "home" => panel, "saves" => panel, "clean" => panel, "light" => panel, "general" => panel, "full" => panel, _ => panel.PageLook }, Path.Combine(dir, $"page-{pages[i - 1]}.png"));
+                        "home" => panel, "assist" => panel, "saves" => panel, "clean" => panel, "light" => panel, "general" => panel, "full" => panel, _ => panel.PageLook }, Path.Combine(dir, $"page-{pages[i - 1]}.png"));
                     if (i < pages.Length)
                     {
                         if (pages[i] == "gpu0") { _settings.GpuSelected = 0; panel.ShowPage("apps"); }
@@ -501,6 +514,8 @@ public partial class App : Application, IHudHost
         int dt = Array.IndexOf(e.Args, "--dualtest");
         if (dt >= 0 && dt + 1 < e.Args.Length) { DualTest(e.Args[dt + 1], dt + 2 < e.Args.Length && int.TryParse(e.Args[dt + 2], out var secs) ? secs : 60); return; }
 
+        int at = Array.IndexOf(e.Args, "--aitest");
+        if (at >= 0 && at + 3 < e.Args.Length) { AiTest(e.Args[at + 1], e.Args[at + 2], e.Args[at + 3], at + 4 < e.Args.Length ? e.Args[at + 4] : null); return; }
         int bt = Array.IndexOf(e.Args, "--boosttest");
         if (bt >= 0 && bt + 1 < e.Args.Length) { BoostTest(e.Args[bt + 1]); return; }
 
@@ -745,6 +760,48 @@ public partial class App : Application, IHudHost
             _saveBusy = false;
             if (r.IsCompletedSuccessfully && r.Result is string name && !_settings.AlertsOff) Flash($"💾 انحفظت نسخة من سيفات {name}", 3);
         }));
+    }
+
+    // ---------- The game assistant (Ctrl+Shift+A) ----------
+
+    AssistantWindow? _assistant;
+    bool _assistantOpening;
+
+    /// <summary>
+    /// Opens the assistant over the game with a fresh screenshot (taken before the panel shows, so it isn't in it),
+    /// or closes it. Nothing about it exists or runs between uses.
+    /// </summary>
+    async void ToggleAssistant()
+    {
+        if (_assistant != null) { _assistant.Close(); return; }
+        if (_assistantOpening) return;
+        _assistantOpening = true;
+        try
+        {
+            var hwnd = Native.GetForegroundWindow();
+            Native.GetWindowThreadProcessId(hwnd, out uint pid);
+            bool own = pid == Environment.ProcessId;
+            if (own) hwnd = IntPtr.Zero;
+            string exe = "", name = "";
+            if (!own && pid != 0)
+            {
+                exe = ProcessNames.Name((int)pid);
+                string? path = Native.ExePath((int)pid);
+                var lib = _saveLib;
+                var game = path == null ? null : lib?.FirstOrDefault(g => g.Dir.Length > 3 && path.StartsWith(g.Dir.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase));
+                name = game?.Name ?? (_fg is { IsGame: true } f && f.Pid == pid && !string.IsNullOrWhiteSpace(f.Title) ? f.Title : Native.WindowText(hwnd).Trim());
+            }
+            if (name == "") name = exe != "" ? exe : "لعبة";
+            var (img, black) = await Task.Run(() => (GameAssistant.Capture(hwnd, out bool b), b));
+            var w = new AssistantWindow(_settings, () => _settings.Save(), hwnd, name, exe, img, black, () => OpenPanel("assist"));
+            w.Closed += (_, _) => { if (_assistant == w) _assistant = null; };
+            _assistant = w;
+            w.Show();
+            if (_settings.AiAutoAsk && GameAssistant.HasKey(_settings) && img != null && !black)
+                _ = w.Ask(AssistantWindow.Quick[0].Question);
+        }
+        catch (Exception ex) { Flash("المساعد ما زبط: " + ex.Message, 4); }
+        finally { _assistantOpening = false; }
     }
 
     void RememberGame(int pid)
@@ -1175,6 +1232,9 @@ public partial class App : Application, IHudHost
             case HK_LAB:
                 Flash(LabToggle(), 4);
                 break;
+            case HK_AI:
+                ToggleAssistant();
+                return IntPtr.Zero; // nothing else to refresh
         }
         _panel?.Reload();
         Tick();
@@ -1829,6 +1889,44 @@ public partial class App : Application, IHudHost
     }
 
     // ---------- Game mode check (--boosttest <dir>): freeze and unfreeze Notepad with a stand-in "game" ----------
+
+    /// <summary>
+    /// --aitest &lt;out&gt; &lt;game&gt; &lt;question&gt; [image.jpg]: finds the game's wiki, then (if a key is saved) asks Gemini.
+    /// Writes everything to the file. The key itself is never written.
+    /// </summary>
+    async void AiTest(string outFile, string game, string question, string? imagePath)
+    {
+        var log = new StringBuilder();
+        void L(string x) { log.AppendLine(x); File.WriteAllText(outFile, log.ToString()); }
+        try
+        {
+            Settings.NoSave = true;
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(120));
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            string? host = await GameAssistant.FindWiki(_settings, game, "", cts.Token);
+            L($"wiki: {host ?? "(none)"} in {sw.ElapsedMilliseconds} ms");
+            if (host != null)
+            {
+                sw.Restart();
+                string? text = await GameAssistant.LookUp(_settings, game, "", question, cts.Token);
+                L($"lookup '{question}': {(text == null ? "nothing" : text.Length + " chars")} in {sw.ElapsedMilliseconds} ms");
+                if (text != null) L(text.Length > 1500 ? text[..1500] + " …" : text);
+            }
+            sw.Restart();
+            var (img, black) = imagePath != null ? (File.ReadAllBytes(imagePath), false) : (GameAssistant.Capture(IntPtr.Zero, out bool b), b);
+            L($"capture: {(img?.Length ?? 0) / 1024} KB black={black} in {sw.ElapsedMilliseconds} ms");
+            if (!GameAssistant.HasKey(_settings)) { L("no key saved: skipping Gemini"); return; }
+            sw.Restart();
+            var chat = new List<AiTurn> { new() { User = true, Text = question, Image = img } };
+            long first = -1;
+            string answer = await GameAssistant.Ask(_settings, game, "", chat, "explain",
+                t => { if (first < 0) first = sw.ElapsedMilliseconds; }, st => L("status: " + st), cts.Token);
+            L($"model: {GameAssistant.ModelInUse} first text {first} ms, total {sw.ElapsedMilliseconds} ms");
+            L("answer:\n" + answer);
+        }
+        catch (Exception ex) { L("ERROR: " + ex.Message); }
+        finally { ExitApp(); }
+    }
 
     void BoostTest(string dir)
     {

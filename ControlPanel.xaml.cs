@@ -159,6 +159,8 @@ public partial class ControlPanel : Window
         PageSaves.Visibility = NavSaves.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageClean.Visibility = NavClean.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageLight.Visibility = NavLight.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PageAssist.Visibility = NavAssist.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        if (NavAssist.IsChecked == true) BuildAssist();
         if (NavHome.IsChecked == true) BuildHome();
         if (NavSaves.IsChecked == true) BuildSaves();
         if (NavClean.IsChecked == true) { BuildClean(); UpdateShaderInfo(); }
@@ -194,7 +196,7 @@ public partial class ControlPanel : Window
         (page switch
         {
             "look" => NavLook, "widgets" => NavWidgets, "gpu" => NavGpu, "library" => NavLibrary, "board" => NavBoard,
-            "home" => NavHome, "saves" => NavSaves, "clean" => NavClean, "light" => NavLight, "alerts" => NavAlerts, "general" => NavGeneral,
+            "home" => NavHome, "saves" => NavSaves, "clean" => NavClean, "light" => NavLight, "assist" => NavAssist, "alerts" => NavAlerts, "general" => NavGeneral,
             "boost" => NavBoost, "check" => NavCheck, "sessions" => NavSessions,
             "lab" => NavLab, "health" => NavHealth, "net" => NavNet, "tools" => NavTools, "phone" => NavPhone, "apps" => NavApps, _ => NavHome,
         }).IsChecked = true;

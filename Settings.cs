@@ -80,6 +80,17 @@ public sealed class Settings
     /// <summary>Save folders picked by hand (library key → folder).</summary>
     public Dictionary<string, string> SaveFolders { get; set; } = new();
 
+    // 2.1: the in-game assistant (Gemini)
+    /// <summary>The Gemini API key, encrypted for this Windows user (DPAPI). Empty = not set.</summary>
+    public string AiKey { get; set; } = "";
+    public string AiModel { get; set; } = GameAssistant.DefaultModel;
+    /// <summary>hint / explain / full: how much the answer may give away.</summary>
+    public string AiSpoiler { get; set; } = "explain";
+    /// <summary>The hotkey asks the default question at once (no clicks needed mid-game).</summary>
+    public bool AiAutoAsk { get; set; } = true;
+    /// <summary>Game → its Fandom wiki host, found once and remembered (or set by hand).</summary>
+    public Dictionary<string, string> AiWikis { get; set; } = new();
+
     // ---- Game mode (automatic while a game runs) ----
     public bool BoostEnabled { get; set; } = true;
     /// <summary>Give the game "High" CPU priority.</summary>
@@ -178,6 +189,10 @@ public sealed class Settings
         s.LibraryHidden ??= new();
         s.SaveAutoOff ??= new();
         s.SaveFolders ??= new();
+        s.AiWikis ??= new();
+        s.AiKey ??= "";
+        if (string.IsNullOrWhiteSpace(s.AiModel)) s.AiModel = GameAssistant.DefaultModel;
+        if (s.AiSpoiler is not ("hint" or "explain" or "full")) s.AiSpoiler = "explain";
         if (s.Theme is not ("dark" or "light" or "auto")) s.Theme = "dark";
         s.GpuSelected = Math.Clamp(s.GpuSelected, 0, 2);
         if (s.GpuActive > 2) s.GpuActive = -1;

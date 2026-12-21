@@ -31,6 +31,9 @@
 - **الشكل:** طولي أو عرضي، ألوان قابلة للتعديل وثيمات جاهزة (نيون، أحمر غيمنغ، ماتريكس، ذهبي…).
 - بيكتشف اللعبة لحاله وبيطلع وقت تلعب بس (أو دايماً، أو مطفي).
 
+#### الجديد بنسخة 2.1
+- **مساعد اللعب (جيميناي، مجاني)**: اكبس Ctrl+Shift+A وانت عم تلعب، بياخد صورة للعبة وبيطلعلك شات على جنب الشاشة بيشرحلك اللغز، نقطة ضعف البوس، أو وين تروح. بيدوّر بويكي اللعبة لحاله إذا احتاج، وفيك تختار تلميح أو شرح أو الحل كامل. كل واحد بيحط مفتاحه المجاني من AI Studio. ما بيشتغل شي بالخلفية.
+
 #### الجديد بنسخة 2.0
 - **تصميم جديد**: ست أقسام بالجنب (الرئيسية، الألعاب، الأداء، النظام، الشكل، الإعدادات) وكل قسم صفحاته تبويبات فوق، وبحث عن أي إعداد بـ Ctrl+K.
 - **وضع ليلي ونهاري**: داكن، فاتح، أو حسب ويندوز، وزر سريع بالجنب.
@@ -102,6 +105,9 @@
 - **RAM/VRAM app manager:** see which apps use memory and close them right from the panel.
 - **Looks:** vertical or horizontal layout, custom colors and presets.
 - Auto-detects games and shows only while you play (or always, or off).
+
+#### New in 2.1
+- **Game assistant (Gemini, free)**: press Ctrl+Shift+A in a game; it takes a screenshot of the game and opens a chat on the side of the screen that explains the puzzle, the boss's weak points, or where to go. It looks things up in the game's Fandom wiki when it needs to, and you choose hint / explain / full solution. Everyone uses their own free AI Studio key. Nothing runs in the background.
 
 #### New in 2.0
 - **New design**: six sections in the sidebar (Home, Games, Performance, System, Look, Settings), each with its pages as tabs on top, plus search for any setting with Ctrl+K.
