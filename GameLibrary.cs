@@ -126,20 +126,28 @@ public static class GameLibrary
 
     static readonly HashSet<string> SteamTools = new() { "431960", "228980", "1070560", "1391110", "1628350", "1493710", "2180100", "961940", "1826330" };
 
-    static IEnumerable<LibraryGame> Steam()
+    /// <summary>Steam's own folder first, then its libraries on other drives. Empty = no Steam.</summary>
+    public static List<string> SteamFolders()
     {
         string? steam = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam")?.GetValue("SteamPath") as string
                         ?? Hklm.OpenSubKey(@"SOFTWARE\WOW6432Node\Valve\Steam")?.GetValue("InstallPath") as string;
-        if (steam == null) yield break;
+        if (steam == null) return new();
         steam = steam.Replace('/', '\\');
         var libs = new List<string> { steam };
         string vdf = Path.Combine(steam, "steamapps", "libraryfolders.vdf");
         if (File.Exists(vdf))
             foreach (Match m in Regex.Matches(File.ReadAllText(vdf), "\"path\"\\s+\"([^\"]+)\""))
                 libs.Add(m.Groups[1].Value.Replace(@"\\", @"\"));
-        string cache = Path.Combine(steam, "appcache", "librarycache");
+        return libs.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
 
-        foreach (var lib in libs.Distinct(StringComparer.OrdinalIgnoreCase))
+    static IEnumerable<LibraryGame> Steam()
+    {
+        var libs = SteamFolders();
+        if (libs.Count == 0) yield break;
+        string cache = Path.Combine(libs[0], "appcache", "librarycache");
+
+        foreach (var lib in libs)
         {
             string apps = Path.Combine(lib, "steamapps");
             string[] manifests;

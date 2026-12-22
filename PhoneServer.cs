@@ -153,7 +153,7 @@ public sealed class PhoneServer : IDisposable
             }
             else
             {
-                body = Encoding.UTF8.GetBytes(Page);
+                body = Encoding.UTF8.GetBytes(Painted());
                 ctx.Response.ContentType = "text/html; charset=utf-8";
             }
             ctx.Response.Headers["Referrer-Policy"] = "no-referrer";
@@ -201,18 +201,35 @@ public sealed class PhoneServer : IDisposable
         catch (Exception ex) { return new { ok = false, message = ex.Message }; }
     }
 
+    /// <summary>The app's colours of the moment (dark look), for the phone page.</summary>
+    public static volatile Dictionary<string, System.Windows.Media.Color> Colors = new();
+
+    /// <summary>The page with its {{colours}} filled in. Mixed here, as older phones' browsers can't.</summary>
+    internal static string Painted()
+    {
+        var c = Colors;
+        System.Windows.Media.Color Of(string key) => key switch
+        {
+            "Hero1" => App.Mix(Of("Bg"), Of("Accent"), 0.22),
+            "Hero2" => App.Mix(Of("Bg"), Of("Accent2"), 0.07),
+            "On" => App.Mix(Of("Bg"), Of("Accent"), 0.28),
+            _ => c.TryGetValue(key, out var x) ? x : App.Shade(key),
+        };
+        return System.Text.RegularExpressions.Regex.Replace(Page, @"\{\{(\w+)\}\}", m => App.Hex(Of(m.Groups[1].Value)));
+    }
+
     const string Page = """
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0f1115">
+<meta name="theme-color" content="{{Bg}}">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <title>GameHUD</title>
 <style>
-  :root { --bg:#0f1115; --card:#171b21; --line:#262c35; --text:#eceef2; --dim:#8e97a6; --acc:#8b5cf6; --cy:#22d3ee;
+  :root { --bg:{{Bg}}; --card:{{Card}}; --line:{{Stroke}}; --text:{{Text}}; --dim:{{Dim}}; --acc:{{Accent}}; --cy:{{Accent2}}; --btn:{{Card2}};
           --good:#34d399; --warm:#ffc857; --hot:#ff5c5c; }
   * { box-sizing:border-box; margin:0; padding:0; }
   body { background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;
@@ -222,7 +239,7 @@ public sealed class PhoneServer : IDisposable
   .status { font-size:12px; color:var(--dim); display:flex; align-items:center; gap:6px; flex-shrink:0; }
   .dot { width:8px; height:8px; border-radius:50%; background:var(--good); }
   .dot.off { background:var(--hot); }
-  .hero { background:linear-gradient(135deg,#1d1640,#0c1424); border:1px solid var(--line); border-radius:16px;
+  .hero { background:linear-gradient(135deg,{{Hero1}},{{Hero2}}); border:1px solid var(--line); border-radius:16px;
           padding:16px; margin-bottom:12px; }
   .hero .row { display:flex; align-items:baseline; justify-content:space-between; direction:ltr; }
   .big { font-size:56px; font-weight:700; line-height:1; font-variant-numeric:tabular-nums; }
@@ -243,12 +260,12 @@ public sealed class PhoneServer : IDisposable
   .bar { height:8px; border-radius:4px; background:var(--line); overflow:hidden; margin:8px 0 6px; direction:ltr; }
   .bar i { display:block; height:100%; background:linear-gradient(90deg,var(--acc),var(--cy)); border-radius:4px; transition:width .8s; }
   .acts { display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; }
-  button.b { font:inherit; font-size:13px; color:var(--text); background:#232a35; border:1px solid var(--line); border-radius:10px;
+  button.b { font:inherit; font-size:13px; color:var(--text); background:var(--btn); border:1px solid var(--line); border-radius:10px;
              padding:8px 12px; cursor:pointer; }
-  button.b.on { background:#2b1f4d; border-color:var(--acc); }
+  button.b.on { background:{{On}}; border-color:var(--acc); }
   button.b:disabled { opacity:.5; }
   .shut { margin-top:12px; padding-top:12px; border-top:1px solid var(--line); display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:13px; }
-  #toast { position:fixed; left:16px; right:16px; bottom:calc(16px + env(safe-area-inset-bottom)); background:#232a35; border:1px solid var(--acc);
+  #toast { position:fixed; left:16px; right:16px; bottom:calc(16px + env(safe-area-inset-bottom)); background:var(--btn); border:1px solid var(--acc);
            border-radius:12px; padding:12px 14px; font-size:14px; display:none; z-index:9; }
   .dl + .dl { margin-top:12px; padding-top:12px; border-top:1px solid var(--line); }
   .dlTitle { font-size:15px; font-weight:600; display:flex; justify-content:space-between; gap:8px; }
@@ -363,8 +380,8 @@ async function tick(signal) {
     }
     const w = $('warn'); w.style.display = d.warning ? 'block' : 'none'; w.textContent = d.warning || '';
     push(hist.fps, d.fps); push(hist.gpu, d.gpuTemp); push(hist.cpu, d.cpuTemp);
-    draw($('fpsChart'), [{ data: hist.fps, color: '#8b5cf6' }]);
-    draw($('tempChart'), [{ data: hist.gpu, color: '#ffc857' }, { data: hist.cpu, color: '#22d3ee' }]);
+    draw($('fpsChart'), [{ data: hist.fps, color: '{{Accent}}' }]);
+    draw($('tempChart'), [{ data: hist.gpu, color: '#ffc857' }, { data: hist.cpu, color: '{{Accent2}}' }]);
   } catch (e) {
     // Over the internet a reply can take a few seconds; only call it "disconnected" after several misses.
     if (++fails >= 3) { $('dot').className = 'dot off'; $('conn').textContent = 'انقطع الاتصال'; }

@@ -35,10 +35,11 @@ public partial class ControlPanel
         ("clean", "التنظيف تنظيف ملفات مؤقتة كاش شيدرات سلة مساحة القرص temp"),
         ("net", "النت بنق ping سرعة النت تحميل vpn شبكة"),
         ("look", "الشكل والألوان hud الأوفرلي ثيمات"),
+        ("wall", "الخلفيات خلفية متحركة لايف live wallpaper engine فيديو سطح المكتب gif 4k 8k"),
         ("widgets", "الويدجت سطح المكتب ساعة widget"),
         ("alerts", "التنبيهات الصلاة مواقيت اذان تنبيه"),
         ("light", "الإضاءة rgb برق ترحيبية الوان البورد"),
-        ("general", "عام التحديث الوضع الليلي النهاري ثيم داكن فاتح اختصارات تشغيل مع ويندوز"),
+        ("general", "عام التحديث الوضع الليلي النهاري ثيم داكن فاتح ألوان الوان لون دائرة شكل البرنامج ثيمات جاهزة كود مشاركة نسخة احتياطية استرجاع فورمات backup اختصارات تشغيل مع ويندوز"),
         ("phone", "شاشة الموبايل الجوال تلفون qr"),
     };
 
@@ -50,7 +51,7 @@ public partial class ControlPanel
             new NavSection("games", SecGames, new[] { new Sub("library", "المكتبة", NavLibrary), new Sub("sessions", "الجلسات والتقرير", NavSessions), new Sub("assist", "المساعد", NavAssist), new Sub("saves", "نسخ الحفظ", NavSaves), new Sub("boost", "وضع اللعب", NavBoost), new Sub("lab", "مختبر الإعدادات", NavLab) }),
             new NavSection("perf", SecPerf, new[] { new Sub("gpu", "الكرت", NavGpu), new Sub("board", "مراوح الكيس والمضخة", NavBoard), new Sub("health", "صحة الجهاز", NavHealth), new Sub("check", "فحص الجهاز", NavCheck) }),
             new NavSection("system", SecSystem, new[] { new Sub("apps", "البرامج والذاكرة", NavApps), new Sub("tools", "برامج الإقلاع", NavTools), new Sub("clean", "التنظيف", NavClean), new Sub("net", "النت", NavNet) }),
-            new NavSection("look", SecLook, new[] { new Sub("look", "الـ HUD", NavLook), new Sub("widgets", "الويدجت", NavWidgets), new Sub("alerts", "التنبيهات والصلاة", NavAlerts), new Sub("light", "الإضاءة", NavLight) }),
+            new NavSection("look", SecLook, new[] { new Sub("look", "الـ HUD", NavLook), new Sub("wall", "الخلفيات", NavWall), new Sub("widgets", "الويدجت", NavWidgets), new Sub("alerts", "التنبيهات والصلاة", NavAlerts), new Sub("light", "الإضاءة", NavLight) }),
             new NavSection("settings", SecSettings, new[] { new Sub("general", "عام", NavGeneral), new Sub("phone", "شاشة الموبايل", NavPhone) }),
         };
         PreviewKeyDown += (_, e) =>
@@ -61,6 +62,8 @@ public partial class ControlPanel
         SearchBox.LostFocus += (_, _) => SearchHint.Visibility = SearchBox.Text == "" ? Visibility.Visible : Visibility.Collapsed;
         UpdateThemeButton();
         BuildThemeSegs();
+        BuildThemeColors();
+        BuildBackup();
     }
 
     void Section_Click(object sender, RoutedEventArgs e)

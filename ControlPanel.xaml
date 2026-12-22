@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="GameHUD" Width="940" Height="720" MinWidth="800" MinHeight="560"
         WindowStartupLocation="CenterScreen" FlowDirection="RightToLeft"
-        Background="{StaticResource Bg}" Foreground="{StaticResource Text}"
+        Background="{DynamicResource Bg}" Foreground="{DynamicResource Text}"
         FontFamily="{StaticResource UiFont}" FontSize="13"
         UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
     <Grid>
@@ -13,7 +13,7 @@
         </Grid.ColumnDefinitions>
 
         <!-- Sidebar -->
-        <Border Background="{StaticResource Side}" BorderBrush="{StaticResource Stroke}" BorderThickness="0,0,1,0">
+        <Border Background="{DynamicResource Side}" BorderBrush="{DynamicResource Stroke}" BorderThickness="0,0,1,0">
             <DockPanel Margin="14,18,14,14">
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="4,0,0,22">
                     <Image x:Name="LogoImage" Width="38" Height="38" RenderOptions.BitmapScalingMode="HighQuality"/>
@@ -78,6 +78,7 @@
                     <RadioButton x:Name="NavTools" Style="{StaticResource Nav}" Tag="&#xE90F;" Content="أدوات" GroupName="nav" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavPhone" Style="{StaticResource Nav}" Tag="&#xE8EA;" Content="شاشة الموبايل" GroupName="nav" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavLook" Style="{StaticResource Nav}" Tag="&#xE790;" Content="الشكل والألوان" GroupName="nav" Checked="Nav_Checked"/>
+                    <RadioButton x:Name="NavWall" Style="{StaticResource Nav}" Tag="&#xE8B9;" Content="الخلفيات" GroupName="nav" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavWidgets" Style="{StaticResource Nav}" Tag="&#xECA5;" Content="الويدجت" GroupName="nav" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavAlerts" Style="{StaticResource Nav}" Tag="&#xEA8F;" Content="التنبيهات" GroupName="nav" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavGeneral" Style="{StaticResource Nav}" Tag="&#xE713;" Content="عام" GroupName="nav" Checked="Nav_Checked"/>
@@ -169,18 +170,18 @@
                             <StackPanel>
                                 <DockPanel>
                                     <TextBlock Text="الرام" FontWeight="SemiBold"/>
-                                    <TextBlock x:Name="RamText" HorizontalAlignment="Right" FlowDirection="LeftToRight" Foreground="{StaticResource Dim}"/>
+                                    <TextBlock x:Name="RamText" HorizontalAlignment="Right" FlowDirection="LeftToRight" Foreground="{DynamicResource Dim}"/>
                                 </DockPanel>
-                                <ProgressBar x:Name="RamBar" Style="{StaticResource Meter}" Margin="0,10,0,0" Maximum="100" Foreground="{StaticResource Accent2}"/>
+                                <ProgressBar x:Name="RamBar" Style="{StaticResource Meter}" Margin="0,10,0,0" Maximum="100" Foreground="{DynamicResource Accent2}"/>
                             </StackPanel>
                         </Border>
                         <Border Grid.Column="2" Style="{StaticResource CardBox}" Margin="0">
                             <StackPanel>
                                 <DockPanel>
                                     <TextBlock Text="ذاكرة الكرت (VRAM)" FontWeight="SemiBold"/>
-                                    <TextBlock x:Name="VramText" HorizontalAlignment="Right" FlowDirection="LeftToRight" Foreground="{StaticResource Dim}"/>
+                                    <TextBlock x:Name="VramText" HorizontalAlignment="Right" FlowDirection="LeftToRight" Foreground="{DynamicResource Dim}"/>
                                 </DockPanel>
-                                <ProgressBar x:Name="VramBar" Style="{StaticResource Meter}" Margin="0,10,0,0" Maximum="100" Foreground="{StaticResource Accent}"/>
+                                <ProgressBar x:Name="VramBar" Style="{StaticResource Meter}" Margin="0,10,0,0" Maximum="100" Foreground="{DynamicResource Accent}"/>
                             </StackPanel>
                         </Border>
                     </Grid>
@@ -208,7 +209,7 @@
                                 <TextBlock Grid.Column="2" Text="RAM" Style="{StaticResource DimText}"/>
                                 <TextBlock Grid.Column="3" Text="VRAM" Style="{StaticResource DimText}"/>
                             </Grid>
-                            <Border Height="1" Background="{StaticResource Stroke}"/>
+                            <Border Height="1" Background="{DynamicResource Stroke}"/>
                             <StackPanel x:Name="AppList" Margin="0,4,0,6"/>
                             <TextBlock x:Name="AppsLoading" Text="عم نجمع المعلومات…" Style="{StaticResource DimText}" Margin="18,6,18,14"/>
                         </StackPanel>
@@ -244,7 +245,7 @@
                                     <TextBlock Text="بيشغّل وبيطفّي الخيارين تحت مع اللعبة." Style="{StaticResource DimText}"/>
                                 </StackPanel>
                             </CheckBox>
-                            <Border Height="1" Background="{StaticResource Stroke}" Margin="0,10"/>
+                            <Border Height="1" Background="{DynamicResource Stroke}" Margin="0,10"/>
                             <CheckBox x:Name="BoostPrioritySwitch" Style="{StaticResource Switch}" Click="BoostSwitch_Click">
                                 <StackPanel>
                                     <TextBlock Text="أولوية عالية للعبة"/>
@@ -288,7 +289,7 @@
                         </StackPanel>
                     </Border>
 
-                    <Border Background="{StaticResource Card2}" CornerRadius="10" Padding="14,10" Margin="0,0,0,16">
+                    <Border Background="{DynamicResource Card2}" CornerRadius="10" Padding="14,10" Margin="0,0,0,16">
                         <TextBlock x:Name="BoostStatus" TextWrapping="Wrap"/>
                     </Border>
                 </StackPanel>
@@ -409,7 +410,7 @@
                             <CheckBox x:Name="DualPauseSwitch" Style="{StaticResource Switch}" Click="Dual_Click" Margin="0,8,0,0">
                                 <TextBlock Text="وقّفه وقت اللعب (لحتى ما يأثر على البينغ)"/>
                             </CheckBox>
-                            <Border Background="{StaticResource Card2}" CornerRadius="8" Padding="12,9" Margin="0,12,0,0">
+                            <Border Background="{DynamicResource Card2}" CornerRadius="8" Padding="12,9" Margin="0,12,0,0">
                                 <StackPanel x:Name="DualBox"/>
                             </Border>
                             <TextBlock Style="{StaticResource DimText}" Margin="0,10,0,0" LineHeight="20" Text="• لازم الخطين يكونوا نتين مختلفين فعلاً (مثلاً نت البيت + موبايل موصول بكيبل USB أو كرت واي فاي تاني). كبل وواي فاي من نفس الراوتر ما بيفرقوا.&#x0a;• إذا Steam كان مفتوح، سكّره وافتحه بعد التشغيل ليمشي من خلاله.&#x0a;• التنزيلات العادية بتستفيد؛ الألعاب نفسها ما بتمرق من خلاله أبداً.&#x0a;• إذا سكّرت GameHUD أو صار شي، النت بيرجع يشتغل عادي لحاله."/>
@@ -449,7 +450,7 @@
                                     <StackPanel>
                                         <TextBlock Text="من أي مكان (برا البيت)" FontWeight="SemiBold"/>
                                         <TextBlock Text="رابط https سري عبر Cloudflare، بيفتح على نت الموبايل أو أي واي فاي. الصفحة بتعرض أرقام بس، وما فيها أي تحكم بالجهاز." Style="{StaticResource DimText}" TextWrapping="Wrap"/>
-                                        <TextBlock x:Name="RemoteStatus" Style="{StaticResource DimText}" Foreground="{StaticResource Accent}" Margin="0,4,0,0" Visibility="Collapsed"/>
+                                        <TextBlock x:Name="RemoteStatus" Style="{StaticResource DimText}" Foreground="{DynamicResource Accent}" Margin="0,4,0,0" Visibility="Collapsed"/>
                                     </StackPanel>
                                 </CheckBox>
                             </DockPanel>
@@ -473,7 +474,7 @@
                                 </StackPanel>
                             </Grid>
                             <DockPanel x:Name="PhoneCtlRow" Margin="0,18,0,0" Visibility="Collapsed">
-                                <Border DockPanel.Dock="Right" Background="{StaticResource Card2}" CornerRadius="10" Padding="14,8" Margin="14,0,0,0" VerticalAlignment="Center">
+                                <Border DockPanel.Dock="Right" Background="{DynamicResource Card2}" CornerRadius="10" Padding="14,8" Margin="14,0,0,0" VerticalAlignment="Center">
                                     <StackPanel>
                                         <TextBlock Text="رمز التحكم" Style="{StaticResource DimText}" HorizontalAlignment="Center"/>
                                         <TextBlock x:Name="PinText" FontSize="22" FontWeight="SemiBold" FlowDirection="LeftToRight" HorizontalAlignment="Center"/>
@@ -486,7 +487,7 @@
                                     </StackPanel>
                                 </CheckBox>
                             </DockPanel>
-                            <TextBlock x:Name="PhoneError" Foreground="{StaticResource Danger}" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed"/>
+                            <TextBlock x:Name="PhoneError" Foreground="{DynamicResource Danger}" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -520,11 +521,11 @@
                                     <ColumnDefinition/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel>
-                                    <DockPanel><TextBlock Text="الحجم"/><TextBlock x:Name="ScaleText" HorizontalAlignment="Right" Foreground="{StaticResource Dim}" FlowDirection="LeftToRight"/></DockPanel>
+                                    <DockPanel><TextBlock Text="الحجم"/><TextBlock x:Name="ScaleText" HorizontalAlignment="Right" Foreground="{DynamicResource Dim}" FlowDirection="LeftToRight"/></DockPanel>
                                     <Slider x:Name="ScaleSlider" Minimum="0.7" Maximum="1.8" FlowDirection="LeftToRight" Margin="0,6,0,0" ValueChanged="Scale_Changed"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
-                                    <DockPanel><TextBlock Text="غمق الخلفية"/><TextBlock x:Name="OpacityText" HorizontalAlignment="Right" Foreground="{StaticResource Dim}" FlowDirection="LeftToRight"/></DockPanel>
+                                    <DockPanel><TextBlock Text="غمق الخلفية"/><TextBlock x:Name="OpacityText" HorizontalAlignment="Right" Foreground="{DynamicResource Dim}" FlowDirection="LeftToRight"/></DockPanel>
                                     <Slider x:Name="OpacitySlider" Minimum="0" Maximum="1" FlowDirection="LeftToRight" Margin="0,6,0,0" ValueChanged="Opacity_Changed"/>
                                 </StackPanel>
                             </Grid>
@@ -575,6 +576,13 @@
                     <TextBlock Text="مراوح الكيس والمضخة" Style="{StaticResource H1}"/>
                     <TextBlock Text="المراوح الموصولة على البورد: سرعة ثابتة أو منحنى حسب حرارة المعالج أو الكرت، بدل FAN XPERT وArmoury Crate." Style="{StaticResource DimText}" TextWrapping="Wrap" Margin="0,0,0,16"/>
                     <StackPanel x:Name="BoardPage"/>
+                </StackPanel>
+
+                <!-- Live wallpapers -->
+                <StackPanel x:Name="PageWall" Visibility="Collapsed">
+                    <TextBlock Text="الخلفيات" Style="{StaticResource H1}"/>
+                    <TextBlock Text="فيديو أو GIF أو صورة خلفية لسطح المكتب، ورا الأيقونات. من 720p لـ 8K، على أي كرت شاشة وأي تردد." Style="{StaticResource DimText}" TextWrapping="Wrap" Margin="0,0,0,16"/>
+                    <StackPanel x:Name="WallPage"/>
                 </StackPanel>
 
                 <!-- Widgets -->
@@ -642,8 +650,8 @@
                                     <RadioButton x:Name="PingModeFixed" Style="{StaticResource Seg}" Content="سيرفر ثابت دايماً" GroupName="pingmode" Checked="PingMode_Checked"/>
                                 </StackPanel>
                             </Border>
-                            <Border Background="{StaticResource Card2}" CornerRadius="8" Padding="12,9" Margin="0,10,0,0">
-                                <TextBlock x:Name="GameServerText" TextWrapping="Wrap" Foreground="{StaticResource Text}"/>
+                            <Border Background="{DynamicResource Card2}" CornerRadius="8" Padding="12,9" Margin="0,10,0,0">
+                                <TextBlock x:Name="GameServerText" TextWrapping="Wrap" Foreground="{DynamicResource Text}"/>
                             </Border>
                             <TextBlock Text="بالوضع التلقائي البرنامج بيعرف لحاله على أي سيرفر اللعبة متصلة وبيقيس البينغ عليه. إذا السيرفر ما بيرد عالبينغ، بيقيس لآخر نقطة قبله (بتطلع ≈) وهي عادةً بنفس المكان." Style="{StaticResource DimText}" Margin="0,8,0,0"/>
 
@@ -661,11 +669,12 @@
                 <!-- General -->
                 <StackPanel x:Name="PageGeneral" Visibility="Collapsed">
                     <TextBlock Text="عام" Style="{StaticResource H1}"/>
-                    <TextBlock Text="الوضع الليلي والنهاري، متى يظهر الـHUD، والتشغيل مع ويندوز، والتحديثات، والاختصارات." Style="{StaticResource DimText}" Margin="0,0,0,16"/>
+                    <TextBlock Text="الوضع الليلي والنهاري وألوان البرنامج، متى يظهر الـHUD، والتشغيل مع ويندوز، والتحديثات، والاختصارات." Style="{StaticResource DimText}" Margin="0,0,0,16"/>
                     <Border Style="{StaticResource CardBox}">
                         <StackPanel>
                             <TextBlock Text="شكل البرنامج" Style="{StaticResource H2}"/>
                             <UniformGrid x:Name="ThemeSegs" Columns="3" Width="420" HorizontalAlignment="Left"/>
+                            <StackPanel x:Name="ThemeColors" Margin="0,18,0,0"/>
                         </StackPanel>
                     </Border>
                     <Border x:Name="UpdateCard" Style="{StaticResource CardBox}">
@@ -677,11 +686,14 @@
                                     <TextBlock x:Name="UpdateText" Style="{StaticResource DimText}"/>
                                 </StackPanel>
                             </DockPanel>
-                            <ProgressBar x:Name="UpdateProgress" Style="{StaticResource Meter}" Maximum="1" Margin="0,10,0,0" Foreground="{StaticResource Accent}" Visibility="Collapsed"/>
+                            <ProgressBar x:Name="UpdateProgress" Style="{StaticResource Meter}" Maximum="1" Margin="0,10,0,0" Foreground="{DynamicResource Accent}" Visibility="Collapsed"/>
                             <CheckBox x:Name="UpdateSwitch" Style="{StaticResource Switch}" Click="UpdateSwitch_Click" Margin="0,10,0,0">
                                 <TextBlock Text="افحص لحاله وقلّي لما يطلع تحديث"/>
                             </CheckBox>
                         </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel x:Name="BackupBody"/>
                     </Border>
                     <Border Style="{StaticResource CardBox}">
                         <CheckBox x:Name="CaptureSwitch" Style="{StaticResource Switch}" Click="Capture_Click">
@@ -742,7 +754,7 @@
 
         <!-- Shared color picker -->
         <Popup x:Name="ColorPopup" StaysOpen="False" AllowsTransparency="True" Placement="Bottom" PopupAnimation="Fade">
-            <Border Background="{StaticResource Card2}" BorderBrush="{StaticResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="12" Margin="6">
+            <Border Background="{DynamicResource Card2}" BorderBrush="{DynamicResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="12" Margin="6">
                 <Border.Effect>
                     <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.5"/>
                 </Border.Effect>

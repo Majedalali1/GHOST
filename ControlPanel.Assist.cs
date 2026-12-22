@@ -114,19 +114,29 @@ public partial class ControlPanel
         auto.Click += (_, _) => { S.AiAutoAsk = auto.IsChecked == true; S.Save(); };
         beh.Children.Add(auto);
 
-        beh.Children.Add(new TextBlock { Text = "الموديل:", Margin = new Thickness(0, 14, 0, 6) });
-        var model = new TextBox { Text = S.AiModel, Width = 260, HorizontalAlignment = HorizontalAlignment.Left, FlowDirection = FlowDirection.LeftToRight };
-        model.LostFocus += (_, _) => { S.AiModel = string.IsNullOrWhiteSpace(model.Text) ? GameAssistant.DefaultModel : model.Text.Trim(); S.Save(); };
+        var model = AssistantWindow.ModelPicker(S);
+        model.Margin = new Thickness(0, 14, 0, 0);
         beh.Children.Add(model);
-        beh.Children.Add(new TextBlock { Text = $"الأساسي {GameAssistant.DefaultModel} (مجاني وسريع). إذا ما اشتغل، البرنامج بيجرّب لحاله موديلات Flash الأقدم.", Style = (Style)FindResource("DimText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
         AssistPage.Children.Add(Card(beh));
+
+        var rings = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = S.AiMarkGame, Margin = new Thickness(0, 14, 0, 0) };
+        var rl = new StackPanel();
+        rl.Children.Add(new TextBlock { Text = "ارسم الدائرة فوق اللعبة نفسها", FontWeight = FontWeights.SemiBold });
+        rl.Children.Add(new TextBlock { Text = "لما يدلّك على مكان، بتطلع الدائرة 7 ثواني فوق اللعبة كمان، مو بس بالشات. مضبوطة طالما ما حرّكت الكاميرا أو الخريطة.", Style = (Style)FindResource("DimText"), TextWrapping = TextWrapping.Wrap });
+        rings.Content = rl;
+        rings.Click += (_, _) => { S.AiMarkGame = rings.IsChecked == true; S.Save(); };
+        beh.Children.Insert(beh.Children.IndexOf(model), rings);
+
+        var chats = new StackPanel();
+        AssistPage.Children.Insert(has ? 0 : AssistPage.Children.Count, Card(chats)); // first, once it's set up
+        _ = FillChats(chats);
 
         // Performance / how it works
         var perf = new StackPanel();
         perf.Children.Add(H2("على الأداء"));
         perf.Children.Add(new TextBlock
         {
-            Text = "ما بيشتغل شي بالخلفية: لا موديل على كرتك ولا شي عم يراقب. لما تكبس الاختصار بياخد صورة وحدة (أجزاء من الثانية)، والتفكير كله على سيرفرات Google. لما تسكّر اللوحة بينمسح كل شي من الذاكرة.\n\nبيدوّر لحاله بويكي اللعبة على Fandom إذا احتاج معلومات (بوس، لغز، مكان).\n\nإذا اللعبة على Fullscreen حصري الصورة بتطلع سودا: خليها Borderless.",
+            Text = "ما بيشتغل شي بالخلفية: لا موديل على كرتك ولا شي عم يراقب. لما تكبس الاختصار بياخد صورة وحدة (أجزاء من الثانية)، والتفكير كله على سيرفرات Google. لما تسكّر اللوحة بيفضى الرام، والمحادثة بتضل محفوظة عالهارد.\n\nبيدوّر بويكي اللعبة على Fandom بأسئلة البوس والألغاز والأغراض، أو إذا طلبت منه. باقي الأسئلة بيجاوبها دغري ليكون أسرع.\n\nإذا اللعبة على Fullscreen حصري الصورة بتطلع سودا: خليها Borderless.",
             Style = (Style)FindResource("DimText"), TextWrapping = TextWrapping.Wrap,
         });
         if (S.AiWikis.Count > 0)
@@ -134,5 +144,44 @@ public partial class ControlPanel
         AssistPage.Children.Add(Card(perf));
 
         _loading = was;
+    }
+
+    /// <summary>The saved conversations, one row per game. This is the only place they can be deleted.</summary>
+    async Task FillChats(StackPanel box)
+    {
+        List<AiChatInfo> all;
+        try { all = await Task.Run(AiChats.List); } catch { all = new(); }
+        box.Children.Clear();
+        box.Children.Add(H2("المحادثات المحفوظة"));
+        box.Children.Add(new TextBlock
+        {
+            Text = all.Count == 0 ? "لسا ما في محادثات. أول ما تسأل المساعد بلعبة، بتنحفظ هون باسمها."
+                : $"كل لعبة إلها محادثتها، وبيتذكرها لما ترجع. ما بتنحذف إلا إذا حذفتها من هون. المجموع {SaveBackups.Size(all.Sum(c => c.Size))}.",
+            Style = (Style)FindResource("DimText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, -4, 0, 8),
+        });
+        foreach (var c in all)
+        {
+            var info = c;
+            var row = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
+            var del = new Button { Style = (Style)FindResource("Btn"), Content = "احذف", Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            var see = new Button { Style = (Style)FindResource("Btn"), Content = "افتح", Padding = new Thickness(12, 5, 12, 5), VerticalAlignment = VerticalAlignment.Center };
+            DockPanel.SetDock(del, Dock.Right);
+            DockPanel.SetDock(see, Dock.Right);
+            row.Children.Add(del);
+            row.Children.Add(see);
+            var text = new StackPanel();
+            text.Children.Add(new TextBlock { Text = info.Game, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+            text.Children.Add(new TextBlock { Text = $"{info.Questions} سؤال  ·  آخر مرة {info.Last:yyyy/MM/dd}  ·  {SaveBackups.Size(info.Size)}", Style = (Style)FindResource("DimText") });
+            row.Children.Add(text);
+            see.Click += (_, _) => _host.OpenAssistantChat(info.Dir);
+            del.Click += async (_, _) =>
+            {
+                if (MessageBox.Show(this, $"رح تنحذف كل محادثة «{info.Game}» مع صورها نهائياً، وما بترجع. كمّل؟", "GameHUD", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+                try { _host.DeleteAssistantChat(info.Dir); }
+                catch (Exception ex) { MessageBox.Show(this, "ما زبط الحذف: " + ex.Message, "GameHUD"); }
+                await FillChats(box);
+            };
+            box.Children.Add(row);
+        }
     }
 }

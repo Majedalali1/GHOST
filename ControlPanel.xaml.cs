@@ -47,10 +47,26 @@ public interface IHudHost
     StressTest Stress { get; }
     /// <summary>dark / light / auto: saves it, recolours the app and reopens the panel on the same page.</summary>
     void SetTheme(string theme);
+    void SetThemeColor(string key, string? hex, bool save);
+    void ResetThemeColors();
+    void TintFromAccent();
+    /// <summary>All colours from a ready-made or saved theme.</summary>
+    void UseTheme(UserTheme theme);
+    string? RestoreNote { get; }
+    Task BackupTo(string file);
+    bool SameHardware(BackupInfo info);
+    /// <summary>Restarts GameHUD with the backup's settings.</summary>
+    void RestoreFrom(string file, bool sameHardware);
+    void ReopenPanel(string? page = null);
+    /// <summary>Opens a saved assistant chat (its folder) beside the panel.</summary>
+    void OpenAssistantChat(string dir);
+    void DeleteAssistantChat(string dir);
     /// <summary>Puts a saved profile on the graphics card; returns what happened, line by line.</summary>
     string ApplyGpu(int profile);
     /// <summary>The card back to its own settings.</summary>
     string ResetGpu();
+    /// <summary>The live wallpapers.</summary>
+    Wallpapers Walls { get; }
     ReleaseInfo? AvailableUpdate { get; }
     Task<ReleaseInfo?> CheckForUpdate();
     Task<string?> InstallUpdate(IProgress<double> progress);
@@ -118,6 +134,7 @@ public partial class ControlPanel : Window
         _widgetTimer.Tick += (_, _) =>
         {
             if (PageWidgets.Visibility == Visibility.Visible) UpdateWidgetPreview();
+            if (PageWall.Visibility == Visibility.Visible) UpdateWall(); else LivePlay();
             if (PageGpu.Visibility == Visibility.Visible) UpdateGpuLive();
             if (PageBoard.Visibility == Visibility.Visible) UpdateBoardLive();
             if (PageHome.Visibility == Visibility.Visible) UpdateHome();
@@ -125,7 +142,7 @@ public partial class ControlPanel : Window
         _widgetTimer.Start();
         _appsTimer.Start();
         Loaded += (_, _) => RefreshApps();
-        Closed += (_, _) => { _appsTimer.Stop(); _widgetTimer.Stop(); };
+        Closed += (_, _) => { _appsTimer.Stop(); _widgetTimer.Stop(); LiveDrop(); };
     }
 
     // ---------- Window chrome: dark title bar that blends with the window ----------
@@ -135,11 +152,21 @@ public partial class ControlPanel : Window
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
+        int round = 2;
+        DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 33, ref round, 4); // rounded corners
+        PaintCaption();
+        InitDrop();
+    }
+
+    /// <summary>The title bar in the window's own background colour, with a caption that reads on it.</summary>
+    public void PaintCaption()
+    {
         var h = new WindowInteropHelper(this).Handle;
-        int on = App.IsDark ? 1 : 0, caption = App.IsDark ? 0x00151110 /* #101115 as BGR */ : 0x00F7F5F3, round = 2;
+        if (h == IntPtr.Zero) return;
+        var bg = App.Shade("Bg");
+        int on = App.Readable(bg) == Colors.White ? 1 : 0, caption = bg.R | bg.G << 8 | bg.B << 16; // BGR
         DwmSetWindowAttribute(h, 20, ref on, 4);       // immersive dark mode
         DwmSetWindowAttribute(h, 35, ref caption, 4);  // caption color
-        DwmSetWindowAttribute(h, 33, ref round, 4);    // rounded corners
     }
 
     // ---------- Navigation ----------
@@ -147,8 +174,10 @@ public partial class ControlPanel : Window
     void Nav_Checked(object sender, RoutedEventArgs e)
     {
         if (PageApps == null) return;
+        if (RebuildForTheme()) return;
         PageApps.Visibility = NavApps.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageLook.Visibility = NavLook.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PageWall.Visibility = NavWall.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageWidgets.Visibility = NavWidgets.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageGpu.Visibility = NavGpu.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         if (NavGpu.IsChecked == true) BuildGpu();
@@ -165,6 +194,7 @@ public partial class ControlPanel : Window
         if (NavSaves.IsChecked == true) BuildSaves();
         if (NavClean.IsChecked == true) { BuildClean(); UpdateShaderInfo(); }
         if (NavBoard.IsChecked == true) BuildBoard();
+        if (NavWall.IsChecked == true) BuildWall();
         if (NavWidgets.IsChecked == true) BuildWidgets();
         PageAlerts.Visibility = NavAlerts.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageGeneral.Visibility = NavGeneral.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
@@ -195,7 +225,7 @@ public partial class ControlPanel : Window
     {
         (page switch
         {
-            "look" => NavLook, "widgets" => NavWidgets, "gpu" => NavGpu, "library" => NavLibrary, "board" => NavBoard,
+            "look" => NavLook, "wall" => NavWall, "widgets" => NavWidgets, "gpu" => NavGpu, "library" => NavLibrary, "board" => NavBoard,
             "home" => NavHome, "saves" => NavSaves, "clean" => NavClean, "light" => NavLight, "assist" => NavAssist, "alerts" => NavAlerts, "general" => NavGeneral,
             "boost" => NavBoost, "check" => NavCheck, "sessions" => NavSessions,
             "lab" => NavLab, "health" => NavHealth, "net" => NavNet, "tools" => NavTools, "phone" => NavPhone, "apps" => NavApps, _ => NavHome,
@@ -265,6 +295,8 @@ public partial class ControlPanel : Window
             ("Ctrl + Shift + G", "اعتبر التطبيق الحالي لعبة / لا تعتبره"),
             ("Ctrl + Shift + H", "فتح هالنافذة"),
             ("Ctrl + Shift + B", "مختبر الإعدادات: ابدأ تجربة A / B"),
+            ("Ctrl + Shift + F9", "الخلفية المتحركة: وقّفها / كمّل"),
+            ("Ctrl + Shift + F10", "الخلفية المتحركة: التالي"),
         })
         {
             var row = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
@@ -871,8 +903,8 @@ public partial class ControlPanel : Window
         {
             adv.Children.Add(new TextBlock { Text = a.Headline, FontSize = 17, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 4) });
             adv.Children.Add(new TextBlock { Text = a.Detail, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) });
-            adv.Children.Add(Bar("الكرت كان الحد", a.GpuPct, "#8B5CF6"));
-            adv.Children.Add(Bar("المعالج / اللعبة كان الحد", a.CpuPct, "#22D3EE"));
+            adv.Children.Add(Bar("الكرت كان الحد", a.GpuPct, App.Hex("Accent")));
+            adv.Children.Add(Bar("المعالج / اللعبة كان الحد", a.CpuPct, App.Hex("Accent2")));
             adv.Children.Add(Bar("واصل لحد الشاشة", a.CappedPct, "#34D399"));
             foreach (var x in a.Extras) adv.Children.Add(Dim("• " + x).WithMargin(0, 6, 0, 0));
             adv.Children.Add(Dim($"من {Insights.Hours(a.Minutes)} لعب بآخر شهرين.").WithMargin(0, 8, 0, 0));
@@ -1548,7 +1580,7 @@ public partial class ControlPanel : Window
             HorizontalAlignment = HorizontalAlignment.Right, Padding = new Thickness(12, 4, 12, 4),
             ToolTip = "بيسكّر كل نسخ البرنامج. إذا في شغل مش محفوظ رح يروح.",
         };
-        if (confirming) { close.Background = (Brush)FindResource("Danger"); close.Foreground = Brushes.White; }
+        if (confirming) { close.Background = (Brush)FindResource("Danger"); close.Foreground = (Brush)FindResource("OnDanger"); }
         close.Click += async (_, _) =>
         {
             if (!(_confirm.TryGetValue(a.Key, out var u) && u > DateTime.UtcNow))
@@ -1556,7 +1588,7 @@ public partial class ControlPanel : Window
                 _confirm[a.Key] = DateTime.UtcNow.AddSeconds(3);
                 close.Content = "متأكد؟";
                 close.Background = (Brush)FindResource("Danger");
-                close.Foreground = Brushes.White;
+                close.Foreground = (Brush)FindResource("OnDanger");
                 return;
             }
             _confirm.Remove(a.Key);

@@ -73,6 +73,13 @@ public sealed class Settings
     // 2.0
     /// <summary>dark, light, or auto (follow Windows).</summary>
     public string Theme { get; set; } = "dark";
+    /// <summary>The app's colours the user changed (part → #RRGGBB), for the dark and the light look each.</summary>
+    public Dictionary<string, string> ThemeDark { get; set; } = new();
+    public Dictionary<string, string> ThemeLight { get; set; } = new();
+    /// <summary>Themes the user saved or got from someone.</summary>
+    public List<UserTheme> MyThemes { get; set; } = new();
+    /// <summary>Unsaved colours that a theme was put over, to go back to.</summary>
+    public UserTheme? ThemeUndo { get; set; }
     /// <summary>Back up a game's saves when it starts.</summary>
     public bool SaveAuto { get; set; } = true;
     /// <summary>Games whose saves aren't backed up automatically (library key).</summary>
@@ -84,12 +91,20 @@ public sealed class Settings
     /// <summary>The Gemini API key, encrypted for this Windows user (DPAPI). Empty = not set.</summary>
     public string AiKey { get; set; } = "";
     public string AiModel { get; set; } = GameAssistant.DefaultModel;
+    /// <summary>Use whichever free model answers first, instead of <see cref="AiModel"/>.</summary>
+    public bool AiAutoModel { get; set; } = true;
     /// <summary>hint / explain / full: how much the answer may give away.</summary>
     public string AiSpoiler { get; set; } = "explain";
     /// <summary>The hotkey asks the default question at once (no clicks needed mid-game).</summary>
     public bool AiAutoAsk { get; set; } = true;
+    /// <summary>Circle what the answer points at over the game itself for a few seconds, not only in the chat.</summary>
+    public bool AiMarkGame { get; set; } = true;
     /// <summary>Game → its Fandom wiki host, found once and remembered (or set by hand).</summary>
     public Dictionary<string, string> AiWikis { get; set; } = new();
+
+    // 2.2
+    /// <summary>Live wallpapers.</summary>
+    public WallSettings Wall { get; set; } = new();
 
     // ---- Game mode (automatic while a game runs) ----
     public bool BoostEnabled { get; set; } = true;
@@ -194,6 +209,11 @@ public sealed class Settings
         if (string.IsNullOrWhiteSpace(s.AiModel)) s.AiModel = GameAssistant.DefaultModel;
         if (s.AiSpoiler is not ("hint" or "explain" or "full")) s.AiSpoiler = "explain";
         if (s.Theme is not ("dark" or "light" or "auto")) s.Theme = "dark";
+        s.ThemeDark = (s.ThemeDark ?? new()).Where(c => App.IsThemeColor(c.Key, c.Value)).ToDictionary(c => c.Key, c => c.Value);
+        s.ThemeLight = (s.ThemeLight ?? new()).Where(c => App.IsThemeColor(c.Key, c.Value)).ToDictionary(c => c.Key, c => c.Value);
+        s.MyThemes = (s.MyThemes ?? new()).Where(t => t != null).Select(t => t.Clean()).ToList();
+        s.ThemeUndo = s.ThemeUndo?.Clean();
+        s.Wall = (s.Wall ?? new()).Clean();
         s.GpuSelected = Math.Clamp(s.GpuSelected, 0, 2);
         if (s.GpuActive > 2) s.GpuActive = -1;
         if (s.GpuGameProfile > 2) s.GpuGameProfile = -1;

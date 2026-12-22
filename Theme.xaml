@@ -14,6 +14,12 @@
     <SolidColorBrush x:Key="Danger" Color="#F43F5E"/>
     <SolidColorBrush x:Key="DangerSoft" Color="#33F43F5E"/>
     <SolidColorBrush x:Key="Warn" Color="#FBBF24"/>
+    <SolidColorBrush x:Key="Accent3" Color="#F472B6"/>
+    <SolidColorBrush x:Key="DangerText" Color="#F18AA0"/>
+    <SolidColorBrush x:Key="OnAccent" Color="White"/>
+    <SolidColorBrush x:Key="OnDanger" Color="White"/>
+    <SolidColorBrush x:Key="Edge" Color="#464D58"/>
+    <SolidColorBrush x:Key="Knob" Color="#B8BEC8"/>
     <LinearGradientBrush x:Key="AccentGrad" StartPoint="0,0" EndPoint="1,1">
         <GradientStop Color="#22D3EE" Offset="0"/>
         <GradientStop Color="#8B5CF6" Offset="0.6"/>
@@ -57,7 +63,7 @@
                 <ControlTemplate TargetType="RadioButton">
                     <Border x:Name="bd" CornerRadius="8" Padding="12,7" Background="Transparent">
                         <Grid>
-                            <Border x:Name="bar" Width="3" Height="16" CornerRadius="2" Background="{StaticResource AccentGrad}"
+                            <Border x:Name="bar" Width="3" Height="16" CornerRadius="2" Background="{DynamicResource AccentGrad}"
                                     HorizontalAlignment="Left" Margin="-12,0,0,0" Visibility="Collapsed"/>
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="{TemplateBinding Tag}" FontFamily="{StaticResource IconFont}" FontSize="15" VerticalAlignment="Center" Margin="0,0,10,0"/>
@@ -104,7 +110,7 @@
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="bd" Property="Background" Value="{DynamicResource Accent}"/>
-                            <Setter Property="Foreground" Value="White"/>
+                            <Setter Property="Foreground" Value="{DynamicResource OnAccent}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -122,8 +128,8 @@
                 <ControlTemplate TargetType="CheckBox">
                     <DockPanel Background="Transparent" LastChildFill="True">
                         <Border x:Name="track" DockPanel.Dock="Right" Width="40" Height="22" CornerRadius="11" Background="{DynamicResource Hover}"
-                                BorderBrush="#3A414D" BorderThickness="1" Margin="12,0,0,0">
-                            <Ellipse x:Name="thumb" Width="14" Height="14" Fill="#B9C0CC" HorizontalAlignment="Left" Margin="3,0"/>
+                                BorderBrush="{DynamicResource Edge}" BorderThickness="1" Margin="12,0,0,0">
+                            <Ellipse x:Name="thumb" Width="14" Height="14" Fill="{DynamicResource Knob}" HorizontalAlignment="Left" Margin="3,0"/>
                         </Border>
                         <ContentPresenter VerticalAlignment="Center"/>
                     </DockPanel>
@@ -132,7 +138,7 @@
                             <Setter TargetName="track" Property="Background" Value="{DynamicResource Accent}"/>
                             <Setter TargetName="track" Property="BorderBrush" Value="{DynamicResource Accent}"/>
                             <Setter TargetName="thumb" Property="HorizontalAlignment" Value="Right"/>
-                            <Setter TargetName="thumb" Property="Fill" Value="White"/>
+                            <Setter TargetName="thumb" Property="Fill" Value="{DynamicResource OnAccent}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -146,8 +152,8 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="CheckBox">
-                    <Border x:Name="box" Width="18" Height="18" CornerRadius="5" BorderBrush="#4A5260" BorderThickness="1.5" Background="Transparent">
-                        <TextBlock x:Name="mark" Text="&#xE73E;" FontFamily="{StaticResource IconFont}" FontSize="11" Foreground="White"
+                    <Border x:Name="box" Width="18" Height="18" CornerRadius="5" BorderBrush="{DynamicResource Edge}" BorderThickness="1.5" Background="Transparent">
+                        <TextBlock x:Name="mark" Text="&#xE73E;" FontFamily="{StaticResource IconFont}" FontSize="11" Foreground="{DynamicResource OnAccent}"
                                    HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -191,11 +197,11 @@
     </Style>
     <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource Btn}">
         <Setter Property="Background" Value="{DynamicResource Accent}"/>
-        <Setter Property="Foreground" Value="White"/>
+        <Setter Property="Foreground" Value="{DynamicResource OnAccent}"/>
     </Style>
     <Style x:Key="DangerBtn" TargetType="Button" BasedOn="{StaticResource Btn}">
         <Setter Property="Background" Value="{DynamicResource DangerSoft}"/>
-        <Setter Property="Foreground" Value="#FF8FA3"/>
+        <Setter Property="Foreground" Value="{DynamicResource DangerText}"/>
         <Setter Property="Padding" Value="12,5"/>
     </Style>
 
@@ -284,7 +290,7 @@
                             <Thumb>
                                 <Thumb.Template>
                                     <ControlTemplate TargetType="Thumb">
-                                        <Border CornerRadius="4" Background="#343A45" Margin="1,0"/>
+                                        <Border CornerRadius="4" Background="{DynamicResource Edge}" Margin="1,0"/>
                                     </ControlTemplate>
                                 </Thumb.Template>
                             </Thumb>

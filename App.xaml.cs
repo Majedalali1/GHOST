@@ -1,5 +1,6 @@
 ﻿using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
 using System.Windows.Interop;
@@ -56,7 +57,7 @@ public partial class App : Application, IHudHost
     DateTime _gameSeen;
     System.Net.IPAddress? _gameServer;
 
-    const int HK_MODE = 1, HK_DETAILS = 2, HK_GAME = 3, HK_LAYOUT = 4, HK_PANEL = 5, HK_LAB = 6, HK_AI = 7;
+    const int HK_MODE = 1, HK_DETAILS = 2, HK_GAME = 3, HK_LAYOUT = 4, HK_PANEL = 5, HK_LAB = 6, HK_AI = 7, HK_WALL = 8, HK_WALLNEXT = 9;
 
     // ---------- IHudHost ----------
 
@@ -69,6 +70,9 @@ public partial class App : Application, IHudHost
     public void BoardFansChanged() { if (!_testRun) _hw?.SetFanPlan(_settings.BoardFanControl, _settings.BoardFans); }
     readonly StressTest _stress = new();
     public StressTest Stress => _stress;
+    Wallpapers? _walls;
+    public Wallpapers Walls => _walls!;
+    bool _wallKeys;
     public NetSnapshot Net => _net?.Latest ?? new NetSnapshot();
     public GameBoost Boost => _boost!;
     public SessionTracker Sessions => _sessions!;
@@ -253,7 +257,7 @@ public partial class App : Application, IHudHost
         if (wp >= 0 && wp + 1 < e.Args.Length && int.TryParse(e.Args[wp + 1], out int oldPid))
             try { using var old = Process.GetProcessById(oldPid); old.WaitForExit(15000); } catch { }
 
-        string[] testModes = { "--shots", "--nettest", "--boosttest", "--dualtest", "--phonetest", "--updatetest", "--dltest", "--remotetest", "--ctltest", "--battest", "--welcometest", "--widgetshots", "--panelshots", "--stresstest", "--scantest", "--aitest" };
+        string[] testModes = { "--shots", "--nettest", "--boosttest", "--dualtest", "--phonetest", "--updatetest", "--dltest", "--remotetest", "--ctltest", "--battest", "--welcometest", "--widgetshots", "--panelshots", "--stresstest", "--scantest", "--aitest", "--chattest", "--themetest", "--backuptest", "--wallbench", "--walltest", "--walllive", "--walljobs", "--wallmake" };
         string? testMode = e.Args.FirstOrDefault(testModes.Contains);
         bool testRun = testMode != null;
         _testRun = testRun;
@@ -274,6 +278,7 @@ public partial class App : Application, IHudHost
         foreach (var leftover in new[] { "GameHUD.old.exe", "GameHUD.prev.exe" })
             try { File.Delete(Path.Combine(AppContext.BaseDirectory, leftover)); } catch { }
 
+        if (!testRun) RestoreNote = Backup.ApplyPending(Settings.Dir); // before anything reads those files
         _settings = Settings.Load();
         ApplyTheme();
         if (!testRun)
@@ -312,6 +317,8 @@ public partial class App : Application, IHudHost
             Balloon("⬇ خلص التحميل", title != null ? $"{title} خلص تحميلها على {store}." : $"التحميل على {store} خلص (أو وقف).", () => OpenPanel());
         };
 
+        _walls = new Wallpapers(_settings, a => Dispatcher.BeginInvoke(a)) { Quiet = testRun };
+
         _overlay = new OverlayWindow();
         _overlay.ApplyLook(_settings);
         HwndSource.FromHwnd(_overlay.Handle).AddHook(WndProc);
@@ -326,6 +333,16 @@ public partial class App : Application, IHudHost
 
         SetupTray();
         if (!testRun) ListenForShowRequests();
+        if (!testRun)
+        {
+            RegisterPowerSettingNotification(_overlay.Handle, DisplayState, 0);
+            Microsoft.Win32.SystemEvents.SessionSwitch += (_, x) =>
+            {
+                if (x.Reason == Microsoft.Win32.SessionSwitchReason.SessionLock) _walls.Locked(true);
+                else if (x.Reason == Microsoft.Win32.SessionSwitchReason.SessionUnlock) _walls.Locked(false);
+            };
+            _walls.Begin();
+        }
 
         // Normal priority: at Background priority a busy dispatcher can starve the timer and freeze the HUD.
         _timer = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromSeconds(1) };
@@ -429,17 +446,30 @@ public partial class App : Application, IHudHost
             Directory.CreateDirectory(dir);
             Settings.NoSave = true;
             if (e.Args.Contains("--light")) { _settings.Theme = "light"; ApplyTheme(); }
+            if (e.Args.Contains("--cpu")) RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
+            if (Environment.GetEnvironmentVariable("GAMEHUD_DEMOWALL") is { Length: > 0 } dw) _settings.Wall = System.Text.Json.JsonSerializer.Deserialize<WallSettings>(File.ReadAllText(dw))!.Clean();
+            if (Array.IndexOf(e.Args, "--theme") is > 0 and var th && th + 1 < e.Args.Length)
+            {
+                // Accent=#22C55E,Bg=#101010 — or "tint" at the end, for the rest to follow the main colour
+                MyColors.Clear();
+                foreach (var kv in e.Args[th + 1].Split(',')) { if (kv == "tint") TintFromAccent(); else if (kv == "demo") { _settings.MyThemes = new() { new() { Name = "أخضر الليل", Dark = Tint("#22C55E", true) }, new() { Name = "ثيم أبو مجد", Dark = Tint("#E11D48", true), Light = Tint("#BE123C", false) } }; _settings.ThemeUndo = new() { Dark = new() { ["Bg"] = "#101820" } }; } else SetThemeColor(kv.Split('=')[0], kv.Split('=')[1], false); }
+                ApplyTheme();
+            }
             var panel = new ControlPanel(this) { Left = -4000, Top = 40, ShowActivated = false };
+            if (Environment.GetEnvironmentVariable("GAMEHUD_LIVEPIC")?.Split('|') is { Length: 2 } lp) panel.LiveDemo(lp[0], lp[1]);
             panel.Show();
             var pages = e.Args[ps + 2].Split(',');
             if (pages.Contains("assistwin"))
             {
                 byte[]? shot = null; // no real screen in screenshots
-                var aw = new AssistantWindow(_settings, () => { }, IntPtr.Zero, "ELDEN RING NIGHTREIGN", "nightreign.exe", shot, false, () => { }) { Left = -3000 };
+                var aw = new AssistantWindow(_settings, () => { }, IntPtr.Zero, "ELDEN RING NIGHTREIGN", "nightreign.exe", AiChats.Load(Environment.GetEnvironmentVariable("GAMEHUD_DEMOGAME") ?? "", ""), shot, false, () => { }) { Left = -3000 };
                 aw.Show();
-                aw.Demo();
+                List<FrameworkElement> extra = new();
+                if (Environment.GetEnvironmentVariable("GAMEHUD_DEMOIMG") is { Length: > 0 } demo)
+                    extra = aw.DemoMarks(File.ReadAllBytes(demo), "روح على العلامة الصفرا المضيئة:\n- امشِ شرقاً عالجسر الخشبي.\nMARK: [462, 565, 513, 600] مؤشر المهمة الرئيسية\nMARK?: [572, 349, 610, 366] باب مقفل\nMAR");
+                else if (Environment.GetEnvironmentVariable("GAMEHUD_DEMOGAME") == null) aw.Demo();
                 var at2 = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-                at2.Tick += (_, _) => { at2.Stop(); SaveElementPng((FrameworkElement)aw.Content, Path.Combine(dir, "assistwin.png")); aw.Close(); if (pages.Length == 1) { panel.Close(); ExitApp(); } };
+                at2.Tick += (_, _) => { at2.Stop(); SaveElementPng((FrameworkElement)aw.Content, Path.Combine(dir, "assistwin.png")); for (int k = 0; k < extra.Count; k++) SaveElementPng(extra[k], Path.Combine(dir, $"assist-extra{k}.png")); aw.Close(); if (pages.Length == 1) { panel.Close(); ExitApp(); } };
                 at2.Start();
                 if (pages.Length == 1) return;
                 pages = pages.Where(x => x != "assistwin").ToArray();
@@ -451,11 +481,11 @@ public partial class App : Application, IHudHost
                 try
                 {
                     if (i > 0) SaveElementPng(pages[i - 1] switch { "gpu" or "gpu0" => panel.PageGpu, "widgets" => panel.PageWidgets, "library" => panel.PageLibrary, "board" => panel.PageBoard, "tools" => panel.PageTools,
-                        "home" => panel, "assist" => panel, "saves" => panel, "clean" => panel, "light" => panel, "general" => panel, "full" => panel, _ => panel.PageLook }, Path.Combine(dir, $"page-{pages[i - 1]}.png"));
+                        "home" => panel, "assist" => panel, "saves" => panel, "clean" => panel, "light" => panel, "general" => panel, "wall" => panel, "general-all" => panel.PageGeneral, "wall-all" => panel.PageWall, "full" => panel, _ => panel.PageLook }, Path.Combine(dir, $"page-{pages[i - 1]}.png"));
                     if (i < pages.Length)
                     {
                         if (pages[i] == "gpu0") { _settings.GpuSelected = 0; panel.ShowPage("apps"); }
-                        panel.ShowPage(pages[i] == "gpu0" ? "gpu" : pages[i]); i++; return;
+                        panel.ShowPage(pages[i] switch { "gpu0" => "gpu", "general-all" => "general", "wall-all" => "wall", var x => x }); i++; return;
                     }
                 }
                 catch (Exception ex) { File.WriteAllText(Path.Combine(dir, "error.txt"), ex.ToString()); }
@@ -466,6 +496,57 @@ public partial class App : Application, IHudHost
             t.Start();
             return;
         }
+        int wt = Array.IndexOf(e.Args, "--walltest");
+        if (wt >= 0 && wt + 1 < e.Args.Length)
+        {
+            _timer.Stop();
+            Settings.NoSave = true;
+            WallTest(e.Args[wt + 1]);
+            ExitApp();
+            return;
+        }
+        int makes = Array.IndexOf(e.Args, "--wallmake");
+        if (makes >= 0 && makes + 2 < e.Args.Length)
+        {
+            _timer.Stop();
+            Settings.NoSave = true;
+            WallMakes(e.Args[makes + 1], e.Args[(makes + 2)..]);
+            return;
+        }
+        int live = Array.FindIndex(e.Args, a => a is "--walllive" or "--walljobs");
+        if (live >= 0 && live + 2 < e.Args.Length)
+        {
+            _timer.Stop();
+            Settings.NoSave = true;
+            if (e.Args[live] == "--walllive") WallLive(e.Args[live + 1], e.Args[live + 2]); else WallJobs(e.Args[live + 1], e.Args[live + 2]);
+            return;
+        }
+        int wb = Array.IndexOf(e.Args, "--wallbench");
+        if (wb >= 0 && wb + 3 < e.Args.Length)
+        {
+            // --wallbench <out> <seconds> <video…>: what every card in this PC gets through. Nothing is shown.
+            _timer.Stop();
+            _ = Task.Run(() =>
+            {
+                using (var log = new StreamWriter(e.Args[wb + 1]) { AutoFlush = true })
+                {
+                    foreach (var g in Dx.Gpus()) log.WriteLine($"{g}  screen={(Dx.LuidOf(Native.MonitorFromWindow(IntPtr.Zero, 1)) == g.Luid)}");
+                    foreach (var file in e.Args[(wb + 3)..])
+                    {
+                        try { log.WriteLine(Path.GetFileName(file) + "  " + VideoFile.Read(file)); } catch (Exception ex) { log.WriteLine(Path.GetFileName(file) + "  " + ex.Message); continue; }
+                        foreach (var g in Dx.Gpus())
+                            try { var (fps, hw) = VideoFile.Measure(file, g.Luid, 2560, 1440, double.Parse(e.Args[wb + 2], System.Globalization.CultureInfo.InvariantCulture)); log.WriteLine($"    {g.Name}: {fps:0} fps {(hw ? "card" : "PROCESSOR")}"); }
+                            catch (Exception ex) { log.WriteLine($"    {g.Name}: {ex.GetType().Name} {ex.Message} 0x{ex.HResult:X8}"); }
+                    }
+                }
+                Dispatcher.Invoke(ExitApp);
+            });
+            return;
+        }
+        int bkt = Array.IndexOf(e.Args, "--backuptest");
+        if (bkt >= 0 && bkt + 1 < e.Args.Length) { _timer.Stop(); BackupTest(e.Args[bkt + 1]); ExitApp(); return; }
+        int tt = Array.IndexOf(e.Args, "--themetest");
+        if (tt >= 0 && tt + 1 < e.Args.Length) { _timer.Stop(); _ = ThemeTest(e.Args[tt + 1]); return; }
         int ws = Array.IndexOf(e.Args, "--widgetshots");
         if (ws >= 0 && ws + 1 < e.Args.Length)
         {
@@ -514,6 +595,8 @@ public partial class App : Application, IHudHost
         int dt = Array.IndexOf(e.Args, "--dualtest");
         if (dt >= 0 && dt + 1 < e.Args.Length) { DualTest(e.Args[dt + 1], dt + 2 < e.Args.Length && int.TryParse(e.Args[dt + 2], out var secs) ? secs : 60); return; }
 
+        int ch = Array.IndexOf(e.Args, "--chattest");
+        if (ch >= 0 && ch + 6 < e.Args.Length) { ChatTest(e.Args[ch + 1], e.Args[ch + 2], e.Args[ch + 3], e.Args[ch + 4], e.Args[ch + 5], e.Args[ch + 6]); return; }
         int at = Array.IndexOf(e.Args, "--aitest");
         if (at >= 0 && at + 3 < e.Args.Length) { AiTest(e.Args[at + 1], e.Args[at + 2], e.Args[at + 3], at + 4 < e.Args.Length ? e.Args[at + 4] : null); return; }
         int bt = Array.IndexOf(e.Args, "--boosttest");
@@ -536,7 +619,30 @@ public partial class App : Application, IHudHost
             _settings.Save();
             OpenPanel();
         }
-        else if (!silent) OpenPanel();
+        else if (!silent || RestoreNote != null) OpenPanel(RestoreNote != null ? "general" : null);
+    }
+
+    // ---------- Backup of GameHUD's own files ----------
+
+    /// <summary>What came of a restore at this start, for the page to show.</summary>
+    public string? RestoreNote { get; private set; }
+
+    public Task BackupTo(string file)
+    {
+        _settings.Save();
+        string board = _hw.BoardName ?? "", gpu = Hw.GpuName;
+        return Task.Run(() => Backup.Create(file, Settings.Dir, board, gpu));
+    }
+
+    public bool SameHardware(BackupInfo info) => info.Board != "" && info.Gpu is not ("" or "GPU") && info.Board == _hw.BoardName && info.Gpu == Hw.GpuName;
+
+    /// <summary>Restarts GameHUD, which puts the backup in place first.</summary>
+    public void RestoreFrom(string file, bool sameHardware)
+    {
+        _settings.Save();
+        Backup.Stage(file, Settings.Dir, sameHardware);
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, $"--wait-pid {Environment.ProcessId}") { UseShellExecute = true })?.Dispose();
+        ExitApp();
     }
 
     void ListenForShowRequests()
@@ -619,6 +725,8 @@ public partial class App : Application, IHudHost
         _fg = GameDetector.Detect(_settings, _etw);
         Step("game server");
         UpdateGameServer();
+        if (_fg.IsGame) _walls!.Tell(_fg.Pid, string.IsNullOrWhiteSpace(_fg.Title) ? _fg.ProcName : _fg.Title);
+        WallKeys();
         var net = _net.Latest;
         var hw = _hw.Latest;
 
@@ -783,25 +891,50 @@ public partial class App : Application, IHudHost
             bool own = pid == Environment.ProcessId;
             if (own) hwnd = IntPtr.Zero;
             string exe = "", name = "";
+            bool isGame = false;
             if (!own && pid != 0)
             {
                 exe = ProcessNames.Name((int)pid);
                 string? path = Native.ExePath((int)pid);
                 var lib = _saveLib;
                 var game = path == null ? null : lib?.FirstOrDefault(g => g.Dir.Length > 3 && path.StartsWith(g.Dir.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase));
+                isGame = game != null || _fg is { IsGame: true } g2 && g2.Pid == pid;
                 name = game?.Name ?? (_fg is { IsGame: true } f && f.Pid == pid && !string.IsNullOrWhiteSpace(f.Title) ? f.Title : Native.WindowText(hwnd).Trim());
             }
             if (name == "") name = exe != "" ? exe : "لعبة";
-            var (img, black) = await Task.Run(() => (GameAssistant.Capture(hwnd, out bool b), b));
-            var w = new AssistantWindow(_settings, () => _settings.Save(), hwnd, name, exe, img, black, () => OpenPanel("assist"));
-            w.Closed += (_, _) => { if (_assistant == w) _assistant = null; };
-            _assistant = w;
-            w.Show();
-            if (_settings.AiAutoAsk && GameAssistant.HasKey(_settings) && img != null && !black)
+            // Window titles of anything else (a browser…) change all the time: those chats go by the program's name.
+            string chatName = isGame || exe == "" ? name : exe;
+            bool black = false;
+            var (img, chat) = await Task.Run(() => (own ? null : GameAssistant.Capture(hwnd, out black), AiChats.Load(chatName, exe)));
+            var w = ShowAssistant(hwnd, name, exe, chat, img, black);
+            // Only a game's picture goes out without being asked for.
+            if (_settings.AiAutoAsk && isGame && GameAssistant.HasKey(_settings) && img != null && !black)
                 _ = w.Ask(AssistantWindow.Quick[0].Question);
         }
         catch (Exception ex) { Flash("المساعد ما زبط: " + ex.Message, 4); }
         finally { _assistantOpening = false; }
+    }
+
+    AssistantWindow ShowAssistant(IntPtr hwnd, string name, string exe, AiChat chat, byte[]? img, bool black)
+    {
+        var w = new AssistantWindow(_settings, () => _settings.Save(), hwnd, name, exe, chat, img, black, () => OpenPanel("assist"));
+        w.Closed += (_, _) => { if (_assistant == w) _assistant = null; };
+        _assistant = w;
+        w.Show();
+        return w;
+    }
+
+    /// <summary>A saved chat, opened from the control panel: no game, no screenshot.</summary>
+    public void OpenAssistantChat(string dir)
+    {
+        _assistant?.Close();
+        if (AiChats.Open(dir) is { } chat) ShowAssistant(IntPtr.Zero, chat.Game, chat.Exe, chat, null, false);
+    }
+
+    public void DeleteAssistantChat(string dir)
+    {
+        _assistant?.Close(); // it would write the chat back after its next answer
+        AiChats.Delete(dir);
     }
 
     void RememberGame(int pid)
@@ -1205,6 +1338,7 @@ public partial class App : Application, IHudHost
 
     IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
+        if (msg == 0x0218 && wParam == 0x8013 && Marshal.PtrToStructure<Guid>(lParam) == DisplayState) _walls?.ScreenPower(Marshal.ReadInt32(lParam, 20) != 0); // the display went off, or on
         if (msg != Native.WM_HOTKEY) return IntPtr.Zero;
         handled = true;
         switch (wParam.ToInt32())
@@ -1231,6 +1365,14 @@ public partial class App : Application, IHudHost
                 break;
             case HK_LAB:
                 Flash(LabToggle(), 4);
+                break;
+            case HK_WALL:
+                _settings.Wall.Paused = !_settings.Wall.Paused;
+                _settings.Save();
+                _walls!.Apply();
+                break;
+            case HK_WALLNEXT:
+                if (_walls!.Turn(true)) _walls.Apply();
                 break;
             case HK_AI:
                 ToggleAssistant();
@@ -1282,59 +1424,6 @@ public partial class App : Application, IHudHost
 
     // ---------- Control panel ----------
 
-    // ---------- Light / dark ----------
-
-    public static bool IsDark { get; private set; } = true;
-
-    static readonly Dictionary<string, (string Dark, string Light)> Palette = new()
-    {
-        ["Bg"] = ("#0F1115", "#F3F4F7"), ["Side"] = ("#13161B", "#E9EBF0"), ["Card"] = ("#171B21", "#FFFFFF"),
-        ["Card2"] = ("#1F242C", "#EEF0F4"), ["Hover"] = ("#272D37", "#E2E5EB"), ["Stroke"] = ("#262C35", "#D9DDE4"),
-        ["Text"] = ("#ECEEF2", "#14161B"), ["Dim"] = ("#8E97A6", "#5B6473"), ["Accent"] = ("#8B5CF6", "#7C3AED"),
-        ["Accent2"] = ("#22D3EE", "#0891B2"), ["Danger"] = ("#F43F5E", "#E11D48"), ["DangerSoft"] = ("#33F43F5E", "#1FE11D48"),
-        ["Warn"] = ("#FBBF24", "#B45309"),
-    };
-
-    /// <summary>Puts the theme's colours into the app's resources (the panel's styles pick them up live).</summary>
-    void ApplyTheme()
-    {
-        IsDark = _settings.Theme switch { "light" => false, "auto" => WindowsUsesDark(), _ => true };
-        foreach (var (key, (dark, light)) in Palette)
-        {
-            var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(IsDark ? dark : light));
-            b.Freeze();
-            // Into Theme.xaml's own dictionary, where the styles live, so their DynamicResource follows.
-            var theme = Resources.MergedDictionaries.FirstOrDefault(d => d.Contains("Bg")) ?? Resources;
-            theme[key] = b;
-        }
-    }
-
-    static bool WindowsUsesDark()
-    {
-        try { return Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")?.GetValue("AppsUseLightTheme") is not int v || v == 0; }
-        catch { return true; }
-    }
-
-    public void SetTheme(string theme)
-    {
-        _settings.Theme = theme;
-        _settings.Save();
-        ApplyTheme();
-        // Pages are built in code from the colours of the moment: reopen the panel where it was.
-        if (_panel != null && _panel.IsLoaded)
-        {
-            string page = _panel.CurrentPage;
-            var bounds = new Rect(_panel.Left, _panel.Top, _panel.Width, _panel.Height);
-            var state = _panel.WindowState;
-            _panel.Close();
-            _panel = new ControlPanel(this) { WindowStartupLocation = WindowStartupLocation.Manual, Left = bounds.Left, Top = bounds.Top, Width = bounds.Width, Height = bounds.Height };
-            _panel.Closed += (_, _) => { _panel = null; Tick(); };
-            _panel.Show();
-            _panel.WindowState = state;
-            _panel.ShowPage(page);
-        }
-    }
-
     void OpenPanel(string? page = null)
     {
         if (_panel == null || !_panel.IsLoaded)
@@ -1385,6 +1474,12 @@ public partial class App : Application, IHudHost
         menu.Items.Add(Item("دايماً ظاهر", () => SetMode(DisplayMode.Always), _settings.Mode == DisplayMode.Always));
         menu.Items.Add(Item("مخفي", () => SetMode(DisplayMode.Off), _settings.Mode == DisplayMode.Off));
         menu.Items.Add(new Forms.ToolStripSeparator());
+        if (_settings.Wall.On)
+        {
+            menu.Items.Add(Item("وقّف الخلفية المتحركة", () => { _settings.Wall.Paused = !_settings.Wall.Paused; _settings.Save(); _walls!.Apply(); }, _settings.Wall.Paused));
+            if (_settings.Wall.Items.Count > 1) menu.Items.Add(Item("الخلفية التالية", () => { if (_walls!.Turn(true)) _walls.Apply(); }));
+            menu.Items.Add(new Forms.ToolStripSeparator());
+        }
         menu.Items.Add(Item("إيقاف كل التنبيهات", () =>
         {
             _settings.AlertsOff = !_settings.AlertsOff;
@@ -1460,6 +1555,9 @@ public partial class App : Application, IHudHost
         catch { return -1; }
     }
 
+    public static void Note(Exception ex) => Log(ex);
+
+    static readonly object LogGate = new();
     static void Log(Exception? ex)
     {
         try
@@ -1468,7 +1566,7 @@ public partial class App : Application, IHudHost
             Directory.CreateDirectory(dir);
             var file = new FileInfo(Path.Combine(dir, "error.log"));
             if (file.Exists && file.Length > 1024 * 1024) file.Delete(); // keep it small
-            File.AppendAllText(file.FullName, $"[{DateTime.Now:u}] {ex}\n\n");
+            lock (LogGate) File.AppendAllText(file.FullName, $"[{DateTime.Now:u}] {ex}\n\n");
         }
         catch { }
     }
@@ -1897,13 +1995,16 @@ public partial class App : Application, IHudHost
     async void AiTest(string outFile, string game, string question, string? imagePath)
     {
         var log = new StringBuilder();
-        void L(string x) { log.AppendLine(x); File.WriteAllText(outFile, log.ToString()); }
+        void L(string x) { lock (log) { log.AppendLine(x); File.WriteAllText(outFile, log.ToString()); } }
         try
         {
             Settings.NoSave = true;
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(120));
+            GameAssistant.Trace = L;
+            if (Environment.GetEnvironmentVariable("GAMEHUD_AIMODEL") is { Length: > 0 } force) { _settings.AiAutoModel = false; _settings.AiModel = force; }
+            L("models: " + string.Join(", ", await GameAssistant.Models(_settings)));
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(180));
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            string? host = await GameAssistant.FindWiki(_settings, game, "", cts.Token);
+            string? host = game == "-" ? null : await GameAssistant.FindWiki(_settings, game, "", cts.Token);
             L($"wiki: {host ?? "(none)"} in {sw.ElapsedMilliseconds} ms");
             if (host != null)
             {
@@ -1913,18 +2014,66 @@ public partial class App : Application, IHudHost
                 if (text != null) L(text.Length > 1500 ? text[..1500] + " …" : text);
             }
             sw.Restart();
-            var (img, black) = imagePath != null ? (File.ReadAllBytes(imagePath), false) : (GameAssistant.Capture(IntPtr.Zero, out bool b), b);
-            L($"capture: {(img?.Length ?? 0) / 1024} KB black={black} in {sw.ElapsedMilliseconds} ms");
+            var (img, black) = imagePath != null ? (File.ReadAllBytes(imagePath), false) : ((byte[]?)null, false); // never the real screen: it would be sent
+            L($"image: {(img?.Length ?? 0) / 1024} KB black={black} in {sw.ElapsedMilliseconds} ms");
             if (!GameAssistant.HasKey(_settings)) { L("no key saved: skipping Gemini"); return; }
             sw.Restart();
-            var chat = new List<AiTurn> { new() { User = true, Text = question, Image = img } };
-            long first = -1;
-            string answer = await GameAssistant.Ask(_settings, game, "", chat, "explain",
-                t => { if (first < 0) first = sw.ElapsedMilliseconds; }, st => L("status: " + st), cts.Token);
-            L($"model: {GameAssistant.ModelInUse} first text {first} ms, total {sw.ElapsedMilliseconds} ms");
-            L("answer:\n" + answer);
+            // Several questions separated by | are asked side by side.
+            await Task.WhenAll(question.Split('|').Select(async q =>
+            {
+                var chat = new List<AiTurn> { new() { User = true, Text = q, Image = img } };
+                long first = -1;
+                var seen = new StringBuilder(); // what the chat window would show while it's written
+                try
+                {
+                    string answer = await GameAssistant.Ask(_settings, game, "", chat, "explain",
+                        t => { if (first < 0) first = sw.ElapsedMilliseconds; if (t == GameAssistant.StartOver) seen.Clear(); else seen.Append(t); }, st => L("status: " + st), cts.Token);
+                    if (seen.ToString() != answer) L($"MISMATCH: streamed '{seen}'");
+                    L($"model: {GameAssistant.ModelInUse} first text {first} ms, total {sw.ElapsedMilliseconds} ms\nQ: {q}\nanswer:\n{answer}\n----");
+                }
+                catch (Exception ex) { L($"Q: {q}\nERROR: {ex.Message}\n----"); }
+            }));
         }
         catch (Exception ex) { L("ERROR: " + ex.Message); }
+        finally { ExitApp(); }
+    }
+
+    /// <summary>
+    /// --chattest &lt;out&gt; &lt;game&gt; &lt;a.jpg&gt; &lt;question&gt; &lt;b.jpg&gt; &lt;question&gt;: asks, saves, reads the chat back from disk as after
+    /// a restart, and asks again with another picture. Needs GAMEHUD_CHATS, so the real chats aren't touched.
+    /// </summary>
+    async void ChatTest(string outFile, string game, string imgA, string askA, string imgB, string askB)
+    {
+        var log = new StringBuilder();
+        void L(string x) { lock (log) { log.AppendLine(x); File.WriteAllText(outFile, log.ToString()); } }
+        try
+        {
+            if (AiChats.TestRoot == null) { L("GAMEHUD_CHATS isn't set"); return; }
+            Settings.NoSave = true;
+            GameAssistant.Trace = x => { if (!x.StartsWith("  data")) L(x); };
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(100));
+            foreach (var (img, ask) in new[] { (imgA, askA), (imgB, askB) })
+            {
+                var chat = AiChats.Load(game, "test.exe");
+                L($"loaded {chat.Turns.Count} lines from {Path.GetFileName(chat.Dir)}");
+                chat.Turns.Add(new AiTurn { User = true, Text = ask, Image = img == "-" ? null : File.ReadAllBytes(img) });
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                string answer = await GameAssistant.Ask(_settings, game, "", chat.Turns, "explain", _ => { }, st => L("status: " + st), cts.Token);
+                var (text, marks) = GameAssistant.SplitMarks(answer);
+                chat.Turns.Add(new AiTurn { Text = text, Marks = marks.Count > 0 ? marks : null, Model = GameAssistant.ModelInUse });
+                L($"saved: {AiChats.Save(chat, chat.Turns) ?? "ok"}  ({sw.ElapsedMilliseconds} ms, {GameAssistant.ModelInUse})\nQ: {ask}\nA: {text}\nmarks: {string.Join(" ; ", marks)}\n----");
+            }
+            // Deleting takes that game's chat only, and nothing outside the chats folder.
+            var other = AiChats.Load("Other: Game?", "other.exe");
+            other.Turns.Add(new AiTurn { User = true, Text = "x" });
+            AiChats.Save(other, other.Turns);
+            L("chats: " + string.Join(", ", AiChats.List().Select(c => $"{c.Game} {c.Questions}q {c.Size / 1024}KB")));
+            L("same program, new title → " + AiChats.Load(game + " v1.2", "test.exe").Game);
+            AiChats.Delete(other.Dir);
+            AiChats.Delete(Path.GetDirectoryName(AiChats.Root)!);
+            L("after delete: " + string.Join(", ", AiChats.List().Select(c => $"{c.Game} {c.Questions}q")));
+        }
+        catch (Exception ex) { L("ERROR: " + ex); }
         finally { ExitApp(); }
     }
 
@@ -1953,6 +2102,25 @@ public partial class App : Application, IHudHost
         try { pad.Kill(); game.Kill(); } catch { }
         File.WriteAllText(Path.Combine(dir, "boosttest.txt"), log.ToString());
         ExitApp();
+    }
+
+    // ---------- Live wallpapers ----------
+
+    [DllImport("user32.dll")] static extern IntPtr RegisterPowerSettingNotification(IntPtr hwnd, in Guid what, uint flags);
+    static readonly Guid DisplayState = new("6fe69556-704a-47a0-8f24-c28d936fda47");
+
+    /// <summary>Their two keys are taken from other programs only while there is a wallpaper.</summary>
+    void WallKeys()
+    {
+        bool want = _settings.Wall.On && !_testRun;
+        if (want == _wallKeys || _overlay == null) return;
+        _wallKeys = want;
+        if (want)
+        {
+            Native.RegisterHotKey(_overlay.Handle, HK_WALL, Native.MOD_CONTROL | Native.MOD_SHIFT | Native.MOD_NOREPEAT, 0x78);     // F9
+            Native.RegisterHotKey(_overlay.Handle, HK_WALLNEXT, Native.MOD_CONTROL | Native.MOD_SHIFT | Native.MOD_NOREPEAT, 0x79); // F10
+        }
+        else foreach (var id in new[] { HK_WALL, HK_WALLNEXT }) Native.UnregisterHotKey(_overlay.Handle, id);
     }
 
     // ---------- Exit ----------
@@ -1994,9 +2162,10 @@ public partial class App : Application, IHudHost
         _timer?.Stop();
         try { _panel?.Close(); } catch { }
         if (_overlay != null)
-            foreach (var id in new[] { HK_MODE, HK_DETAILS, HK_GAME, HK_LAYOUT, HK_PANEL, HK_LAB })
+            foreach (var id in new[] { HK_MODE, HK_DETAILS, HK_GAME, HK_LAYOUT, HK_PANEL, HK_LAB, HK_AI, HK_WALL, HK_WALLNEXT })
                 Native.UnregisterHotKey(_overlay.Handle, id);
         if (_tray != null) { _tray.Visible = false; _tray.Dispose(); }
+        try { _walls?.Dispose(); } catch { }      // the desktop gets Windows' own picture back
         try { _boost?.End(); } catch { }          // never leave apps frozen
         try { _sessions?.Finish(); } catch { }    // keep the session in the history
         try { _dual?.Stop(); } catch { }          // give Windows its proxy settings back
@@ -2026,11 +2195,12 @@ public partial class App : Application, IHudHost
 /// <summary>Dark, roomy tray menu that matches the control panel.</summary>
 sealed class DarkMenuRenderer : Forms.ToolStripProfessionalRenderer
 {
-    static readonly Drawing.Color Bg = Drawing.Color.FromArgb(0x1A, 0x1D, 0x23);
-    static readonly Drawing.Color Hover = Drawing.Color.FromArgb(0x2A, 0x2F, 0x3A);
-    static readonly Drawing.Color Line = Drawing.Color.FromArgb(0x2C, 0x31, 0x3B);
-    static readonly Drawing.Color Text = Drawing.Color.FromArgb(0xEC, 0xEE, 0xF2);
-    static readonly Drawing.Color Accent = Drawing.Color.FromArgb(0x8B, 0x5C, 0xF6);
+    static Drawing.Color Of(string key) { var c = App.Shade(key); return Drawing.Color.FromArgb(c.R, c.G, c.B); }
+    static Drawing.Color Bg => Of("Card");
+    static Drawing.Color Hover => Of("Hover");
+    static Drawing.Color Line => Of("Stroke");
+    static Drawing.Color Text => Of("Text");
+    static Drawing.Color Accent => Of("Accent");
 
     public DarkMenuRenderer() : base(new DarkColors()) { RoundedEdges = true; }
 
@@ -2062,7 +2232,7 @@ sealed class DarkMenuRenderer : Forms.ToolStripProfessionalRenderer
 
     protected override void OnRenderItemText(Forms.ToolStripItemTextRenderEventArgs e)
     {
-        e.TextColor = e.Item.Enabled ? Text : Drawing.Color.FromArgb(0x8E, 0x97, 0xA6);
+        e.TextColor = e.Item.Enabled ? Text : Of("Dim");
         base.OnRenderItemText(e);
     }
 

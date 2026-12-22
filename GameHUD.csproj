@@ -2,9 +2,11 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <StartupObject>GameHUD.Program</StartupObject>
     <TargetFramework>net8.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -25,6 +27,8 @@
   <ItemGroup>
     <Resource Include="Assets/app.ico" />
     <Resource Include="Assets/icon-256.png" />
+    <Resource Include="Assets/scenes/*.jpg" />
+    <EmbeddedResource Include="Scenes/*.hlsl" LogicalName="scene/%(Filename)%(Extension)" />
     <None Remove="tools/**" />
   </ItemGroup>
 
