@@ -71,6 +71,15 @@ float rider(float2 u, float t)
     return min(d, bone(v, float2(0.555, 1.19), float2(0.96, 1.085), 0.005, 0.005).x);
 }
 
+float soil(float2 p, float ridge) // earth in low light from behind: every bump has a bright back
+{
+    float depth = ridge - p.y;
+    float2 q = float2(p.x * 7 / (1 + depth * 1.5), log(depth + 0.06) * 6.5);
+    float a = 0, w = 0.62;
+    [loop] for (int i = 0; i < 4; i++) { a += w * (noise2(q) - noise2(q + float2(0, 0.24))); q = mul(Twist, q) + 5; w *= 0.66; }
+    return sat(0.16 + 1.9 * a);
+}
+
 float3 scene(float2 p, float t)
 {
     float3 c = heaven(p, t);
@@ -115,12 +124,15 @@ float3 scene(float2 p, float t)
         float d = r.z > 0.45 ? cactus(q, 0.10 + 0.55 * z, r) : length(q * float2(1, 1.7)) - 0.045 * (0.5 + 2 * z) + 0.016 * noise2(q * 55 + j);
         c = lerp(c, lerp(float3(0.44, 0.105, 0.075), float3(0.045, 0.012, 0.022), sat(z * 3)) + float3(1.6, 0.55, 0.12) * smoothstep(-0.006, 0, d) * 0.30 * step(0, (Sun.x - x) * q.x + 0.0), smoothstep(0.002, -0.002, d));
     }
-    float blow = drift(float2(p.x * 1.5, p.y * 3.6) + 4, float2(1.7, 0), t, 5);
-    c = lerp(c, float3(1.25, 0.42, 0.13), sat(blow + 0.25) * exp(-sq((p.y + 0.36) * 6.5)) * 0.60);
+    float blow = drift(float2(p.x * 1.5, p.y * 3.6) + 4, float2(3.4, 0), t, 5);
+    c = lerp(c, float3(1.45, 0.50, 0.15), sat(blow * 1.3 + 0.28) * exp(-sq((p.y + 0.37) * 5.6)) * 0.72);
 
     // the ridge in front, with the rider
     float ridge = -0.70 + 0.17 * exp(-sq((p.x - 0.80) * 1.15)) + 0.022 * noise1(p.x * 6 + 2) + 0.006 * noise1(p.x * 33) - 0.10 * smoothstep(-0.2, -1.8, p.x);
     float d = p.y - ridge;
+    d = min(d, tufts(p, ridge, 0.0100, 0.125, 19, t, 1.0));
+    d = min(d, length((float2(p.x + 0.93, p.y - ridge - 0.012)) * float2(1, 1.5)) - 0.052 + 0.016 * noise2(p * 24));
+    d = min(d, length((float2(p.x + 0.83, p.y - ridge - 0.002)) * float2(1, 1.4)) - 0.030 + 0.010 * noise2(p * 31));
     [loop] for (int g = -4; g <= 4; g++) // dry grass
     {
         int id = (int)floor(p.x / 0.012) + g;
@@ -134,7 +146,7 @@ float3 scene(float2 p, float t)
     float m = 9;
     if (u.x > -0.7 && u.x < 1.3 && u.y > -0.1 && u.y < 1.9) m = rider(u, t) * 0.40;
     float dark = min(d, m);
-    float3 col = float3(0.012, 0.0035, 0.007) + float3(0.05, 0.012, 0.008) * sat(0.4 + noise2(p * float2(9, 22))) * smoothstep(0.0, -0.28, d) * 0.6;
+    float3 col = float3(0.012, 0.0035, 0.007) + float3(0.30, 0.080, 0.030) * soil(p, ridge) * exp(min(0, p.y - ridge) * 6.5) * exp(-abs(p.x - Sun.x) * 0.55);
     col += float3(2.4, 0.85, 0.20) * smoothstep(-0.0065, -0.0005, dark) * (m < d ? smoothstep(0.75, -0.25, u.x - 0.25 * u.y) * 0.55 : 0.16);
     c = lerp(c, col, smoothstep(0.0018, -0.0018, dark));
     // dust in the light

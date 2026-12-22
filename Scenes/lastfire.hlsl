@@ -93,6 +93,15 @@ float3 flame(float2 p, float t)
     return lerp(float3(2.6, 0.42, 0.04), float3(6.5, 3.6, 0.95), smoothstep(0.25, 1.0, body)) * f;
 }
 
+float bumps(float2 p) // ash and rubble, lit from the fire
+{
+    float near_ = max(-0.62 - p.y, 0.0) + 0.05;
+    float2 q = float2(p.x * 1.15 / (near_ + 0.16), log(near_) * 5.5), way = normalize(float2((Hearth.x - p.x) * 1.4, 0.55)) * 0.22;
+    float a = 0, w = 0.62;
+    [loop] for (int i = 0; i < 4; i++) { a += w * (noise2(q) - noise2(q + way)); q = mul(Twist, q) + 3; w *= 0.68; }
+    return sat(0.34 + 1.75 * a);
+}
+
 float3 scene(float2 p, float t)
 {
     float3 c = heaven(p, t);
@@ -103,6 +112,15 @@ float3 scene(float2 p, float t)
         float d = min(city(float2(p.x + k * 2.31 + 0.2, p.y - base), cell, 120 + k), p.y - base - 0.05 * noise1(p.x * 3 + k * 5));
         float3 col = lerp(float3(0.235, 0.125, 0.070), float3(0.016, 0.011, 0.013), pow(f, 0.6));
         col *= 0.82 + 0.32 * noise2(p * float2(40, 13) / (0.5 + f));
+        float2 brick = (p - float2(0, base)) * float2(1, 1) / (cell * 0.030); // rows of stone
+        brick.x = brick.x * 0.55 + 0.5 * wrap((int)floor(brick.y), 2);
+        col *= 1 + (0.30 * (rnd(int2((int)floor(brick.x), (int)floor(brick.y) + k * 77)) - 0.5) - 0.30 * smoothstep(0.12, 0.04, min(frac(brick.y), frac(brick.x)))) * smoothstep(0.004, 0.012, -d) * smoothstep(0.0, 0.7, f + 0.2);
+        // someone's still there: a few small windows
+        int2 wi = (int2)floor(float2(p.x, p.y - base) / float2(cell * 0.115, cell * 0.170));
+        float2 wq = (frac(float2(p.x, p.y - base) / float2(cell * 0.115, cell * 0.170)) - 0.5) * float2(cell * 0.115, cell * 0.170);
+        float3 wr = rnd3(int2(wi.x + k * 50, wi.y + 900));
+        float pane = max(abs(wq.x) - cell * 0.0085, abs(wq.y) - cell * 0.019 + 1.2 * abs(wq.x) * step(0, wq.y));
+        if (wr.x < 0.075 && d < -cell * 0.022) col += float3(2.7, 1.05, 0.25) * smoothstep(0.0016, -0.0016, pane) * (0.72 + 0.28 * noise3(float3(wr.y * 90, 0.5, t * 40), 40)) + float3(0.55, 0.19, 0.04) * sq(sat(1 - length(wq) / (cell * 0.055))) * 0.34;
         col += float3(1.3, 0.55, 0.18) * smoothstep(-0.005, 0, d) * exp(-length(p - Dark) * 1.4) * (0.55 - 0.3 * f);
         float mist = drift(float2(p.x * 1.1 + k * 4.7, p.y * 2.9), float2(0.5 * (k % 2 ? 1 : -1), 0), t, 5);
         col = lerp(col, lerp(float3(0.40, 0.205, 0.095), float3(0.075, 0.048, 0.042), f), sat(smoothstep(0.42, -0.10, p.y - base + 0.22 * mist) * (0.92 - 0.42 * f)));
@@ -121,8 +139,8 @@ float3 scene(float2 p, float t)
     }
     float2 h = p - Hearth;
     float glow = exp(-length(h * float2(0.85, 1.25)) * 3.4) * beat;
-    float3 soil = float3(0.010, 0.0075, 0.008) * (1 + 0.9 * noise2(p * float2(14, 34)));
-    soil += float3(1.9, 0.62, 0.13) * glow * (0.26 + 0.20 * noise2(p * float2(17, 44)) + 0.12 * noise2(p * float2(50, 90))) * smoothstep(0.0, -0.05, d);
+    float3 soil = float3(0.010, 0.0075, 0.008) * (0.6 + 1.5 * bumps(p));
+    soil += float3(1.9, 0.62, 0.13) * glow * (0.06 + 0.62 * bumps(p)) * smoothstep(0.0, -0.05, d);
     soil += float3(0.55, 0.23, 0.08) * smoothstep(-0.006, 0, d) * 0.22 * exp(-abs(p.x - Dark.x));
     c = lerp(c, soil, smoothstep(0.0022, -0.0022, d));
     c += float3(1.7, 0.52, 0.10) * exp(-length(h - float2(0, 0.08)) * 5.2) * 0.34 * beat;

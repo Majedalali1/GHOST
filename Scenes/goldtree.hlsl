@@ -16,14 +16,14 @@ float2 boughs(float2 p, float t) // the tree: distance to its wood, and how far 
     [loop] for (int i = 0; i < 7; i++)
     {
         float side = q.x < 0 ? -1 : 1;
-        float a = 0.52 + 0.10 * i % 3 + 0.17 * noise1(i * 7.3 + side * 3.1) + 0.012 * wave(t, 2 + i % 3, i * 0.21);
+        float a = 0.34 + 0.09 * (i % 3) + 0.42 * noise1(i * 7.3 + side * 3.1 + floor(q.y * 3) * 1.7) + 0.012 * wave(t, 2 + i % 3, i * 0.21);
         q.x = abs(q.x);
         q = mul(turn(a), q);
-        q += 0.016 * float2(noise2(q * 9 + i * 5 + side), 0);
+        q += 0.030 * float2(noise2(q * 7 + i * 5 + side), 0);
         float2 b = bone(q, 0, float2(0, size), w, w * 0.62);
         if (b.x < d) { d = b.x; out_ = i + b.y; }
         q.y -= size * 0.93;
-        size *= 0.74; w *= 0.60;
+        size *= 0.77; w *= 0.57;
     }
     return float2(d * 0.98, out_);
 }
@@ -87,6 +87,21 @@ float ruins(float2 p, int seed) // walls, arches and towers in a row
     return d;
 }
 
+float2 hem(int i, float t) // the outline of the cape: down its left side, along the torn end, up the other side
+{
+    float k = i < 5 ? 0 : i > 12 ? 1 : (i - 4) / 9.0, l = i < 5 ? i / 4.0 : i > 12 ? (17 - i) / 5.0 : 1;
+    float2 o = float2(-0.05 - 0.08 * (1 - k) * 0.4, 0.86 - 0.05 * (1 - k)) + float2(-0.40 * l * (1.25 - 0.95 * k), -l * (0.36 + 0.42 * k));
+    if (i > 4 && i < 13) o += float2(-0.035, -0.045) * (i % 2 ? 1 : -0.4) * (0.6 + 0.8 * rnd(int2(i, 77)));
+    return o + l * l * float2(0.016, 0.060) * (wave(t, 4, 0.42 * k - 0.45 * l) + 0.45 * wave(t, 9, 0.7 * k - 0.8 * l));
+}
+float stone(float2 p) // cracked rock with the light from the upper right
+{
+    float2 q = p * float2(6.0, 8.5) + 0.22 * noise2(p * 3) + 4;
+    float a = 0, w = 0.6;
+    [loop] for (int i = 0; i < 4; i++) { float n = noise2(q), m = noise2(q - float2(0.10, 0.14)); a += w * (1.6 * (n - m) + 0.55 * smoothstep(0.07, 0.0, abs(n)) * -0.55); q = mul(Twist, q) + 9; w *= 0.62; }
+    return sat(0.42 + 1.5 * a);
+}
+
 float3 scene(float2 p, float t)
 {
     float3 c = early(0, p), ray = early(1, p);
@@ -96,8 +111,11 @@ float3 scene(float2 p, float t)
     float shine = 0.85 + 0.15 * wave(t, 2, p.y * 0.5);
     float3 gold = lerp(float3(1.7, 0.72, 0.10), float3(3.2, 2.2, 0.85), smoothstep(0.75, 0.05, length((p - Foot - float2(0, 0.80)) * float2(0.8, 1.2))));
     float tuft = 0.5 + 0.5 * noise2(p * 26 + 0.5 * float2(wave(t, 3, p.x), wave(t, 4, p.y))), small = 0.5 + 0.5 * noise2(p * 61 + 0.7 * wave(t, 5, p.x * 0.7));
-    c = lerp(c, gold * (0.30 + 0.95 * tuft * small + 0.35 * tuft) * shine, cr * smoothstep(0.10, 0.55, tuft * 0.6 + small * 0.4 + cr * 0.32) * 0.88);
-    c += float3(3.0, 2.15, 0.90) * shine * (smoothstep(0.0025, -0.0035, b.x) * (0.62 + 0.38 * noise2(float2(p.x * 75 + 2 * noise2(p * 9), p.y * 7))) * (1.05 - 0.10 * b.y) + 0.20 * exp(-max(b.x, 0) * 46) * exp(-b.y * 0.25));
+    float heap = noise2(p * 7.5 + 2) + 0.5 * noise2(p * 15 + 7), heap2 = noise2((p + float2(0.02, 0.035)) * 7.5 + 2) + 0.5 * noise2((p + float2(0.02, 0.035)) * 15 + 7); // clumps, lit from inside and above
+    float leafy = cr * smoothstep(0.02, 0.50, tuft * 0.5 + small * 0.4 + cr * 0.45 + heap * 0.30);
+    float3 leafs = gold * (0.22 + 0.80 * tuft * small + 0.30 * tuft) * (0.95 + 0.95 * clamp(heap - heap2, -0.7, 0.9)) * shine;
+    c = lerp(c, leafs, leafy * 0.90);
+    c += float3(3.0, 2.15, 0.90) * shine * (smoothstep(0.0025, -0.0035, b.x) * (0.62 + 0.38 * noise2(float2(p.x * 75 + 2 * noise2(p * 9), p.y * 7))) * max(0.10, 1.05 - 0.17 * b.y) + 0.20 * exp(-max(b.x, 0) * 46) * exp(-b.y * 0.40)) * (1 - 0.62 * leafy * smoothstep(0.4, 1.4, b.y));
     c += float3(1.25, 0.92, 0.36) * ray * 0.62;
 
     // the lands: rows of hills with ruins on them, mist between
@@ -132,8 +150,25 @@ float3 scene(float2 p, float t)
     float2 sw = bone(u, float2(0.20, 0.52), float2(0.37, 0.02), 0.011, 0.006);
     man = min(man, min(sw.x, bone(u, float2(0.165, 0.475), float2(0.262, 0.508), 0.009, 0.009).x) * 0.50);
     man = min(man, bone(u, float2(0.02, 0.985), float2(-0.075 + 0.012 * wave(t, 5, 0), 0.90 + 0.01 * wave(t, 6, 0.3)), 0.020, 0.004).x * 0.50);   // the plume
+    // a cape, blown to the left
+    float cape = 9;
+    if (u.x > -1.0 && u.x < 0.2 && u.y > -0.2 && u.y < 1.1)
+    {
+        bool in_ = false;
+        float2 e = hem(17, t);
+        [loop] for (int ci = 0; ci < 18; ci++)
+        {
+            float2 n = hem(ci, t), g = e - n, w = u - n, q = w - g * sat(dot(w, g) / dot(g, g));
+            cape = min(cape, dot(q, q));
+            if ((n.y > u.y) != (e.y > u.y) && u.x < g.x * (u.y - n.y) / g.y + n.x) in_ = !in_;
+            e = n;
+        }
+        cape = in_ ? -sqrt(cape) : sqrt(cape);
+    }
+    man = min(man, cape * 0.50);
+    rock = min(rock, tufts(p, p.y - rock, 0.0105, 0.105, 23, t, 0.9));
     float dark = min(rock, man);
-    float3 col = float3(0.004, 0.007, 0.007) + float3(0.055, 0.050, 0.026) * sat(0.5 + 0.8 * noise2(p * float2(13, 30))) * step(rock, man) * smoothstep(-0.30, 0.02, -rock) ;
+    float3 col = float3(0.004, 0.007, 0.007) + float3(0.115, 0.098, 0.042) * stone(p) * step(rock, man) * exp(rock * 4.2);
     col += float3(1.5, 1.05, 0.36) * smoothstep(-0.010, -0.001, dark) * (0.16 + 0.55 * sat(noise2(p * 9 + 2) + 0.4)) * smoothstep(-1.75, -0.6, p.x) * (man < rock ? smoothstep(-0.10, 0.12, u.x) * smoothstep(0.02, 0.30, u.y) * 0.9 + 0.04 : 0.8);
     c = lerp(c, col, smoothstep(0.0020, -0.0020, dark));
     c = leaf(c, p, t, 0.34, float3(1.7, 0.75, 0.10), float3(3.0, 1.95, 0.5), 0.55);

@@ -25,6 +25,7 @@ float3 rnd3(int2 n) { uint h = H(n); return float3(U(h), U(H(h + 1u)), U(H(h + 2
 int wrap(int a, int n) { int r = a % n; return r < 0 ? r + n : r; }
 
 float sq(float x) { return x * x; }
+float pick(float3 v, int i) { return i == 0 ? v.x : i == 1 ? v.y : v.z; }
 float sat(float x) { return saturate(x); }
 float2x2 turn(float a) { float s = sin(a), c = cos(a); return float2x2(c, -s, s, c); }
 float wave(float t, int n, float at) { return sin(TAU * (n * t + at)); }          // n whole swings per loop
@@ -64,6 +65,23 @@ float2 bone(float2 p, float2 a, float2 b, float r0, float r1) { float2 q = p - a
 float blend(float a, float b, float k) { float h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k * 0.25; }
 // The outline of a figure: distance to it, below 0 inside.
 #define SHAPE(name, N) float name(float2 p) { float d = 1e9; bool in_ = false; [loop] for (int i = 0, j = N - 1; i < N; j = i++) { float2 a = name##_[i], b = name##_[j], e = b - a, w = p - a; float2 q = w - e * saturate(dot(w, e) / dot(e, e)); d = min(d, dot(q, q)); if ((a.y > p.y) != (b.y > p.y) && p.x < e.x * (p.y - a.y) / e.y + a.x) in_ = !in_; } return in_ ? -sqrt(d) : sqrt(d); }
+
+// Blades of grass on a line at height `ground`: below 0 inside.
+float tufts(float2 p, float ground, float w, float tall, int seed, float t, float wind)
+{
+    float d = 9;
+    int k = (int)floor(p.x / w);
+    if (p.y > ground + tall * 1.35 || p.y < ground - 0.03) return d;
+    [loop] for (int g = -5; g <= 5; g++)
+    {
+        int id = k + g;
+        float3 r = rnd3(int2(id, seed));
+        float clump = smoothstep(0.38, 0.80, noise1(id * w * 6.5 + seed)), h = tall * (0.30 + 0.95 * r.x * r.x) * clump, y = (p.y - ground) / max(h, 1e-3);
+        if (y > 1 || clump <= 0) continue;
+        d = min(d, abs(p.x - (id + r.y) * w - ((r.z - 0.5) * 1.1 + wind * (0.35 + 0.65 * wave(t, 3, p.x * 0.5) * 0.6 + 0.16 * wave(t, 8, r.y))) * h * y * abs(y)) - w * 0.20 * (1 - y));
+    }
+    return d;
+}
 
 // Specks in the air, one per cell: the way from the nearest one; r = its own three numbers. rows > 0 falls, < 0 rises.
 float2 fleck(float2 p, float t, float lean, float cell, int rows, int seed, out float3 r)
@@ -105,7 +123,7 @@ float3 sparks(float2 p, float t, float2 from, float wide, float many) // rise fr
         float2 d = fleck(q, t, -0.20 + 0.09 * i, 0.30 / far, -(9 + 4 * i), 40 + i, r);
         float2 s = (p - from) / float2(wide * (0.35 + max(0, p.y - from.y) * 0.9), 1.35);
         float size = (0.0018 + 0.0048 * r.x * r.x * r.x) / (0.75 + 0.2 * far), on = step(r.z, many * exp(-dot(s, s))) * (0.55 + 0.45 * wave(t, 30 + (int)(r.y * 40), r.x)), e = length(d * float2(1, 0.62));
-        l += float3(5.5, 1.55, 0.28) * on * (smoothstep(size, size * 0.3, e) + 0.055 * exp(-e / (size * 3.2)));
+        l += float3(5.5, 1.55, 0.28) * on * (smoothstep(size, size * 0.3, e) + 0.055 * exp(-e / (size * 3.2)) * sq(sat(1 - length(d) / (0.036 / far))));
     }
     return l;
 }

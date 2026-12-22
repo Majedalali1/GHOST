@@ -22,6 +22,7 @@ Texture2D Mask : register(t3);
 #define Stars Fx4.x
 #define Slant Fx4.y
 #define Heat Fx4.z
+#define Afloat Fx4.w
 
 float Tall() { return max(1, Wide / PicWide) * (1.014 + 0.036 * Camera); }           // the picture covers the screen, with a little to spare for moving
 float2 spot(float2 p) { return float2(p.x / PicWide, -p.y) / Tall() * 0.5 + 0.5; }
@@ -70,6 +71,14 @@ float3 scene(float2 p, float t)
     p -= cam * (near_ - 0.30);
     p *= 1 - Camera * 0.018 * (0.5 - 0.5 * cos(TAU * t)) * (0.35 + 0.65 * near_);
 
+    if (Afloat > 0) // what's near floats: up and down, and a slow roll
+    {
+        float hull = Afloat * smoothstep(0.62, 0.86, high(p).b);
+        float2 mid = float2(-0.62, -0.20);
+        p -= hull * float2(0.010 * wave(t, 2, 0.15), 0.0125 * wave(t, 3, 0) + 0.005 * wave(t, 5, 0.3));
+        p = lerp(p, mul(turn(0.0135 * wave(t, 3, 0.22) + 0.004 * wave(t, 7, 0)), p - mid) + mid, hull);
+    }
+
     float3 up = high(p), down = low(p);
     // cloth, leaves, grass
     float gust = 0.65 + 0.35 * wave(t, 2, p.x * 0.22);
@@ -82,7 +91,8 @@ float3 scene(float2 p, float t)
         float deep = 1 / max(0.10, spot(p).y - 0.42);
         float2 q = float2(p.x * (1.2 + 0.25 * deep), p.y * (4.5 + 1.8 * deep));
         float2 w = float2(noise3(float3(q * 1.3, t * 14), 14) + 0.5 * noise3(float3(q * 2.9 + 7, t * 22), 22), noise3(float3(q * 1.1 + 31, t * 16), 16));
-        p += w * down.g * Water * float2(0.026, 0.0095);
+        float2 run = float2(drift(q * 0.8, float2(3.4, 0.8), t, 2), drift(q * 0.9 + 11, float2(3.0, 1.0), t, 2)); // small waves that travel
+        p += (w + 0.75 * run) * down.g * Water * float2(0.030, 0.0125);
     }
 
     // sky, mist and smoke pass by
@@ -103,6 +113,12 @@ float3 scene(float2 p, float t)
         c = lerp(c, hot, sat(f * 3));
     }
     float3 l = unfilm(c) * hotter;
+    if (Water > 0 && down.g > 0.003) // what shines on it comes and goes
+    {
+        float2 q = float2(p0.x * 7, p0.y * 26);
+        float lum = dot(c, 0.33), glint = noise3(float3(q + float2(0, 5), t * 34), 34) + 0.6 * noise3(float3(q * 2.3, t * 52), 52);
+        l *= 1 + min(Water, 1.5) * down.g * (0.30 * glint + 1.5 * glint * smoothstep(0.18, 0.62, lum));
+    }
 
     // the fire's light on everything around it
     float2 u = saturate(spot(p0));
@@ -133,7 +149,7 @@ float3 scene(float2 p, float t)
     float3 air = unfilm(min(soft(p0, 7.5), 0.93)); // the colour of the light just here
     if (Fog > 0)
     {
-        float n = drift(p0 * float2(0.85, 2.0), float2(0.9 * (SkyWay.x < 0 ? -1 : 1), 0.05), t, 5) + 0.6 * drift(p0 * float2(1.7, 3.6) + 5, float2(-0.8, 0), t, 4);
+        float n = drift(p0 * float2(0.85, 2.0), float2(1.5 * (SkyWay.x < 0 ? -1 : 1), 0.08), t, 5) + 0.6 * drift(p0 * float2(1.7, 3.6) + 5, float2(-1.2, 0), t, 4);
         float where_ = 0.35 + 0.65 * smoothstep(0.75, -0.75, p0.y);
         l = lerp(l, air * 1.30 + 0.004, sat(Fog * where_ * smoothstep(-0.25, 0.95, n)));
     }

@@ -75,6 +75,21 @@ public partial class App
             Is("screen locked: off", await Till(() => Mine() == 0, 4), walls.Why);
             walls.Locked(false);
             Is("unlocked: back", await Till(() => Mine() == 1, 6));
+            // Moved to another folder while it's playing.
+            string from = Path.Combine(Wallpapers.Thumbs, "a", "GameHUD"), into = Path.Combine(Wallpapers.Thumbs, "b");
+            Directory.CreateDirectory(from); Directory.CreateDirectory(into);
+            string was = Path.Combine(from, "Playing (2560x1440 180).mp4");
+            File.Copy(F("h264_1440.mp4"), was, true);
+            w.Items.Add(new WallItem { Id = "mv", Name = "Playing", File = was });
+            w.Screens["*"] = "mv"; w.Limit = 0; walls.Apply();
+            Is("one of the HUD's own plays", await Till(() => S() is { Shown: > 100 }, 8), S()?.Shown);
+            string? no = walls.Settle(into);
+            Is("another folder: always one of its own inside it", no == null && Wallpapers.Own == Path.Combine(into, "GameHUD") && walls.Elsewhere().Count == 1, $"{Wallpapers.Own} {no}");
+            var (moved, why) = await walls.Gather((_, _, _) => { }, default);
+            Is("moved while playing: the old file is gone", moved == 1 && why == null && !File.Exists(was) && File.Exists(w.Find("mv")!.File) && w.Find("mv")!.File.StartsWith(into) && !w.Removed.Contains(was), $"{moved} {why}");
+            await Task.Delay(1500);
+            Is("and it still plays", await Till(() => S() is { Shown: > 100 }, 6), S()?.Shown);
+            walls.Settle("");
             w.On = false; walls.Apply();
             Is("switched off: nothing left", await Till(() => Mine() == 0, 4));
         }
@@ -202,6 +217,30 @@ public partial class App
             Is("a picture that's gone: says so", gone == null && no3 == "الصورة مو موجودة بمكانها.", no3);
             File.Copy(a!.File, Path.Combine(Wallpapers.Own, "Dropped in (1280x720 60).mp4"), true);
             Is("a file put into the HUD's folder joins by itself", await walls.Rescan() == 1 && w.Items[^1].Name == "Dropped in", w.Items[^1].Name);
+
+            string first = Wallpapers.Own, second = Path.Combine(Wallpapers.Thumbs, "second");
+            int all = w.Items.Count;
+            Directory.CreateDirectory(second);
+            Is("another place", walls.Settle(second) == null && Wallpapers.Own == Path.Combine(second, "GameHUD") && walls.Elsewhere().Count == all, $"{walls.Elsewhere().Count} of {all} still in the old one");
+            using (var stop = new CancellationTokenSource())
+            {
+                var (some, why) = await walls.Gather((n, _, _) => { if (n == 2) stop.Cancel(); }, stop.Token);
+                Is("stopped half way: nothing lost, nothing half", some is 1 or 2 && w.Items.Count == all && w.Items.All(i => File.Exists(i.File)) && !Directory.EnumerateFiles(second, "*.part", SearchOption.AllDirectories).Any(), $"{some}, {why}");
+            }
+            var (rest, no4) = await walls.Gather((_, _, _) => { }, default);
+            Is("the rest follows", rest > 0 && no4 == null && walls.Elsewhere().Count == 0 && w.Items.All(i => File.Exists(i.File) && i.File.StartsWith(second)) && Directory.GetFiles(first, "*.mp4").Length == 0, $"{rest} {no4}");
+            Is("nothing twice", await walls.Rescan() == 0 && w.Items.Count == all && w.Removed.Count(File.Exists) == 0, w.Items.Count);
+            was = watch.Elapsed.TotalSeconds;
+            var (here, _) = await walls.Make(hex, 720, 60, _ => { }, default);
+            Is("still known as made", here != null && w.Items.Count == all && watch.Elapsed.TotalSeconds - was < 0.3);
+            var (fresh, _) = await walls.Make(hex, 720, 120, _ => { }, default);
+            Is("new ones go there", fresh?.File.StartsWith(second) == true, fresh?.File);
+            string cannot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+            Is("a place that can't be written to: says so, nothing changes", walls.Settle(cannot) is { Length: > 0 } said4 && w.Place == Path.Combine(second, "GameHUD"), w.Place);
+            w.Place = "Q:\\not there\\GameHUD"; walls.Apply();
+            Is("a drive that's gone: the usual place", Directory.Exists("Q:\\") || Wallpapers.Own == first, Wallpapers.Own);
+            Is("bad places are dropped", new WallSettings { Place = "abc" }.Clean().Place == "" && new WallSettings { Place = "E:\\" }.Clean().Place == "" && new WallSettings { Place = "E:\\GameHUD" }.Clean().Place == "E:\\GameHUD");
+            Is("back to the usual one", walls.Settle("") == null && w.Place == "" && Wallpapers.Own == first);
         }
         catch (Exception ex) { bad++; o.WriteLine("FAIL " + ex); }
         walls.Dispose();

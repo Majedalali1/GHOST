@@ -445,6 +445,7 @@ public partial class ControlPanel
         box.Children.Add(how);
         box.Children.Add(WallDim($"اختار وحدة: البرنامج بيرسمها على كرتك مرة وحدة بمقاس {Dims(w, h)}، بيحفظها فيديو، وبيحطها لحاله. بعدها بتشتغل متل أي فيديو.", 0, 12));
 
+        WallPlace(box);
         SceneProgress(box, !_sceneForLive);
 
         var tiles = new WrapPanel();
@@ -459,6 +460,84 @@ public partial class ControlPanel
         }
         box.Children.Add(tiles);
         return box;
+    }
+
+    /// <summary>Where they're kept, how much room is left there, and another place for them.</summary>
+    void WallPlace(Panel box)
+    {
+        static long Room(string dir) { try { return new DriveInfo(Path.GetPathRoot(dir)!).AvailableFreeSpace; } catch (Exception) { return 0; } }
+        const double Giga = 1024.0 * 1024 * 1024;
+        string own = Wallpapers.Own;
+        long room = Room(own);
+        var line = new WrapPanel { Margin = new Thickness(0, 0, 0, 12) };
+        line.Children.Add(new TextBlock { Text = "بتنحفظ بـ", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
+        line.Children.Add(new TextBlock { Text = own, FlowDirection = FlowDirection.LeftToRight, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 380, ToolTip = own });
+        line.Children.Add(new TextBlock { Text = $"(فاضي {room / Giga:0} غيغا)", Style = (Style)FindResource("DimText"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 12, 0) });
+        void Go(string dir)
+        {
+            _sceneForLive = false;
+            _sceneSaid = Walls.Settle(dir) ?? "";
+            BuildWall();
+        }
+        var change = WallButton("غيّر المكان", () =>
+        {
+            var dlg = new Microsoft.Win32.OpenFolderDialog { Title = "وين بدك تنحفظ الخلفيات؟", InitialDirectory = Directory.Exists(own) ? own : Path.GetPathRoot(own) };
+            if (dlg.ShowDialog(this) == true) Go(dlg.FolderName);
+        }, enabled: !_wallBusy);
+        (change.Padding, change.Margin) = (new Thickness(10, 3, 10, 3), new Thickness(0, 0, 8, 0));
+        line.Children.Add(change);
+        if (Wl.Place != "")
+        {
+            var back = WallButton("رجّعه للأصلي", () => Go(""), enabled: !_wallBusy);
+            (back.Padding, back.Margin) = (new Thickness(10, 3, 10, 3), new Thickness(0, 0, 8, 0));
+            line.Children.Add(back);
+        }
+        box.Children.Add(line);
+
+        // Little room here, much more elsewhere: one press.
+        if (Wl.Place == "" && room < 25 * Giga)
+        {
+            var other = DriveInfo.GetDrives().Where(d => { try { return d.IsReady && d.DriveType == DriveType.Fixed && d.AvailableFreeSpace > 2 * room && d.AvailableFreeSpace > 25 * Giga; } catch (Exception) { return false; } }).MaxBy(d => d.AvailableFreeSpace);
+            if (other != null)
+            {
+                var tip = new WrapPanel { Margin = new Thickness(0, 0, 0, 12) };
+                tip.Children.Add(new TextBlock { Text = $"القرص {own[..1]} ما ضل فيه كتير، والقرص {other.Name[..1]} فاضي فيه {other.AvailableFreeSpace / Giga:0} غيغا.", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) });
+                var there = WallButton($"احفظهن عالقرص {other.Name[..1]}", () => Go(other.RootDirectory.FullName), enabled: !_wallBusy);
+                (there.Padding, there.Margin) = (new Thickness(10, 3, 10, 3), new Thickness(0, 0, 8, 0));
+                tip.Children.Add(there);
+                box.Children.Add(tip);
+            }
+        }
+
+        var left = Walls.Elsewhere();
+        if (left.Count == 0) return;
+        long size = left.Sum(i => { try { return new FileInfo(i.File).Length; } catch (Exception) { return 0; } });
+        var bring = new WrapPanel { Margin = new Thickness(0, 0, 0, 12) };
+        bring.Children.Add(new TextBlock { Text = (left.Count == 1 ? "في خلفية وحدة لسا" : $"عدد الخلفيات اللي لسا بالمكان القديم: {left.Count}") + (left.Count == 1 ? " بالمكان القديم" : "") + $" ({size / 1048576.0:0} ميغا).", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) });
+        var move = WallButton("انقلهن لهون", () => _ = WallGather(), enabled: !_wallBusy);
+        (move.Padding, move.Margin) = (new Thickness(10, 3, 10, 3), new Thickness(0, 0, 8, 0));
+        bring.Children.Add(move);
+        box.Children.Add(bring);
+    }
+
+    async Task WallGather()
+    {
+        if (_wallBusy) return;
+        (_wallBusy, _wallStop, _sceneNow, _sceneForLive, _sceneSaid) = (true, new(), "move", false, "عم انقل الخلفيات…");
+        BuildWall();
+        try
+        {
+            var (moved, error) = await Walls.Gather((n, of, p) => Dispatcher.BeginInvoke(() =>
+            {
+                if (_sceneNow != "move") return;
+                if (_sceneSay != null) _sceneSay.Text = $"عم انقل {n} من {of}…";
+                if (_sceneBar != null) _sceneBar.Value = (n - 1 + p) / of;
+            }), _wallStop.Token);
+            _sceneSaid = (moved > 0 ? $"✓ انتقل {moved}. " : "") + (error ?? "");
+        }
+        catch (Exception ex) { _sceneSaid = "ما زبط: " + ex.Message; }
+        finally { _wallBusy = false; _sceneNow = null; }
+        if (NavWall.IsChecked == true) BuildWall();
     }
 
     /// <summary>How far the drawing is, in the card it was started from.</summary>
@@ -618,7 +697,7 @@ public partial class ControlPanel
         try
         {
             var (copy, error) = await Walls.Lighter(i, fps, p => Dispatcher.BeginInvoke(() => WallSay($"عم اعمل النسخة… {p * 100:0}%")), _wallStop.Token);
-            _wallSaid = copy == null ? error ?? "ما زبط." : $"✓ جاهزة: «{copy.Name}». الأصل بمكانه، والنسخة بمجلد الفيديوهات ← GameHUD.";
+            _wallSaid = copy == null ? error ?? "ما زبط." : $"✓ جاهزة: «{copy.Name}». الأصل بمكانه، والنسخة بمكان حفظ الخلفيات.";
             if (copy != null) _wallSel = copy.Id;
         }
         catch (Exception ex) { _wallSaid = "ما زبط: " + ex.Message; }

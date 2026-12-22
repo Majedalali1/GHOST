@@ -61,6 +61,8 @@ public sealed class WallSettings
     public List<string> Folders { get; set; } = new();
     /// <summary>Files the user took off the list (so a folder doesn't bring them back).</summary>
     public List<string> Removed { get; set; } = new();
+    /// <summary>Folder for the ones made here or downloaded ("" = GameHUD among the user's videos).</summary>
+    public string Place { get; set; } = "";
     /// <summary>same: one wallpaper on every screen. each: one per screen. span: one across them all.</summary>
     public string Layout { get; set; } = "same";
     /// <summary>Screen (or "*" for all of them) → wallpaper.</summary>
@@ -111,6 +113,7 @@ public sealed class WallSettings
         Rules = (Rules ?? new()).Where(r => r != null && !string.IsNullOrWhiteSpace(r.App)).ToList();
         if (Layout is not ("same" or "each" or "span")) Layout = "same";
         if (string.IsNullOrWhiteSpace(Card)) Card = "auto";
+        if (Place is not { Length: > 3 } || !Path.IsPathFullyQualified(Place) || Path.GetFileName(Place) == "") Place = "";
         Limit = Math.Clamp(Limit, 0, 1000); Quality = Math.Clamp(Quality, 25, 100); Volume = Math.Clamp(Volume, 0, 100); Every = Math.Clamp(Every, 0, 10080);
         return this;
     }
@@ -162,7 +165,7 @@ public sealed class Wallpapers : IDisposable
     /// <summary>Test and screenshot runs: nothing on the desktop.</summary>
     public bool Quiet;
 
-    public Wallpapers(Settings s, Action<Action> ui) { _s = s; _ui = ui; }
+    public Wallpapers(Settings s, Action<Action> ui) { _s = s; _ui = ui; _place = s.Wall.Place; }
 
     public WallSettings W => _s.Wall;
     public static string Thumbs => Environment.GetEnvironmentVariable("GAMEHUD_WALLS") is { Length: > 0 } d ? d : Path.Combine(Settings.Dir, "walls");
@@ -187,6 +190,7 @@ public sealed class Wallpapers : IDisposable
     public void Apply()
     {
         _w = JsonSerializer.Deserialize<WallSettings>(JsonSerializer.Serialize(_s.Wall))!;
+        _place = W.Place;
         if (Quiet) return;
         if (_thread == null && _w.On)
         {
@@ -662,7 +666,7 @@ public sealed class Wallpapers : IDisposable
     /// <summary>New files in the watched folders and in the HUD's own.</summary>
     public async Task<int> Rescan()
     {
-        var folders = W.Folders.Append(Own).Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var folders = W.Folders.Append(Usual).Append(Own).Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (folders.Count == 0) return 0;
         var have = W.Items.Select(i => i.File).Concat(W.Removed).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var fresh = await Task.Run(() => Expand(folders).Where(f => !have.Contains(f) && Path.GetFileName(f) != Unfinished).Distinct(StringComparer.OrdinalIgnoreCase).ToList());
@@ -673,7 +677,7 @@ public sealed class Wallpapers : IDisposable
     public void Remove(WallItem item)
     {
         W.Items.Remove(item);
-        if (W.Folders.Count > 0 || item.File.StartsWith(Own + "\\", StringComparison.OrdinalIgnoreCase)) W.Removed.Add(item.File); // or it would come back
+        if (W.Folders.Count > 0 || Ours(item)) W.Removed.Add(item.File); // or it would come back
         foreach (var key in W.Screens.Where(s => s.Value == item.Id).Select(s => s.Key).ToList()) W.Screens.Remove(key);
         if (W.Screens.Count == 0 && W.Items.Count > 0) W.Screens["*"] = W.Items[0].Id;
         try { File.Delete(Thumb(item)); } catch (Exception) { }
@@ -702,7 +706,95 @@ public sealed class Wallpapers : IDisposable
         return error;
     }
 
-    public static string Own => Environment.GetEnvironmentVariable("GAMEHUD_WALLS") is { Length: > 0 } d ? Path.Combine(d, "made") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "GameHUD");
+    /// <summary>Where the made and downloaded ones go. A place on a drive that isn't there now (unplugged, or settings from another PC) is passed over.</summary>
+    public static string Own => _place != "" && Directory.Exists(Path.GetPathRoot(_place)) ? _place : Usual;
+    static volatile string _place = "";
+
+    /// <summary>In a folder that the HUD keeps its own in, this one or an earlier one.</summary>
+    static bool Ours(WallItem i) => Path.GetDirectoryName(i.File) is { } d && (d.Equals(Usual, StringComparison.OrdinalIgnoreCase) || d.Equals(Own, StringComparison.OrdinalIgnoreCase) || Path.GetFileName(d).Equals("GameHUD", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The HUD's own that are still in an earlier place.</summary>
+    public List<WallItem> Elsewhere() => W.Items.Where(i => Ours(i) && !Own.Equals(Path.GetDirectoryName(i.File), StringComparison.OrdinalIgnoreCase) && File.Exists(i.File)).ToList();
+
+    /// <summary>From now on they go into a folder "GameHUD" in there ("" = back to the usual place). Returns what's wrong with it, if anything. On the UI thread.</summary>
+    public string? Settle(string folder)
+    {
+        if (folder != "")
+        {
+            // Always a folder of its own: everything in it joins the list, and nobody wants a whole drive in there.
+            if (!Path.GetFileName(folder.TrimEnd('\\')).Equals("GameHUD", StringComparison.OrdinalIgnoreCase)) folder = Path.Combine(folder, "GameHUD");
+            try
+            {
+                Directory.CreateDirectory(folder);
+                string probe = Path.Combine(folder, $"GameHUD-{Environment.ProcessId}.tmp");
+                using (File.Create(probe, 1, FileOptions.DeleteOnClose)) { }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return "ما بقدر اكتب بهالمجلد: " + ex.Message; }
+        }
+        W.Place = folder.Equals(Usual, StringComparison.OrdinalIgnoreCase) ? "" : folder;
+        _s.Save();
+        Apply();
+        return null;
+    }
+
+    /// <summary>Brings the ones from earlier places here. An old file goes only after its copy is whole. On the UI thread.</summary>
+    public async Task<(int Moved, string? Error)> Gather(Action<int, int, double> step, CancellationToken stop)
+    {
+        var items = Elsewhere();
+        string dir = Own;
+        int moved = 0;
+        string? error = null;
+        var old = new List<string>();
+        try
+        {
+            long all = items.Sum(i => new FileInfo(i.File).Length);
+            Directory.CreateDirectory(dir);
+            if (new DriveInfo(Path.GetPathRoot(dir)!).AvailableFreeSpace < all + 2L * 1024 * 1024 * 1024) return (0, "ما في مساحة كافية عالقرص الجديد.");
+            foreach (var item in items)
+            {
+                string was = item.File, to = FreeName(dir, Path.GetFileName(was)), part = to + ".part";
+                int n = moved;
+                try
+                {
+                    await Task.Run(async () =>
+                    {
+                        await using (var a = new FileStream(was, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 20, FileOptions.SequentialScan | FileOptions.Asynchronous))
+                        await using (var b = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20, FileOptions.Asynchronous))
+                        {
+                            var buffer = new byte[1 << 20];
+                            long done = 0, size = Math.Max(1, a.Length);
+                            for (int k; (k = await a.ReadAsync(buffer, stop)) > 0;) { await b.WriteAsync(buffer.AsMemory(0, k), stop); step(n + 1, items.Count, (double)(done += k) / size); }
+                            await b.FlushAsync(stop);
+                            b.Flush(true);
+                        }
+                        if (new FileInfo(part).Length != new FileInfo(was).Length) throw new IOException("النسخة طلعت ناقصة.");
+                        File.SetLastWriteTimeUtc(part, File.GetLastWriteTimeUtc(was));
+                        File.Move(part, to);
+                    }, stop);
+                }
+                finally { try { File.Delete(part); } catch (Exception) { } }
+                item.File = to;
+                old.Add(was);
+                W.Removed.Add(was); // should it be impossible to delete, it must not come back as a second one
+                moved++;
+            }
+        }
+        catch (OperationCanceledException) { error = "توقف النقل."; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { error = ex.Message; }
+        if (moved == 0) return (0, error);
+        _s.Save();
+        Apply(); // the one that's playing goes on from its new place, and lets go of the old file
+        for (int tries = 0; old.Count > 0 && tries < 24; tries++)
+        {
+            foreach (var f in old.ToList()) try { File.Delete(f); old.Remove(f); W.Removed.Remove(f); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            if (old.Count > 0) await Task.Delay(500);
+        }
+        _s.Save();
+        if (old.Count > 0) error ??= $"انتقلت، بس {(old.Count == 1 ? "نسخة قديمة وحدة ما انحذفت" : $"{old.Count} نسخ قديمة ما انحذفت")} لأنها مستعملة: {old[0]}";
+        return (moved, error);
+    }
+
+    static string Usual => Environment.GetEnvironmentVariable("GAMEHUD_WALLS") is { Length: > 0 } d ? Path.Combine(d, "made") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "GameHUD");
 
     static string FreeName(string dir, string name)
     {
@@ -756,7 +848,7 @@ public sealed class Wallpapers : IDisposable
     /// <summary>The wallpaper made from this scene earlier, if it's still there.</summary>
     public WallItem? MadeBefore(Scene s, int w, int h, int fps) => W.Items.FirstOrDefault(i => i.Made == MadeTag(s, w, h, fps) && File.Exists(i.File));
 
-    /// <summary>Makes one of the HUD's own wallpapers: draws it into a video once, in Videos\GameHUD. On the UI thread.</summary>
+    /// <summary>Makes one of the HUD's own wallpapers: draws it into a video once, in Own. On the UI thread.</summary>
     public Task<(WallItem? Item, string? Error)> Make(Scene scene, int lines, int fps, Action<double> step, CancellationToken stop)
     {
         var (w, h) = SceneSize(lines, W.Layout, Screens());
@@ -843,7 +935,7 @@ public sealed class Wallpapers : IDisposable
 
     static readonly HttpClient Web = new() { Timeout = Timeout.InfiniteTimeSpan };
 
-    /// <summary>Downloads a direct link to a video or picture into Videos\GameHUD; returns the file.</summary>
+    /// <summary>Downloads a direct link to a video or picture into Own; returns the file.</summary>
     public static async Task<string> Fetch(string link, Action<double>? step, CancellationToken stop)
     {
         if (!Uri.TryCreate(link.Trim(), UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) throw new InvalidOperationException("هاد مو رابط.");

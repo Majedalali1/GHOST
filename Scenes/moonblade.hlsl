@@ -51,10 +51,39 @@ float3 heaven(float2 p, float t)
     float3 face = float3(1.55, 1.52, 1.38) * (0.80 - 0.42 * smoothstep(-0.05, 0.42, sea) + 0.24 * pits) * (1 - 0.30 * dot(m, m));
     c = lerp(c, face, smoothstep(0.422, 0.417, d));
     // thin clouds slide across
-    float n = drift(float2(p.x * 0.75, p.y * 3.4) + 3, float2(0.55, 0), t, 6) + 0.12 * sin(p.x * 2 + 1);
-    float cover = smoothstep(0.02, 0.46, n) * smoothstep(0.75, 0.1, p.y) ;
+    float n = drift(float2(p.x * 0.75, p.y * 3.4) + 3, float2(1.1, 0), t, 6) + 0.10 * sin(p.x * 2 + 1);
+    float cover = smoothstep(-0.06, 0.40, n) * smoothstep(0.98, 0.25, p.y);
     c = lerp(c, lerp(float3(0.055, 0.075, 0.095), float3(0.62, 0.68, 0.70), exp(-d * 2.1)), cover * 0.80);
     return c;
+}
+
+float pine(float2 p, float t, out float edge) // a branch reaching in from the side, clusters of needles on it
+{
+    static const float2 limb[6] = { float2(0, 0), float2(0.26, -0.06), float2(0.48, -0.03), float2(0.70, -0.13), float2(0.90, -0.12), float2(1.06, -0.21) };
+    float d = 9;
+    edge = 0;
+    p.y -= 0.012 * p.x * (wave(t, 2, 0) + 0.5 * wave(t, 5, 0.2)) + 0.010 * noise2(p * 14);
+    [loop] for (int i = 0; i < 5; i++) d = min(d, bone(p, limb[i], limb[i + 1], 0.030 - 0.005 * i, 0.025 - 0.005 * i).x);
+    [loop] for (int k = 0; k < 15; k++)
+    {
+        float3 r = rnd3(int2(k, 41));
+        float at = 0.35 + 4.6 * (k + 0.5 * r.x) / 15;
+        int n = min((int)at, 4);
+        float2 root = lerp(limb[n], limb[n + 1], at - n), tip = root + float2(0.05 + 0.10 * r.y, (r.z > 0.36 ? 1 : -0.7) * (0.05 + 0.11 * r.x));
+        float twig = bone(p, root, tip, 0.0075, 0.0045).x;
+        if (twig < d) { d = twig; edge = 0; }
+        float2 q = p - tip - float2(0.01, 0.012);
+        q.y *= 1.35;
+        float l = length(q), big = 0.105 + 0.050 * r.x;
+        if (l > big) continue;
+        float a = atan2(q.y, q.x) / TAU * 74 + 4 * r.y + 0.35 * wave(t, 6, r.x);
+        int id = (int)floor(a);
+        float s = rnd(int2(id, k + 60)), reach = big * (0.62 + 0.38 * s) * (q.y > -0.012 ? 1 : 0.52);
+        float needle = (abs(frac(a) - 0.5) - 0.26 * (1 - 0.55 * l / big)) * TAU * l / 74;
+        needle = max(needle, l - reach);
+        if (needle < d) { d = needle; edge = smoothstep(-0.2, 0.9, q.y / big) * smoothstep(0.10, 0.75, l / big); }
+    }
+    return d;
 }
 
 float3 scene(float2 p, float t)
@@ -124,6 +153,22 @@ float3 scene(float2 p, float t)
     float s = min(ribbon(u, float2(-0.02, 0.868), float2(-0.98, 0.16), 0.92, 0.024, t, 5, 0), ribbon(u, float2(-0.02, 0.855), float2(-0.98, -0.02), 0.70, 0.019, t, 6, 0.33)) * 0.64;
     c = lerp(c, float3(0.42, 0.016, 0.018) * (0.65 + 0.6 * smoothstep(0.35, -0.6, u.x)) , smoothstep(0.002, -0.002, s));
     c = lerp(c, float3(0.004, 0.006, 0.009) + float3(0.55, 0.62, 0.64) * smoothstep(-0.0060, -0.0005, m) * 0.42, smoothstep(0.0018, -0.0018, m));
+    // lanterns under the ends of the roof
+    [loop] for (int side = -1; side <= 1; side += 2)
+    {
+        float2 hook = float2(mid.x + side * 0.700, mid.y + 0.070);
+        float swing = 0.10 * wave(t, 3, side * 0.2) + 0.05 * wave(t, 5, 0.3);
+        float2 q = mul(turn(swing), p - hook);
+        float body = length(float2(q.x, max(abs(q.y + 0.150) - 0.022, 0)) * float2(0.92, 1.25)) - 0.036, cord = max(abs(q.x) - 0.0013, max(q.y, -q.y - 0.110)), tail = max(abs(q.x) - 0.0045, abs(q.y + 0.232) - 0.030);
+        float cap = max(abs(q.x) - 0.021, abs(abs(q.y + 0.150) - 0.054) - 0.0055), flick = 0.92 + 0.08 * noise3(float3(side + 3.5, 0.5, t * 60), 60);
+        c += float3(1.35, 0.30, 0.06) * 0.42 * flick * exp(-length(q + float2(0, 0.15)) * 7.5);
+        c = lerp(c, float3(3.4, 0.62, 0.10) * flick * (0.45 + 0.75 * exp(-sq(q.x / 0.021))) * (0.72 + 0.28 * smoothstep(-0.6, 0.6, cos(q.x * 330))), smoothstep(0.0018, -0.0018, body));
+        c = lerp(c, float3(0.010, 0.007, 0.007), smoothstep(0.0014, -0.0014, min(cap, cord)));
+        c = lerp(c, float3(0.70, 0.07, 0.03), smoothstep(0.0014, -0.0014, tail));
+    }
+    float lit;
+    float br = pine((p - float2(-1.86, 0.80)) / 1.05, t, lit) * 1.05;
+    c = lerp(c, float3(0.007, 0.012, 0.016) + float3(0.040, 0.056, 0.064) * lit, smoothstep(0.0022, -0.0022, br));
     c = leaf(c, p, t, 0.36, float3(0.30, 0.012, 0.012), float3(0.95, 0.10, 0.045), 0.95);
     return c * 1.35;
 }
