@@ -21,20 +21,20 @@ public partial class ControlPanel
         _loading = true;
 
         int h = DateTime.Now.Hour;
-        HomePage.Children.Add(new TextBlock { Text = h < 12 ? "صباح الخير" : h < 18 ? "أهلين" : "مسا الخير", Style = (Style)FindResource("H1") });
+        HomePage.Children.Add(new TextBlock { Text = h < 12 ? Tr("صباح الخير") : h < 18 ? Tr("أهلين") : Tr("مسا الخير"), Style = (Style)FindResource("H1") });
         var sum = _host.Play.Summarize();
-        double today = sum.Buckets.FirstOrDefault(b => b.Label == "اليوم")?.Minutes ?? 0, week = sum.Buckets.FirstOrDefault(b => b.Label == "آخر 7 أيام")?.Minutes ?? 0;
+        double today = sum.Buckets.FirstOrDefault(b => b.Label == Tr("اليوم"))?.Minutes ?? 0, week = sum.Buckets.FirstOrDefault(b => b.Label == Tr("آخر 7 أيام"))?.Minutes ?? 0;
         HomePage.Children.Add(new TextBlock
         {
-            Text = (today >= 1 ? $"لعبت اليوم {Insights.Hours(today)}" : "ما لعبت شي اليوم لسا") + (week >= 1 ? $"، وهالأسبوع {Insights.Hours(week)}." : "."),
+            Text = (today >= 1 ? Tf($"لعبت اليوم {Insights.Hours(today)}") : Tr("ما لعبت شي اليوم لسا")) + (week >= 1 ? Tf($"، وهالأسبوع {Insights.Hours(week)}.") : "."),
             Style = (Style)FindResource("DimText"), Margin = new Thickness(0, 0, 0, 16),
         });
 
         // At a glance
         var tiles = new UniformGrid { Columns = 4, Margin = new Thickness(0, 0, 0, 14) };
-        foreach (var label in new[] { "حرارة الكرت", "حرارة المعالج", "الرام", "البنق" })
+        foreach (var label in new[] { Tr("حرارة الكرت"), Tr("حرارة المعالج"), Tr("الرام"), Tr("البنق") })
         {
-            var val = new TextBlock { FontSize = 22, FontWeight = FontWeights.SemiBold, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Right, Text = "—" };
+            var val = new TextBlock { FontSize = 22, FontWeight = FontWeights.SemiBold, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = NumSide, Text = "—" };
             var box = new StackPanel();
             box.Children.Add(new TextBlock { Text = label, Style = (Style)FindResource("DimText") });
             box.Children.Add(val);
@@ -50,7 +50,7 @@ public partial class ControlPanel
 
         // Things that need you
         var alerts = new StackPanel();
-        alerts.Children.Add(H2("شو في جديد"));
+        alerts.Children.Add(H2(Tr("شو في جديد")));
         _homeAlerts = new StackPanel();
         alerts.Children.Add(_homeAlerts);
         HomePage.Children.Add(Card(alerts));
@@ -69,7 +69,7 @@ public partial class ControlPanel
     FrameworkElement HomeLastGame()
     {
         var box = new StackPanel();
-        box.Children.Add(H2("آخر لعبة"));
+        box.Children.Add(H2(Tr("آخر لعبة")));
         var body = new StackPanel();
         box.Children.Add(body);
         void Fill()
@@ -78,7 +78,7 @@ public partial class ControlPanel
             var g = _games?.Where(x => !x.Missing && x.LastPlayed != null).OrderByDescending(x => x.LastPlayed).FirstOrDefault();
             if (g == null)
             {
-                body.Children.Add(new TextBlock { Text = _games == null ? "عم دوّر على الألعاب…" : "ما في ألعاب لسا.", Style = (Style)FindResource("DimText") });
+                body.Children.Add(new TextBlock { Text = _games == null ? Tr("عم دوّر على الألعاب…") : Tr("ما في ألعاب لسا."), Style = (Style)FindResource("DimText") });
                 return;
             }
             var row = new DockPanel();
@@ -91,11 +91,11 @@ public partial class ControlPanel
             }
             var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             info.Children.Add(new TextBlock { Text = g.Name, FontSize = 15, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
-            info.Children.Add(new TextBlock { Text = g.Source + (g.Minutes >= 1 ? $" · {(g.Minutes >= 60 ? $"{g.Minutes / 60:0.#} ساعة" : $"{g.Minutes:0} د")}" : "") + (g.LastPlayed != null ? " · " + Ago(g.LastPlayed.Value) : ""), Style = (Style)FindResource("DimText"), Margin = new Thickness(0, 2, 0, 10) });
+            info.Children.Add(new TextBlock { Text = Tr(g.Source) + (g.Minutes >= 1 ? $" · {(g.Minutes >= 60 ? Tf($"{g.Minutes / 60:0.#} ساعة") : Tf($"{g.Minutes:0} د"))}" : "") + (g.LastPlayed != null ? " · " + Ago(g.LastPlayed.Value) : ""), Style = (Style)FindResource("DimText"), Margin = new Thickness(0, 2, 0, 10) });
             var btns = new StackPanel { Orientation = Orientation.Horizontal };
-            var play = new Button { Style = (Style)FindResource("Primary"), Content = "▶  العب", Padding = new Thickness(16, 6, 16, 6) };
-            play.Click += (_, _) => { try { GameLibrary.Launch(g); play.Content = "عم تفتح…"; } catch { } };
-            var lib = new Button { Style = (Style)FindResource("Btn"), Content = "المكتبة", Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(12, 6, 12, 6) };
+            var play = new Button { Style = (Style)FindResource("Primary"), Content = Tr("▶  العب"), Padding = new Thickness(16, 6, 16, 6) };
+            play.Click += (_, _) => { try { GameLibrary.Launch(g); play.Content = Tr("عم تفتح…"); } catch { } };
+            var lib = new Button { Style = (Style)FindResource("Btn"), Content = Tr("المكتبة"), Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(12, 6, 12, 6) };
             lib.Click += (_, _) => ShowPage("library");
             btns.Children.Add(play); btns.Children.Add(lib);
             info.Children.Add(btns);
@@ -122,10 +122,10 @@ public partial class ControlPanel
     FrameworkElement HomeGpu()
     {
         var box = new StackPanel();
-        box.Children.Add(H2("الكرت"));
+        box.Children.Add(H2(Tr("الكرت")));
         if (!_host.Gpu.Available)
         {
-            box.Children.Add(new TextBlock { Text = _host.Gpu.Error ?? "مو متاح", Style = (Style)FindResource("DimText") });
+            box.Children.Add(new TextBlock { Text = _host.Gpu.Error ?? Tr("مو متاح"), Style = (Style)FindResource("DimText") });
             return Card(box);
         }
         _homeGpuLine = new TextBlock { Style = (Style)FindResource("DimText"), Margin = new Thickness(0, 0, 0, 10) };
@@ -134,10 +134,10 @@ public partial class ControlPanel
         for (int i = 0; i < S.GpuProfiles.Count; i++)
         {
             int idx = i;
-            var rb = SegButton(S.GpuProfiles[i].Name, "homegpu", S.GpuActive == i, () =>
+            var rb = SegButton(Tr(S.GpuProfiles[i].Name), "homegpu", S.GpuActive == i, () =>
             {
                 string r = _host.ApplyGpu(idx);
-                if (_homeGpuResult != null) _homeGpuResult.Text = r.Split('\n').Any(l => l.StartsWith("✗")) ? r : $"✓ «{S.GpuProfiles[idx].Name}» على الكرت";
+                if (_homeGpuResult != null) _homeGpuResult.Text = r.Split('\n').Any(l => l.StartsWith("✗")) ? r : Tf($"✓ «{Tr(S.GpuProfiles[idx].Name)}» على الكرت");
                 UpdateHome();
             });
             segs.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = new CornerRadius(8), Margin = new Thickness(2), Child = rb });
@@ -145,7 +145,7 @@ public partial class ControlPanel
         box.Children.Add(segs);
         _homeGpuResult = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), FontSize = 12 };
         box.Children.Add(_homeGpuResult);
-        var more = new Button { Style = (Style)FindResource("Btn"), Content = "كل إعدادات الكرت", Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
+        var more = new Button { Style = (Style)FindResource("Btn"), Content = Tr("كل إعدادات الكرت"), Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
         more.Click += (_, _) => ShowPage("gpu");
         box.Children.Add(more);
         var card = Card(box);
@@ -172,13 +172,13 @@ public partial class ControlPanel
             _homeAlerts.Children.Add(d);
         }
         int n = 0;
-        if (_host.AvailableUpdate is { } upd && upd.Tag != S.SkipVersion) { Row($"⬆ في نسخة جديدة من GameHUD ({upd.Tag})", "حدّث", "general"); n++; }
-        if (!_host.PawnIoInstalled) { Row("⚠ تعريف PawnIO مو مثبّت: حرارة المعالج ومراوح البورد ما بينقروا", "شوف", "apps"); n++; }
-        if (GpuTuner.AfterburnerRunning()) { Row("⚠ MSI Afterburner شغّال وعم يتحكم بالكرت", "شوف", "gpu"); n++; }
-        if (_homeJunk > 0) { Row($"🗑 {_homeJunk} زبالة بتشتغل مع ويندوز وبرنامجها انمسح", "نظّف", "tools"); n++; }
-        if (!S.SaveAuto) { Row("💾 النسخ التلقائي لملفات الحفظ مطفي", "شغّله", "saves"); n++; }
-        if (_host.Stress.Running) { Row("🔥 اختبار الثبات شغّال", "شوف", "gpu", false); n++; }
-        if (n == 0) Row(_homeJunk < 0 ? "عم شيّك…" : "✓ كل شي تمام", null, null, false);
+        if (_host.AvailableUpdate is { } upd && upd.Tag != S.SkipVersion) { Row(Tf($"⬆ في نسخة جديدة من GameHUD ({upd.Tag})"), Tr("شو الجديد"), "general"); n++; }
+        if (!_host.PawnIoInstalled) { Row(Tr("⚠ تعريف PawnIO مو مثبّت: حرارة المعالج ومراوح البورد ما بينقروا"), Tr("شوف"), "apps"); n++; }
+        if (GpuTuner.AfterburnerRunning()) { Row(Tr("⚠ MSI Afterburner شغّال وعم يتحكم بالكرت"), Tr("شوف"), "gpu"); n++; }
+        if (_homeJunk > 0) { Row(Tf($"🗑 {_homeJunk} زبالة بتشتغل مع ويندوز وبرنامجها انمسح"), Tr("نظّف"), "tools"); n++; }
+        if (!S.SaveAuto) { Row(Tr("💾 النسخ التلقائي لملفات الحفظ مطفي"), Tr("شغّله"), "saves"); n++; }
+        if (_host.Stress.Running) { Row(Tr("🔥 اختبار الثبات شغّال"), Tr("شوف"), "gpu", false); n++; }
+        if (n == 0) Row(_homeJunk < 0 ? Tr("عم شيّك…") : Tr("✓ كل شي تمام"), null, null, false);
     }
 
     void UpdateHome()
@@ -192,8 +192,8 @@ public partial class ControlPanel
         _homeTiles[3].Text = net.PingMs is { } p ? $"{p:0} ms" : "—";
         if (_homeGpuLine != null)
         {
-            string prof = S.GpuActive >= 0 ? $"المطبّق: «{S.GpuProfiles[S.GpuActive].Name}»" : "على إعداداته الأصلية";
-            _homeGpuLine.Text = prof + (hw.GpuFanPct is { } f ? $" · المراوح {f:0}%" : "") + (hw.GpuPower is { } w ? $" · {w:0} W" : "");
+            string prof = S.GpuActive >= 0 ? Tf($"المطبّق: «{Tr(S.GpuProfiles[S.GpuActive].Name)}»") : Tr("على إعداداته الأصلية");
+            _homeGpuLine.Text = prof + (hw.GpuFanPct is { } f ? Tf($" · المراوح {f:0}%") : "") + (hw.GpuPower is { } w ? $" · {w:0} W" : "");
         }
     }
 }

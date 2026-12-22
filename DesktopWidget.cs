@@ -67,22 +67,22 @@ public static class WidgetKinds
 
     public static readonly Kind[] All =
     {
-        new("Dashboard", "لوحة كاملة", "الساعة والصلاة والحرارة والبطاريات بكرت واحد", "\uE80A",
+        new("Dashboard", Tr("لوحة كاملة"), Tr("الساعة والصلاة والحرارة والبطاريات بكرت واحد"), "\uE80A",
             new[] { "date", "prayer", "gpu", "cpu", "ram", "vram", "net", "battery", "download" },
             new[] { "date", "prayer", "gpu", "cpu", "ram", "net", "battery", "download" }),
-        new("Clock", "ساعة", "ساعة كبيرة مع التاريخ الميلادي والهجري", "\uE823",
+        new("Clock", Tr("ساعة"), Tr("ساعة كبيرة مع التاريخ الميلادي والهجري"), "\uE823",
             new[] { "date", "prayer" }, new[] { "date" }),
-        new("Prayer", "مواقيت الصلاة", "الصلوات الخمس بتوقيت درعا مع العد التنازلي", "\uE706",
+        new("Prayer", Tr("مواقيت الصلاة"), Tr("الصلوات الخمس بتوقيت درعا مع العد التنازلي"), "\uE706",
             Array.Empty<string>(), Array.Empty<string>()),
-        new("Gauges", "عدّادات", "دوائر للكرت والمعالج والرام", "\uEC4A",
+        new("Gauges", Tr("عدّادات"), Tr("دوائر للكرت والمعالج والرام"), "\uEC4A",
             new[] { "gpu", "cpu", "ram", "vram" }, new[] { "gpu", "cpu", "ram" }),
-        new("Bars", "أشرطة", "أشرطة الحمل والحرارة تحت بعض", "\uE9D2",
+        new("Bars", Tr("أشرطة"), Tr("أشرطة الحمل والحرارة تحت بعض"), "\uE9D2",
             new[] { "gpu", "cpu", "ram", "vram", "fan", "power", "net" }, new[] { "gpu", "cpu", "ram", "vram", "net" }),
-        new("Network", "الشبكة", "رسم البينغ وسرعة التنزيل والرفع", "\uE774",
+        new("Network", Tr("الشبكة"), Tr("رسم البينغ وسرعة التنزيل والرفع"), "\uE774",
             Array.Empty<string>(), Array.Empty<string>()),
-        new("Batteries", "البطاريات", "شحن الفارة واليد والسماعة", "\uE83F",
+        new("Batteries", Tr("البطاريات"), Tr("شحن الفارة واليد والسماعة"), "\uE83F",
             Array.Empty<string>(), Array.Empty<string>()),
-        new("Pill", "شريط رفيع", "سطر واحد فيه أهم الأرقام", "\uE8C4",
+        new("Pill", Tr("شريط رفيع"), Tr("سطر واحد فيه أهم الأرقام"), "\uE8C4",
             new[] { "time", "prayer", "gpu", "cpu", "ram", "net", "battery" }, new[] { "time", "prayer", "gpu", "cpu", "net" }),
     };
 
@@ -90,23 +90,23 @@ public static class WidgetKinds
 
     public static readonly Dictionary<string, string> ItemNames = new()
     {
-        ["time"] = "الساعة", ["date"] = "التاريخ", ["prayer"] = "الصلاة الجاية", ["gpu"] = "كرت الشاشة",
-        ["cpu"] = "المعالج", ["ram"] = "الرام", ["vram"] = "ذاكرة الكرت", ["net"] = "النت والبينغ",
-        ["fan"] = "مروحة الكرت", ["power"] = "استهلاك الكرت", ["battery"] = "البطاريات", ["download"] = "التنزيلات",
+        ["time"] = Tr("الساعة"), ["date"] = Tr("التاريخ"), ["prayer"] = Tr("الصلاة الجاية"), ["gpu"] = Tr("كرت الشاشة"),
+        ["cpu"] = Tr("المعالج"), ["ram"] = Tr("الرام"), ["vram"] = Tr("ذاكرة الكرت"), ["net"] = Tr("النت والبينغ"),
+        ["fan"] = Tr("مروحة الكرت"), ["power"] = Tr("استهلاك الكرت"), ["battery"] = Tr("البطاريات"), ["download"] = Tr("التنزيلات"),
     };
 
     public static readonly (string Id, string Name)[] Styles =
-        { ("Glass", "زجاجي"), ("Solid", "سادة"), ("Neon", "نيون"), ("Minimal", "بلا خلفية"), ("Light", "فاتح") };
+        { ("Glass", Tr("زجاجي")), ("Solid", Tr("سادة")), ("Neon", Tr("نيون")), ("Minimal", Tr("بلا خلفية")), ("Light", Tr("فاتح")) };
 
     public static readonly (string Name, string Hex)[] Accents =
     {
-        ("بنفسجي", "#A78BFA"), ("سماوي", "#22D3EE"), ("أخضر", "#34D399"), ("أحمر", "#F43F5E"),
-        ("برتقالي", "#FB923C"), ("ذهبي", "#FBBF24"), ("وردي", "#F472B6"), ("أبيض", "#F8FAFC"),
+        (Tr("بنفسجي"), "#A78BFA"), (Tr("سماوي"), "#22D3EE"), (Tr("أخضر"), "#34D399"), (Tr("أحمر"), "#F43F5E"),
+        (Tr("برتقالي"), "#FB923C"), (Tr("ذهبي"), "#FBBF24"), (Tr("وردي"), "#F472B6"), (Tr("أبيض"), "#F8FAFC"),
     };
 
     public static readonly (string Family, string Name)[] Fonts =
     {
-        ("Segoe UI Variable Display", "عادي"), ("Bahnschrift", "عريض"), ("Cascadia Mono, Consolas", "تقني"), ("Segoe UI Light", "رفيع"),
+        ("Segoe UI Variable Display", Tr("عادي")), ("Bahnschrift", Tr("عريض")), ("Cascadia Mono, Consolas", Tr("تقني")), ("Segoe UI Light", Tr("رفيع")),
     };
 }
 
@@ -119,7 +119,6 @@ public sealed class WidgetView : Grid
     WidgetData? _last;
     Brush _text = Brushes.White, _dim = Brushes.Gray, _faint = Brushes.Gray, _track = Brushes.Gray, _accent = Brushes.Violet;
     static readonly Brush Hot = Frozen("#F43F5E"), Warm = Frozen("#F59E0B");
-    static readonly CultureInfo Ar = CultureInfo.GetCultureInfo("ar-SY");
     static readonly CultureInfo HijriCulture = MakeHijri();
 
     public WidgetView(WidgetConfig c)
@@ -159,7 +158,7 @@ public sealed class WidgetView : Grid
         _track = Frozen(Color.FromArgb(0x1C, text.R, text.G, text.B));
         _accent = Frozen(Col(c.Accent, "#A78BFA"));
 
-        FlowDirection = FlowDirection.RightToLeft;
+        FlowDirection = Dir;
         Margin = new Thickness(18);
         TextElement.SetFontFamily(this, new FontFamily(c.Font + ", Segoe UI"));
         TextElement.SetForeground(this, _text);
@@ -254,11 +253,11 @@ public sealed class WidgetView : Grid
                 setBar(f ?? 0, h ?? _accent);
             });
         }
-        Stat("gpu", "كرت", d => (TempLoad(d.Hw.GpuTemp, d.Hw.GpuLoad), d.Hw.GpuLoad / 100, Heat(d.Hw.GpuTemp, 75, 83)));
-        Stat("cpu", "معالج", d => (TempLoad(d.Hw.CpuTemp, d.Hw.CpuLoad), d.Hw.CpuLoad / 100, Heat(d.Hw.CpuTemp, 80, 90)));
-        Stat("ram", "رام", d => (d.Hw.RamTotalGB > 0 ? $"{d.Hw.RamUsedGB:0.0} / {d.Hw.RamTotalGB:0} GB" : "—", d.Hw.RamLoad / 100.0, Full(d.Hw.RamLoad)));
-        Stat("vram", "ذاكرة الكرت", d => (Vram(d.Hw), VramFrac(d.Hw), Full(VramFrac(d.Hw) * 100)));
-        Stat("net", "نت", d => ((d.Net.PingMs is double ping ? $"{ping:0} ms" : "—") + $"  ↓ {Speed(d.Net.DownBps)}",
+        Stat("gpu", Tr("كرت"), d => (TempLoad(d.Hw.GpuTemp, d.Hw.GpuLoad), d.Hw.GpuLoad / 100, Heat(d.Hw.GpuTemp, 75, 83)));
+        Stat("cpu", Tr("معالج"), d => (TempLoad(d.Hw.CpuTemp, d.Hw.CpuLoad), d.Hw.CpuLoad / 100, Heat(d.Hw.CpuTemp, 80, 90)));
+        Stat("ram", Tr("رام"), d => (d.Hw.RamTotalGB > 0 ? $"{d.Hw.RamUsedGB:0.0} / {d.Hw.RamTotalGB:0} GB" : "—", d.Hw.RamLoad / 100.0, Full(d.Hw.RamLoad)));
+        Stat("vram", Tr("ذاكرة الكرت"), d => (Vram(d.Hw), VramFrac(d.Hw), Full(VramFrac(d.Hw) * 100)));
+        Stat("net", Tr("نت"), d => ((d.Net.PingMs is double ping ? $"{ping:0} ms" : "—") + $"  ↓ {Speed(d.Net.DownBps)}",
             d.Net.PingMs is double q ? Math.Min(1, q / 200) : 0, d.Net.PingMs is double r ? (r >= 150 ? Hot : r >= 80 ? Warm : null) : null));
         if (stats.Children.Count > 0) { p.Children.Add(Sep()); p.Children.Add(stats); }
 
@@ -293,8 +292,9 @@ public sealed class WidgetView : Grid
         var time = T(64, weight: FontWeights.Light, ltr: true);
         var sec = T(22, _accent, ltr: true); sec.VerticalAlignment = VerticalAlignment.Bottom; sec.Margin = new Thickness(4, 0, 0, 14);
         var ampm = T(16, _dim); ampm.VerticalAlignment = VerticalAlignment.Bottom; ampm.Margin = new Thickness(8, 0, 0, 16);
-        ampm.Margin = new Thickness(0, 0, 8, 16);
-        row.Children.Add(ampm); row.Children.Add(time); row.Children.Add(sec);
+        if (Rtl) { ampm.Margin = new Thickness(0, 0, 8, 16); row.Children.Add(ampm); }
+        row.Children.Add(time); row.Children.Add(sec);
+        if (!Rtl) row.Children.Add(ampm);
         p.Children.Add(row);
         _up.Add(_ =>
         {
@@ -314,16 +314,16 @@ public sealed class WidgetView : Grid
             _up.Add(_ =>
             {
                 var n = DateTime.Now;
-                day.Text = n.ToString("dddd", Ar);
-                date.Text = n.ToString("d MMMM yyyy", Ar);
-                hijri.Text = n.ToString("d MMMM yyyy", HijriCulture) + " هـ";
+                day.Text = n.ToString("dddd", Dates);
+                date.Text = n.ToString("d MMMM yyyy", Dates);
+                hijri.Text = Hijri(n, true);
             });
         }
         if (c.Has("prayer"))
         {
             var pr = T(13); pr.HorizontalAlignment = HorizontalAlignment.Center; pr.Margin = new Thickness(0, 10, 0, 0);
             p.Children.Add(pr);
-            _up.Add(_ => { var (i, at) = PrayerTimes.Next(); pr.Text = $"🕌 {PrayerTimes.Names[i]} بعد {Wait(at - PrayerTimes.NowDaraa)}"; });
+            _up.Add(_ => { var (i, at) = PrayerTimes.Next(); pr.Text = Tf($"🕌 {PrayerTimes.Names[i]} بعد {Wait(at - PrayerTimes.NowDaraa)}"); });
         }
         return p;
     }
@@ -332,16 +332,16 @@ public sealed class WidgetView : Grid
     {
         var p = new StackPanel { Width = 236 };
         var head = new DockPanel();
-        var city = T(11, _dim); city.Text = "درعا"; DockPanel.SetDock(city, Dock.Right); city.VerticalAlignment = VerticalAlignment.Center;
+        var city = T(11, _dim); city.Text = Tr("درعا"); DockPanel.SetDock(city, Dock.Right); city.VerticalAlignment = VerticalAlignment.Center;
         head.Children.Add(city);
-        var title = T(15, weight: FontWeights.SemiBold); title.Text = "🕌 مواقيت الصلاة";
+        var title = T(15, weight: FontWeights.SemiBold); title.Text = Tr("🕌 مواقيت الصلاة");
         head.Children.Add(title);
         p.Children.Add(head);
         if (Config.Hijri)
         {
             var hijri = T(11, _dim); hijri.Margin = new Thickness(0, 2, 0, 0);
             p.Children.Add(hijri);
-            _up.Add(_ => hijri.Text = DateTime.Now.ToString("dddd d MMMM", Ar) + " · " + DateTime.Now.ToString("d MMMM", HijriCulture) + " هـ");
+            _up.Add(_ => hijri.Text = DateTime.Now.ToString("dddd d MMMM", Dates) + " · " + Hijri(DateTime.Now, false));
         }
 
         var rows = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
@@ -420,11 +420,11 @@ public sealed class WidgetView : Grid
                 big.Foreground = h ?? _text;
             });
         }
-        Gauge("gpu", "كرت الشاشة", d => (Deg(d.Hw.GpuTemp), Pct(d.Hw.GpuLoad), (d.Hw.GpuLoad ?? 0) / 100, Heat(d.Hw.GpuTemp, 75, 83)));
-        Gauge("cpu", "المعالج", d => (Deg(d.Hw.CpuTemp), Pct(d.Hw.CpuLoad), (d.Hw.CpuLoad ?? 0) / 100, Heat(d.Hw.CpuTemp, 80, 90)));
-        Gauge("ram", "الرام", d => ($"{d.Hw.RamUsedGB:0.0}", "GB", d.Hw.RamLoad / 100.0, Full(d.Hw.RamLoad)));
-        Gauge("vram", "ذاكرة الكرت", d => (d.Hw.VramUsedMB is float u ? $"{u / 1024:0.0}" : "—", "GB", VramFrac(d.Hw), Full(VramFrac(d.Hw) * 100)));
-        if (row.Children.Count == 0) { var t = T(12, _dim); t.Text = "اختار شي يبين"; return t; }
+        Gauge("gpu", Tr("كرت الشاشة"), d => (Deg(d.Hw.GpuTemp), Pct(d.Hw.GpuLoad), (d.Hw.GpuLoad ?? 0) / 100, Heat(d.Hw.GpuTemp, 75, 83)));
+        Gauge("cpu", Tr("المعالج"), d => (Deg(d.Hw.CpuTemp), Pct(d.Hw.CpuLoad), (d.Hw.CpuLoad ?? 0) / 100, Heat(d.Hw.CpuTemp, 80, 90)));
+        Gauge("ram", Tr("الرام"), d => ($"{d.Hw.RamUsedGB:0.0}", "GB", d.Hw.RamLoad / 100.0, Full(d.Hw.RamLoad)));
+        Gauge("vram", Tr("ذاكرة الكرت"), d => (d.Hw.VramUsedMB is float u ? $"{u / 1024:0.0}" : "—", "GB", VramFrac(d.Hw), Full(VramFrac(d.Hw) * 100)));
+        if (row.Children.Count == 0) { var t = T(12, _dim); t.Text = Tr("اختار شي يبين"); return t; }
         return row;
     }
 
@@ -438,15 +438,15 @@ public sealed class WidgetView : Grid
             var (val, set) = StatRow(p, label, true);
             _up.Add(d => { var (v, f, h) = read(d); val.Text = v; val.Foreground = h ?? _text; set(f, h ?? _accent); });
         }
-        Row("gpu", "كرت الشاشة", d => (TempLoad(d.Hw.GpuTemp, d.Hw.GpuLoad), (d.Hw.GpuLoad ?? 0) / 100, Heat(d.Hw.GpuTemp, 75, 83)));
-        Row("cpu", "المعالج", d => (TempLoad(d.Hw.CpuTemp, d.Hw.CpuLoad), (d.Hw.CpuLoad ?? 0) / 100, Heat(d.Hw.CpuTemp, 80, 90)));
-        Row("ram", "الرام", d => ($"{d.Hw.RamUsedGB:0.0} / {d.Hw.RamTotalGB:0} GB", d.Hw.RamLoad / 100.0, Full(d.Hw.RamLoad)));
-        Row("vram", "ذاكرة الكرت", d => (Vram(d.Hw), VramFrac(d.Hw), Full(VramFrac(d.Hw) * 100)));
-        Row("fan", "المروحة", d => (d.Hw.GpuFanRpm is float r ? $"{r:0} rpm" : "—", (d.Hw.GpuFanPct ?? 0) / 100, null));
-        Row("power", "الاستهلاك", d => (d.Hw.GpuPower is float w ? $"{w:0} W" : "—", (d.Hw.GpuPower ?? 0) / 300, null));
-        Row("net", "البينغ", d => (d.Net.PingMs is double q ? $"{q:0} ms" : "—", d.Net.PingMs is double r ? Math.Min(1, r / 200) : 0,
+        Row("gpu", Tr("كرت الشاشة"), d => (TempLoad(d.Hw.GpuTemp, d.Hw.GpuLoad), (d.Hw.GpuLoad ?? 0) / 100, Heat(d.Hw.GpuTemp, 75, 83)));
+        Row("cpu", Tr("المعالج"), d => (TempLoad(d.Hw.CpuTemp, d.Hw.CpuLoad), (d.Hw.CpuLoad ?? 0) / 100, Heat(d.Hw.CpuTemp, 80, 90)));
+        Row("ram", Tr("الرام"), d => ($"{d.Hw.RamUsedGB:0.0} / {d.Hw.RamTotalGB:0} GB", d.Hw.RamLoad / 100.0, Full(d.Hw.RamLoad)));
+        Row("vram", Tr("ذاكرة الكرت"), d => (Vram(d.Hw), VramFrac(d.Hw), Full(VramFrac(d.Hw) * 100)));
+        Row("fan", Tr("المروحة"), d => (d.Hw.GpuFanRpm is float r ? $"{r:0} rpm" : "—", (d.Hw.GpuFanPct ?? 0) / 100, null));
+        Row("power", Tr("الاستهلاك"), d => (d.Hw.GpuPower is float w ? $"{w:0} W" : "—", (d.Hw.GpuPower ?? 0) / 300, null));
+        Row("net", Tr("البينغ"), d => (d.Net.PingMs is double q ? $"{q:0} ms" : "—", d.Net.PingMs is double r ? Math.Min(1, r / 200) : 0,
             d.Net.PingMs is double s ? (s >= 150 ? Hot : s >= 80 ? Warm : null) : null));
-        if (p.Children.Count == 0) { var t = T(12, _dim); t.Text = "اختار شي يبين"; return t; }
+        if (p.Children.Count == 0) { var t = T(12, _dim); t.Text = Tr("اختار شي يبين"); return t; }
         return p;
     }
 
@@ -458,7 +458,7 @@ public sealed class WidgetView : Grid
         var chipText = T(11, _dim); chip.Child = chipText;
         DockPanel.SetDock(chip, Dock.Right);
         head.Children.Add(chip);
-        var title = T(15, weight: FontWeights.SemiBold); title.Text = "🌐 الشبكة";
+        var title = T(15, weight: FontWeights.SemiBold); title.Text = Tr("🌐 الشبكة");
         head.Children.Add(title);
         p.Children.Add(head);
 
@@ -487,10 +487,10 @@ public sealed class WidgetView : Grid
         _up.Add(d =>
         {
             var n = d.Net;
-            chipText.Text = n.Vpn != null ? "VPN" : n.Wifi ? "Wi-Fi" : "سلكي";
+            chipText.Text = n.Vpn != null ? "VPN" : n.Wifi ? "Wi-Fi" : Tr("سلكي");
             ping.Text = n.PingMs is double q ? $"{q:0}" : "—";
             ping.Foreground = n.PingMs is double r && Config.HeatColors ? (r >= 150 ? Hot : r >= 80 ? Warm : _text) : _text;
-            jit.Text = $"تذبذب {n.Jitter:0} · فقد {n.LossPct:0}%";
+            jit.Text = Tf($"تذبذب {n.Jitter:0} · فقد {n.LossPct:0}%");
             down.Text = $"↓ {Speed(n.DownBps)}";
             up.Text = $"↑ {Speed(n.UpBps)}";
             var hist = n.Recent.ToList();
@@ -513,7 +513,7 @@ public sealed class WidgetView : Grid
     UIElement Batteries()
     {
         var p = new StackPanel { Width = 230 };
-        var title = T(15, weight: FontWeights.SemiBold); title.Text = "🔋 البطاريات";
+        var title = T(15, weight: FontWeights.SemiBold); title.Text = Tr("🔋 البطاريات");
         p.Children.Add(title);
         var list = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
         p.Children.Add(list);
@@ -522,7 +522,7 @@ public sealed class WidgetView : Grid
             list.Children.Clear();
             if (d.Batteries.Length == 0)
             {
-                var none = T(12, _dim); none.Text = "ما في أجهزة لاسلكية شغّالة"; none.TextWrapping = TextWrapping.Wrap;
+                var none = T(12, _dim); none.Text = Tr("ما في أجهزة لاسلكية شغّالة"); none.TextWrapping = TextWrapping.Wrap;
                 list.Children.Add(none);
                 return;
             }
@@ -530,7 +530,7 @@ public sealed class WidgetView : Grid
             {
                 var (val, set) = StatRow(list, $"{b.Icon}  {b.Name}", true);
                 val.Text = b.Text;
-                val.FlowDirection = b.Pct != null ? FlowDirection.LeftToRight : FlowDirection.RightToLeft;
+                val.FlowDirection = b.Pct != null ? FlowDirection.LeftToRight : Dir;
                 var h = BatBrush(b);
                 val.Foreground = h ?? _text;
                 set(b.Approx / 100.0, h ?? _accent);
@@ -562,7 +562,7 @@ public sealed class WidgetView : Grid
         Seg("ram", d => ("RAM", $"{d.Hw.RamLoad}%", Full(d.Hw.RamLoad)));
         Seg("net", d => ("PING", d.Net.PingMs is double q ? $"{q:0}" : "—", d.Net.PingMs is double r ? (r >= 150 ? Hot : r >= 80 ? Warm : null) : null));
         Seg("battery", d => d.Batteries.FirstOrDefault() is BatteryInfo b ? (b.Icon, b.Text, BatBrush(b)) : ("🔋", "—", null), arabic: false);
-        if (row.Children.Count == 0) { var t = T(12, _dim); t.Text = "اختار شي يبين"; return t; }
+        if (row.Children.Count == 0) { var t = T(12, _dim); t.Text = Tr("اختار شي يبين"); return t; }
         return row;
     }
 
@@ -577,8 +577,8 @@ public sealed class WidgetView : Grid
         _up.Add(_ =>
         {
             var n = DateTime.Now;
-            date.Text = n.ToString("dddd d MMMM yyyy", Ar);
-            hijri.Text = n.ToString("d MMMM yyyy", HijriCulture) + " هـ";
+            date.Text = n.ToString("dddd d MMMM yyyy", Dates);
+            hijri.Text = Hijri(n, true);
         });
     }
 
@@ -597,8 +597,8 @@ public sealed class WidgetView : Grid
         {
             var now = PrayerTimes.NowDaraa;
             var (i, t) = PrayerTimes.Next();
-            name.Text = $"🕌 {PrayerTimes.Names[i]} بعد {Wait(t - now)}";
-            at.Text = $"الأذان {t.ToString("h:mm", CultureInfo.InvariantCulture)}";
+            name.Text = Tf($"🕌 {PrayerTimes.Names[i]} بعد {Wait(t - now)}");
+            at.Text = Tf($"الأذان {t.ToString("h:mm", CultureInfo.InvariantCulture)}");
             var today = PrayerTimes.For(now.Date);
             var prev = PrayerTimes.Prayers.Select(k => today[k]).Where(x => x <= now).DefaultIfEmpty(PrayerTimes.For(now.Date.AddDays(-1))[5]).Max();
             double span = (t - prev).TotalSeconds;
@@ -707,10 +707,10 @@ public sealed class WidgetView : Grid
     Brush? BatBrush(BatteryInfo b) => b.Charging ? null : b.Approx <= 15 ? Hot : b.Approx <= 30 ? Warm : null;
 
     string Time(DateTime t) => t.ToString(Config.Clock24 ? (Config.Seconds ? "HH:mm:ss" : "HH:mm") : (Config.Seconds ? "h:mm:ss" : "h:mm"), CultureInfo.InvariantCulture);
-    string AmPm(DateTime t) => Config.Clock24 ? "" : t.Hour < 12 ? "ص" : "م";
+    string AmPm(DateTime t) => Config.Clock24 ? "" : t.Hour < 12 ? Tr("ص") : Tr("م");
 
     static string Wait(TimeSpan left) =>
-        left.TotalHours >= 1 ? $"{(int)left.TotalHours}:{left.Minutes:00}" : $"{Math.Max(1, (int)Math.Ceiling(left.TotalMinutes))} د";
+        left.TotalHours >= 1 ? $"{(int)left.TotalHours}:{left.Minutes:00}" : Tf($"{Math.Max(1, (int)Math.Ceiling(left.TotalMinutes))} د");
     static string Deg(float? t) => t is float v ? $"{v:0}°" : "—";
     static string Pct(float? l) => l is float v ? $"{v:0}%" : "—";
     static string TempLoad(float? temp, float? load) => (temp is float t ? $"{t:0}°C" : "—") + "  ·  " + (load is float l ? $"{l:0}%" : "—");
@@ -737,6 +737,16 @@ public sealed class WidgetView : Grid
 
     static SolidColorBrush Frozen(string hex) => Frozen(Col(hex, "#FFFFFF"));
     static SolidColorBrush Frozen(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
+
+    static readonly string[] HijriMonths = { "Muharram", "Safar", "Rabi I", "Rabi II", "Jumada I", "Jumada II", "Rajab", "Shaban", "Ramadan", "Shawwal", "Dhul-Qadah", "Dhul-Hijjah" };
+
+    /// <summary>The date in the Islamic calendar (Umm al-Qura), in the program's language.</summary>
+    static string Hijri(DateTime t, bool year)
+    {
+        if (Rtl) return t.ToString(year ? "d MMMM yyyy" : "d MMMM", HijriCulture) + " هـ";
+        var c = HijriCulture.DateTimeFormat.Calendar; // English has no such calendar of its own
+        return $"{c.GetDayOfMonth(t)} {HijriMonths[c.GetMonth(t) - 1]}" + (year ? $" {c.GetYear(t)} AH" : "");
+    }
 
     static CultureInfo MakeHijri()
     {

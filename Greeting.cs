@@ -13,25 +13,25 @@ public static class Greetings
 {
     static readonly string[] Any =
     {
-        "استمتع باللعبة يا غالي", "يلا، ورجيهم مين المعلّم", "وقتك إلك، انبسط", "الجهاز جاهز، والباقي عليك", "لعب موفّق يا بطل", "ركّز، خود نفَس، والعب",
-        "اليوم يومك", "خلّي الهمّ برّا والعب", "الساحة إلك", "كاسة شاي وانطلق", "ادخلها بقوة", "ما في مستحيل، في محاولة كمان", "انسى الدنيا شوي", "يلا نبلّش",
-        "بالتوفيق يا وحش", "كل شي تمام، انطلق", "حظ حلو وفريمات أحلى", "هاد وقت المتعة", "عيش الجو", "خليها جلسة ما بتنتسى",
+        Tr("استمتع باللعبة يا غالي"), Tr("يلا، ورجيهم مين المعلّم"), Tr("وقتك إلك، انبسط"), Tr("الجهاز جاهز، والباقي عليك"), Tr("لعب موفّق يا بطل"), Tr("ركّز، خود نفَس، والعب"),
+        Tr("اليوم يومك"), Tr("خلّي الهمّ برّا والعب"), Tr("الساحة إلك"), Tr("كاسة شاي وانطلق"), Tr("ادخلها بقوة"), Tr("ما في مستحيل، في محاولة كمان"), Tr("انسى الدنيا شوي"), Tr("يلا نبلّش"),
+        Tr("بالتوفيق يا وحش"), Tr("كل شي تمام، انطلق"), Tr("حظ حلو وفريمات أحلى"), Tr("هاد وقت المتعة"), Tr("عيش الجو"), Tr("خليها جلسة ما بتنتسى"),
     };
-    static readonly string[] Morning = { "صباح اللعب يا غالي", "أحلى بداية يوم" }, Evening = { "سهرة حلوة يا غالي", "المسا إلك، انبسط" }, Night = { "الليل طويل، خود راحتك", "سهران؟ أحلى وقت للعب" };
+    static readonly string[] Morning = { Tr("صباح اللعب يا غالي"), Tr("أحلى بداية يوم") }, Evening = { Tr("سهرة حلوة يا غالي"), Tr("المسا إلك، انبسط") }, Night = { Tr("الليل طويل، خود راحتك"), Tr("سهران؟ أحلى وقت للعب") };
 
-    static string Count(int n, string few, string many) => n % 100 is >= 3 and <= 10 ? $"{n} {few}" : $"{n} {many}";
+    static bool Few(int n) => n % 100 is >= 3 and <= 10; // Arabic: 3 أيام, but 11 يوم
 
     /// <summary>What there is to say about the user and this game ("minutes" before today's start, "last" = when they stopped playing it).</summary>
     public static List<string> About(double minutes, DateTime? last, DateTime now)
     {
         var l = new List<string>();
-        if (last is not { } was) { l.Add("رحلة حلوة يا غالي"); l.Add("يلا نشوف شو مخبّيتلنا"); return l; } // new to GameHUD, maybe not to them
+        if (last is not { } was) { l.Add(Tr("رحلة حلوة يا غالي")); l.Add(Tr("يلا نشوف شو مخبّيتلنا")); return l; } // new to GameHUD, maybe not to them
         int days = (now.Date - was.Date).Days, hours = (int)(minutes / 60);
-        if (days >= 30) l.Add("وينك من زمان؟ اشتقنالك");
-        else if (days >= 3) l.Add($"اشتقنالك، إلك {Count(days, "أيام", "يوم")} ما لعبتها");
-        else if (days == 1) l.Add("منكمّل من وين ما وقفنا مبارح");
-        else if (now - was < TimeSpan.FromHours(3)) l.Add("رجعت بسرعة، شكلها عجبتك");
-        if (hours >= 10) l.Add($"صار إلك {Count(hours, "ساعات", "ساعة")} فيها، يا خبير");
+        if (days >= 30) l.Add(Tr("وينك من زمان؟ اشتقنالك"));
+        else if (days >= 3) l.Add(Few(days) ? Tf($"اشتقنالك، إلك {days} أيام ما لعبتها") : Tf($"اشتقنالك، إلك {days} يوم ما لعبتها"));
+        else if (days == 1) l.Add(Tr("منكمّل من وين ما وقفنا مبارح"));
+        else if (now - was < TimeSpan.FromHours(3)) l.Add(Tr("رجعت بسرعة، شكلها عجبتك"));
+        if (hours >= 10) l.Add(Few(hours) ? Tf($"صار إلك {hours} ساعات فيها، يا خبير") : Tf($"صار إلك {hours} ساعة فيها، يا خبير"));
         return l;
     }
 

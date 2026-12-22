@@ -35,11 +35,11 @@ public static class StartupApps
     {
         var items = new List<StartupItem>();
         var hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
-        ReadRun(items, Registry.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Run", "Run", "للمستخدم");
-        ReadRun(items, hklm, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", "Run", "لكل المستخدمين");
-        ReadRun(items, hklm, @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run", "Run32", "لكل المستخدمين");
-        ReadFolder(items, Registry.CurrentUser, Environment.GetFolderPath(Environment.SpecialFolder.Startup), "مجلد Startup");
-        ReadFolder(items, hklm, Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup), "مجلد Startup العام");
+        ReadRun(items, Registry.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Run", "Run", Tr("للمستخدم"));
+        ReadRun(items, hklm, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", "Run", Tr("لكل المستخدمين"));
+        ReadRun(items, hklm, @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run", "Run32", Tr("لكل المستخدمين"));
+        ReadFolder(items, Registry.CurrentUser, Environment.GetFolderPath(Environment.SpecialFolder.Startup), Tr("مجلد Startup"));
+        ReadFolder(items, hklm, Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup), Tr("مجلد Startup العام"));
         try { ReadTasks(items); } catch { }
         foreach (var it in items)
             it.Broken = it.ExePath != null && it.ExePath.Contains('\\') && !File.Exists(it.ExePath)
@@ -120,7 +120,7 @@ public static class StartupApps
                     if (cmd == "") continue;
                     items.Add(new StartupItem
                     {
-                        Name = name, Command = cmd.Trim(), ExePath = ExeFrom(cmd), Where = "مهمة مجدولة", Enabled = task.Enabled, TaskPath = task.Path,
+                        Name = name, Command = cmd.Trim(), ExePath = ExeFrom(cmd), Where = Tr("مهمة مجدولة"), Enabled = task.Enabled, TaskPath = task.Path,
                     });
                 }
                 catch { }
@@ -162,7 +162,7 @@ public static class StartupApps
     /// </summary>
     public static string Remove(StartupItem item)
     {
-        if (!item.Broken) throw new InvalidOperationException("البرنامج موجود؛ طفّيه بدل ما تمسحه.");
+        if (!item.Broken) throw new InvalidOperationException(Tr("البرنامج موجود؛ طفّيه بدل ما تمسحه."));
         if (item.TaskPath != null)
         {
             dynamic svc = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service")!)!;
@@ -178,7 +178,7 @@ public static class StartupApps
         }
         else if (File.Exists(item.Command)) File.Delete(item.Command);
         Log(item);
-        return $"انمسح «{item.Name}» ({item.Command})";
+        return Tf($"انمسح «{item.Name}» ({item.Command})");
     }
 
     static void Log(StartupItem item)

@@ -9,8 +9,10 @@ public sealed record Scene(string Id, string Name, string Kind, double Seconds, 
 
 public static class Scenes
 {
-    public static readonly (string Id, string Name)[] Kinds = { ("game", "غيمنغ"), ("worlds", "عوالم ألعاب"), ("nature", "طبيعة"), ("rain", "مطر") };
+    public static readonly (string Id, string Name)[] Kinds = { ("game", Tr("غيمنغ")), ("worlds", Tr("عوالم ألعاب")), ("nature", Tr("طبيعة")), ("rain", Tr("مطر")) };
 
+    // The names become file names, so they stay as they are and are shown through Shown.
+    // texts: طريق النيون | خلايا RGB | كوكب وسديم | مدينة فوق الغيوم | الشجرة الذهبية | سيّاف القمر | غروب الغرب | آخر نار | شفق القطب | جبال الصبح | غابة الحباحب | غروب البحر | مطر عالشباك | شارع تحت المطر | عاصفة رعدية
     public static readonly Scene[] All =
     {
         new("synth", "طريق النيون", "game", 12),
@@ -35,6 +37,8 @@ public static class Scenes
     public static readonly int[] Speeds = { 60, 120, 180, 240 };
 
     public const string Prefix = "scene:";
+    /// <summary>A wallpaper's name in the program's language: only our own scenes' names change, a file of the user's is called what they called it.</summary>
+    public static string Shown(string name) => All.FirstOrDefault(s => name == s.Name || name.StartsWith(s.Name + " (")) is { } s ? Tr(s.Name) + name[s.Name.Length..] : name;
     public static Scene? Find(string? id) => All.FirstOrDefault(s => s.Id == id);
 
     /// <summary>Bits per second for its video: what it takes to look like the drawing. Twice the frames don't need twice the bits, they differ less.</summary>
@@ -58,7 +62,7 @@ public sealed record LiveArt(string Picture, string Mask, float[] Fx)
     /// <summary>What can be made to move, for someone who only has a picture. The numbers go up to the strongest setting.</summary>
     public static readonly (string Id, string Name)[] Effects =
     {
-        ("camera", "حركة كاميرا"), ("sky", "الغيوم تمشي"), ("sway", "الشجر والعشب"), ("fire", "النار تتحرك"), ("fog", "ضباب"), ("rays", "أشعة ضوء"), ("rain", "مطر"), ("embers", "شرار"), ("leaves", "ورق ذهبي"), ("ash", "رماد أو ثلج"), ("dust", "غبار بالضوء"), ("birds", "طيور"), ("stars", "نجوم تلمع"),
+        ("camera", Tr("حركة كاميرا")), ("sky", Tr("الغيوم تمشي")), ("sway", Tr("الشجر والعشب")), ("fire", Tr("النار تتحرك")), ("fog", Tr("ضباب")), ("rays", Tr("أشعة ضوء")), ("rain", Tr("مطر")), ("embers", Tr("شرار")), ("leaves", Tr("ورق ذهبي")), ("ash", Tr("رماد أو ثلج")), ("dust", Tr("غبار بالضوء")), ("birds", Tr("طيور")), ("stars", Tr("نجوم تلمع")),
     };
     public static readonly string[] Usual = { "camera", "sky", "sway", "fire", "fog", "rays" };
 

@@ -121,8 +121,8 @@ public partial class App : Application, IHudHost
     {
         _settings.ShutdownWhenDone = on;
         _settings.Save();
-        if (!on && _shutdownPending) { RunHidden("shutdown", "/a"); _shutdownPending = false; return "لغيت الإطفاء."; }
-        return on ? "تمام، الكمبيوتر رح ينطفي لما يخلص التحميل." : "ما رح ينطفي.";
+        if (!on && _shutdownPending) { RunHidden("shutdown", "/a"); _shutdownPending = false; return Tr("لغيت الإطفاء."); }
+        return on ? Tr("تمام، الكمبيوتر رح ينطفي لما يخلص التحميل.") : Tr("ما رح ينطفي.");
     }
 
     public string? PauseDownload(string store) => _downloads!.Pause(store);
@@ -134,13 +134,13 @@ public partial class App : Application, IHudHost
         switch (action)
         {
             case "pause" when store != null:
-                return PauseDownload(store) is string err ? (false, err) : (true, $"⏸ وقّفت تحميل {store} مؤقتاً.");
+                return PauseDownload(store) is string err ? (false, err) : (true, Tf($"⏸ وقّفت تحميل {store} مؤقتاً."));
             case "resume" when store != null:
                 ResumeDownload(store);
-                return (true, $"▶ رجع تحميل {store} يكمّل.");
+                return (true, Tf($"▶ رجع تحميل {store} يكمّل."));
             case "shutdownOn": return (true, SetShutdownWhenDone(true));
             case "shutdownOff": return (true, SetShutdownWhenDone(false));
-            default: return (false, "أمر مش معروف.");
+            default: return (false, Tr("أمر مش معروف."));
         }
     });
 
@@ -178,7 +178,7 @@ public partial class App : Application, IHudHost
 
     public async Task<string?> InstallUpdate(IProgress<double> progress)
     {
-        if (_update == null) return "ما في تحديث.";
+        if (_update == null) return Tr("ما في تحديث.");
         var err = await Updater.Install(_update, progress);
         if (err == null) ExitApp();
         return err;
@@ -309,12 +309,12 @@ public partial class App : Application, IHudHost
                 _settings.ShutdownWhenDone = false;
                 _settings.Save();
                 _shutdownPending = true;
-                RunHidden("shutdown", "/s /t 120 /c \"GameHUD: خلص التحميل، الجهاز رح ينطفي بعد دقيقتين. للإلغاء: shutdown /a\"");
-                Balloon("⏻ خلص التحميل", "الجهاز رح ينطفي بعد دقيقتين.", () => OpenPanel());
+                RunHidden("shutdown", Tr("/s /t 120 /c \"GameHUD: خلص التحميل، الجهاز رح ينطفي بعد دقيقتين. للإلغاء: shutdown /a\""));
+                Balloon(Tr("⏻ خلص التحميل"), Tr("الجهاز رح ينطفي بعد دقيقتين."), () => OpenPanel());
                 return;
             }
             if (_settings.AlertsOff || !_settings.DownloadDoneAlert) return;
-            Balloon("⬇ خلص التحميل", title != null ? $"{title} خلص تحميلها على {store}." : $"التحميل على {store} خلص (أو وقف).", () => OpenPanel());
+            Balloon(Tr("⬇ خلص التحميل"), title != null ? Tf($"{title} خلص تحميلها على {store}.") : Tf($"التحميل على {store} خلص (أو وقف)."), () => OpenPanel());
         };
 
         _walls = new Wallpapers(_settings, a => Dispatcher.BeginInvoke(a)) { Quiet = testRun };
@@ -458,6 +458,7 @@ public partial class App : Application, IHudHost
             var panel = new ControlPanel(this) { Left = -4000, Top = 40, ShowActivated = false };
             if (Environment.GetEnvironmentVariable("GAMEHUD_LIVEPIC")?.Split('|') is { Length: 2 } lp) panel.LiveDemo(lp[0], lp[1]);
             panel.Show();
+            if (e.Args.Contains("--update")) _ = CheckForUpdate().ContinueWith(_ => Dispatcher.Invoke(panel.RefreshUpdate));
             var pages = e.Args[ps + 2].Split(',');
             if (pages.Contains("assistwin"))
             {
@@ -481,11 +482,12 @@ public partial class App : Application, IHudHost
                 try
                 {
                     if (i > 0) SaveElementPng(pages[i - 1] switch { "gpu" or "gpu0" => panel.PageGpu, "widgets" => panel.PageWidgets, "library" => panel.PageLibrary, "board" => panel.PageBoard, "tools" => panel.PageTools,
-                        "home" => panel, "assist" => panel, "saves" => panel, "clean" => panel, "light" => panel, "general" => panel, "wall" => panel, "boost" => panel, "boost-all" => panel.PageBoost, "general-all" => panel.PageGeneral, "wall-all" => panel.PageWall, "full" => panel, _ => panel.PageLook }, Path.Combine(dir, $"page-{pages[i - 1]}.png"));
+                        "home" => panel, "assist" => panel, "saves" => panel, "clean" => panel, "light" => panel, "general" => panel, "wall" => panel, "boost" => panel, "full" => panel,
+                        var p when p.EndsWith("-all") => (FrameworkElement)panel.FindName("Page" + char.ToUpper(p[0]) + p[1..^4]), _ => panel.PageLook }, Path.Combine(dir, $"page-{pages[i - 1]}.png"));
                     if (i < pages.Length)
                     {
                         if (pages[i] == "gpu0") { _settings.GpuSelected = 0; panel.ShowPage("apps"); }
-                        panel.ShowPage(pages[i] switch { "gpu0" => "gpu", "general-all" => "general", "wall-all" => "wall", "boost-all" => "boost", var x => x }); i++; return;
+                        panel.ShowPage(pages[i] switch { "gpu0" => "gpu", var x => x.Replace("-all", "") }); i++; return;
                     }
                 }
                 catch (Exception ex) { File.WriteAllText(Path.Combine(dir, "error.txt"), ex.ToString()); }
@@ -621,7 +623,7 @@ public partial class App : Application, IHudHost
             _settings.Save();
             OpenPanel();
         }
-        else if (!silent || RestoreNote != null) OpenPanel(RestoreNote != null ? "general" : null);
+        else if (!silent || RestoreNote != null) OpenPanel(RestoreNote != null || e.Args.Contains("--general") ? "general" : null);
     }
 
     // ---------- Backup of GameHUD's own files ----------
@@ -644,6 +646,16 @@ public partial class App : Application, IHudHost
         _settings.Save();
         Backup.Stage(file, Settings.Dir, sameHardware);
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, $"--wait-pid {Environment.ProcessId}") { UseShellExecute = true })?.Dispose();
+        ExitApp();
+    }
+
+    /// <summary>Every text is made while the program starts, so another language means starting again, on the page where it was chosen.</summary>
+    public void SetLanguage(string id)
+    {
+        if (id == Code || Settings.NoSave) return;
+        _settings.Language = id;
+        _settings.Save();
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, $"--wait-pid {Environment.ProcessId} --general") { UseShellExecute = true })?.Dispose();
         ExitApp();
     }
 
@@ -918,13 +930,13 @@ public partial class App : Application, IHudHost
             var t = SaveBackups.Find(new[] { game }, s).FirstOrDefault();
             if (t == null || t.Folder == "") return null;
             if (t.Backups.Count > 0 && DateTime.Now - t.Backups[0].When < TimeSpan.FromMinutes(30)) return null;
-            SaveBackups.Backup(t, "تلقائي");
+            SaveBackups.Backup(t, Tr("تلقائي"));
             lock (_savedAt) _savedAt[game.Key] = DateTime.Now;
             return game.Name;
         }).ContinueWith(r => Dispatcher.Invoke(() =>
         {
             _saveBusy = false;
-            if (r.IsCompletedSuccessfully && r.Result is string name && !_settings.AlertsOff) Flash($"💾 انحفظت نسخة من سيفات {name}", 3);
+            if (r.IsCompletedSuccessfully && r.Result is string name && !_settings.AlertsOff) Flash(Tf($"💾 انحفظت نسخة من سيفات {name}"), 3);
         }));
     }
 
@@ -959,7 +971,7 @@ public partial class App : Application, IHudHost
                 isGame = game != null || _fg is { IsGame: true } g2 && g2.Pid == pid;
                 name = game?.Name ?? (_fg is { IsGame: true } f && f.Pid == pid && !string.IsNullOrWhiteSpace(f.Title) ? f.Title : Native.WindowText(hwnd).Trim());
             }
-            if (name == "") name = exe != "" ? exe : "لعبة";
+            if (name == "") name = exe != "" ? exe : Tr("لعبة");
             // Window titles of anything else (a browser…) change all the time: those chats go by the program's name.
             string chatName = isGame || exe == "" ? name : exe;
             bool black = false;
@@ -969,7 +981,7 @@ public partial class App : Application, IHudHost
             if (_settings.AiAutoAsk && isGame && GameAssistant.HasKey(_settings) && img != null && !black)
                 _ = w.Ask(AssistantWindow.Quick[0].Question);
         }
-        catch (Exception ex) { Flash("المساعد ما زبط: " + ex.Message, 4); }
+        catch (Exception ex) { Flash(Tr("المساعد ما زبط: ") + ex.Message, 4); }
         finally { _assistantOpening = false; }
     }
 
@@ -1007,7 +1019,7 @@ public partial class App : Application, IHudHost
     /// <summary>Things checked once after start and then now and then: driver updates, the weekly report, app updates.</summary>
     async Task BackgroundChecks(bool justUpdated)
     {
-        if (justUpdated) Balloon("تم التحديث ✅", $"GameHUD صار على النسخة {Updater.Current.ToString(3)}.", () => OpenPanel("general"));
+        if (justUpdated) Balloon(Tr("تم التحديث ✅"), Tf($"GameHUD صار على النسخة {Updater.Current.ToString(3)}."), () => OpenPanel("general"));
         await Task.Delay(TimeSpan.FromSeconds(20));
 
         var driver = await Task.Run(ShaderCache.GpuDriverVersion);
@@ -1027,12 +1039,12 @@ public partial class App : Application, IHudHost
                 {
                     _settings.LastWeeklyReport = DateTime.Now;
                     _settings.Save();
-                    Balloon("تقريرك الأسبوعي جاهز 📅", $"لعبت {Insights.Hours(week.Minutes)} هالأسبوع، أكتر شي {week.TopGame}. اضغط لتشوف التفاصيل.", () => OpenPanel("sessions"));
+                    Balloon(Tr("تقريرك الأسبوعي جاهز 📅"), Tf($"لعبت {Insights.Hours(week.Minutes)} هالأسبوع، أكتر شي {week.TopGame}. اضغط لتشوف التفاصيل."), () => OpenPanel("sessions"));
                 }
                 if (_settings.CheckUpdates && await CheckForUpdate() is { } upd && upd.Tag != _settings.SkipVersion)
                 {
                     _panel?.RefreshUpdate();
-                    Balloon($"في نسخة جديدة من GameHUD ({upd.Tag})", "اضغط لتشوف شو الجديد وتحدّث بكبسة.", () => OpenPanel("general"));
+                    Balloon(Tf($"في نسخة جديدة من GameHUD ({upd.Tag})"), Tr("اضغط لتشوف شو الجديد وتحدّث بكبسة."), () => OpenPanel("general"));
                 }
             }
             await Task.Delay(TimeSpan.FromHours(6));
@@ -1050,9 +1062,9 @@ public partial class App : Application, IHudHost
             if (b.Asleep) continue; // last known reading: already warned (or not) while it was awake
             if (b.Charging || b.Approx > 25) { _batteryWarned.Remove(b.Name); continue; }
             if (b.Approx > 15 || !_batteryWarned.Add(b.Name)) continue;
-            string text = $"🔋 {b.Name}: {b.Text} — اشحنها قريباً";
+            string text = Tf($"🔋 {b.Name}: {b.Text} — اشحنها قريباً");
             if (!_settings.AlertsOff) Flash(text, 8);
-            Balloon("البطارية ضعيفة", $"{b.Name}: {b.Text}", () => OpenPanel("health"));
+            Balloon(Tr("البطارية ضعيفة"), $"{b.Name}: {b.Text}", () => OpenPanel("health"));
         }
     }
 
@@ -1096,7 +1108,7 @@ public partial class App : Application, IHudHost
     public string ApplyGpu(int profile)
     {
         if (profile < 0 || profile >= _settings.GpuProfiles.Count) return "";
-        if (GpuTuner.AfterburnerRunning()) return "✗ سكّر MSI Afterburner أول (وأي برنامج تاني بيتحكم بالكرت)، وإلا رح يتعاركوا على نفس الإعدادات.";
+        if (GpuTuner.AfterburnerRunning()) return Tr("✗ سكّر MSI Afterburner أول (وأي برنامج تاني بيتحكم بالكرت)، وإلا رح يتعاركوا على نفس الإعدادات.");
         var (_, report) = Gpu.Apply(_settings.GpuProfiles[profile]);
         _settings.GpuActive = profile;
         _gpuBeforeGame = -2;
@@ -1106,7 +1118,7 @@ public partial class App : Application, IHudHost
 
     public string ResetGpu()
     {
-        if (GpuTuner.AfterburnerRunning()) return "✗ سكّر MSI Afterburner أول.";
+        if (GpuTuner.AfterburnerRunning()) return Tr("✗ سكّر MSI Afterburner أول.");
         var (_, report) = Gpu.Reset();
         _settings.GpuActive = -1;
         _gpuBeforeGame = -2;
@@ -1129,8 +1141,8 @@ public partial class App : Application, IHudHost
                 if (inGame) _settings.GpuGameProfile = -1;
                 _settings.GpuActive = -1;
                 _settings.Save();
-                Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() => Balloon("الكرت رجع لإعداداته الأصلية",
-                    "يبدو إنو الجهاز علّق بعد الأوفركلوك، فوقّفنا تطبيقه التلقائي. نزّل الأرقام شوي وجرّب من جديد.", () => OpenPanel("gpu"))));
+                Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() => Balloon(Tr("الكرت رجع لإعداداته الأصلية"),
+                    Tr("يبدو إنو الجهاز علّق بعد الأوفركلوك، فوقّفنا تطبيقه التلقائي. نزّل الأرقام شوي وجرّب من جديد."), () => OpenPanel("gpu"))));
                 return;
             }
         }
@@ -1161,7 +1173,7 @@ public partial class App : Application, IHudHost
         {
             _gpuBeforeGame = _settings.GpuActive;
             gpu.Apply(_settings.GpuProfiles[game]);
-            if (!_settings.AlertsOff) Flash($"🎛 بروفايل الكرت: {_settings.GpuProfiles[game].Name}", 4);
+            if (!_settings.AlertsOff) Flash(Tf($"🎛 بروفايل الكرت: {Tr(_settings.GpuProfiles[game].Name)}"), 4);
         }
         else if (_gamePid == 0 && _gpuBeforeGame != -2)
         {
@@ -1227,15 +1239,15 @@ public partial class App : Application, IHudHost
             if (left > 0 && left <= 10 && _prayerFired.Add($"{day}-{i}-soon"))
             {
                 int m = (int)Math.Ceiling(left);
-                string when = m == 1 ? "دقيقة" : m == 2 ? "دقيقتين" : $"{m} دقايق";
-                Flash($"🕌 صلاة {name} بعد {when} ({at:h:mm})", 20);
-                Balloon($"🕌 صلاة {name} بعد {when}", $"الأذان الساعة {at:h:mm} بتوقيت درعا.", () => OpenPanel("alerts"));
+                string when = m == 1 ? Tr("دقيقة") : m == 2 ? Tr("دقيقتين") : Tf($"{m} دقايق");
+                Flash(Tf($"🕌 صلاة {name} بعد {when} ({at:h:mm})"), 20);
+                Balloon(Tf($"🕌 صلاة {name} بعد {when}"), Tf($"الأذان الساعة {at:h:mm} بتوقيت درعا."), () => OpenPanel("alerts"));
             }
             else if (left <= 0 && left > -5 && _prayerFired.Add($"{day}-{i}-now"))
             {
                 _prayerFired.Add($"{day}-{i}-soon");
-                Flash($"🕌 حان وقت صلاة {name}", 30);
-                Balloon($"🕌 حان وقت صلاة {name}", $"الساعة {at:h:mm} بتوقيت درعا.", () => OpenPanel("alerts"));
+                Flash(Tf($"🕌 حان وقت صلاة {name}"), 30);
+                Balloon(Tf($"🕌 حان وقت صلاة {name}"), Tf($"الساعة {at:h:mm} بتوقيت درعا."), () => OpenPanel("alerts"));
             }
         }
     }
@@ -1282,8 +1294,8 @@ public partial class App : Application, IHudHost
         bool homeSteady = net.Jitter < 10 && net.LossPct < 5 && (net.GatewayPingMs is not double gw || gw < 30);
         if (!unsteady || !homeSteady) return null;
         _lastBusyServer = DateTime.UtcNow;
-        string what = view.LossPct >= 10 ? $"عم يضيّع {view.LossPct:0}% من الباكيتات" : $"البينغ معه عم يطلع وينزل ±{view.Jitter:0} ms";
-        return $"⚠ سيرفر اللعبة مش مستقر — {what}\nالنت عندك والراوتر تمام، فالمشكلة من السيرفر (مزدحم). جرّب سيرفر أو منطقة تانية إذا بتقدر";
+        string what = view.LossPct >= 10 ? Tf($"عم يضيّع {view.LossPct:0}% من الباكيتات") : Tf($"البينغ معه عم يطلع وينزل ±{view.Jitter:0} ms");
+        return Tf($"⚠ سيرفر اللعبة مش مستقر — {what}\nالنت عندك والراوتر تمام، فالمشكلة من السيرفر (مزدحم). جرّب سيرفر أو منطقة تانية إذا بتقدر");
     }
 
     string BuildPingDiagnosis(NetSnapshot net, ForegroundInfo fg)
@@ -1308,48 +1320,48 @@ public partial class App : Application, IHudHost
         var view = net.Active(_settings);
         bool internetOk = net.AvgPingMs is double hostAvg && hostAvg < _settings.PingWarnMs / 2.0;
         var sb = new StringBuilder();
-        sb.Append(view.Game ? "⚠ البينغ مع سيرفر اللعبة عالي (" : "⚠ البينغ عالي (")
-          .Append(view.Ms is double p ? $"{p:0} ms" : "ما في رد").Append(')');
-        if (view.LossPct >= 10) sb.Append($" · ضياع باكيتات {view.LossPct:0}%");
+        sb.Append(view.Game ? Tr("⚠ البينغ مع سيرفر اللعبة عالي (") : Tr("⚠ البينغ عالي ("))
+          .Append(view.Ms is double p ? $"{p:0} ms" : Tr("ما في رد")).Append(')');
+        if (view.LossPct >= 10) sb.Append(Tf($" · ضياع باكيتات {view.LossPct:0}%"));
         sb.Append('\n');
 
         if (users.Count > 0)
         {
             var top = users[0];
             if (top.IsGame)
-                sb.Append($"اللعبة نفسها عم تسحب {FmtRate(top.Total)} — ممكن عم تنزّل تحديث أو ملفات");
+                sb.Append(Tf($"اللعبة نفسها عم تسحب {FmtRate(top.Total)} — ممكن عم تنزّل تحديث أو ملفات"));
             else
-                sb.Append($"السبب: «{top.Name}» عم يسحب {FmtRate(top.Total)} {Direction(top.Rx, top.Tx)}");
+                sb.Append(Tf($"السبب: «{top.Name}» عم يسحب {FmtRate(top.Total)} {Direction(top.Rx, top.Tx)}"));
             if (users.Count > 1)
-                sb.Append($"\nوكمان: «{users[1].Name}» {FmtRate(users[1].Total)}");
-            if (!top.IsGame) sb.Append("\nسكّره أو وقّف التنزيل لحتى يرجع البينغ طبيعي");
-            if (net.Vpn != null) sb.Append($"\nوكمان إنت شغّال VPN ({net.Vpn}) وهاد بيزيد البينغ");
+                sb.Append(Tf($"\nوكمان: «{users[1].Name}» {FmtRate(users[1].Total)}"));
+            if (!top.IsGame) sb.Append(Tr("\nسكّره أو وقّف التنزيل لحتى يرجع البينغ طبيعي"));
+            if (net.Vpn != null) sb.Append(Tf($"\nوكمان إنت شغّال VPN ({net.Vpn}) وهاد بيزيد البينغ"));
         }
         else if (view.Game && internetOk)
         {
-            sb.Append($"النت عندك تمام (Google/Cloudflare: {net.AvgPingMs:0} ms) — المشكلة إنه سيرفر اللعبة بعيد أو مضغوط")
-              .Append("\nنصيحة: اختار منطقة / سيرفر أقرب من إعدادات اللعبة");
-            if (net.Vpn != null) sb.Append($"، أو طفّي الـVPN ({net.Vpn}) لأنه ممكن يوديك عسيرفر أبعد");
+            sb.Append(Tf($"النت عندك تمام (Google/Cloudflare: {net.AvgPingMs:0} ms) — المشكلة إنه سيرفر اللعبة بعيد أو مضغوط"))
+              .Append(Tr("\nنصيحة: اختار منطقة / سيرفر أقرب من إعدادات اللعبة"));
+            if (net.Vpn != null) sb.Append(Tf($"، أو طفّي الـVPN ({net.Vpn}) لأنه ممكن يوديك عسيرفر أبعد"));
         }
         else if (net.Vpn != null)
         {
-            sb.Append($"السبب الأرجح: إنت شغّال VPN ({net.Vpn}) — طفّيه وقت اللعب، أو اختار سيرفر VPN أقرب");
+            sb.Append(Tf($"السبب الأرجح: إنت شغّال VPN ({net.Vpn}) — طفّيه وقت اللعب، أو اختار سيرفر VPN أقرب"));
         }
         else if (net.GatewayPingMs is double gw && gw > 40)
         {
-            sb.Append("المشكلة من الشبكة بالبيت (الراوتر").Append(net.Wifi ? " / الواي فاي" : "")
-              .Append(") — غالباً جهاز تاني على نفس النت عم يسحب");
-            if (net.Wifi) sb.Append("\nنصيحة: جرّب كيبل أو قرّب من الراوتر");
+            sb.Append(Tr("المشكلة من الشبكة بالبيت (الراوتر")).Append(net.Wifi ? Tr(" / الواي فاي") : "")
+              .Append(Tr(") — غالباً جهاز تاني على نفس النت عم يسحب"));
+            if (net.Wifi) sb.Append(Tr("\nنصيحة: جرّب كيبل أو قرّب من الراوتر"));
         }
         else
         {
-            sb.Append("ما في برنامج على جهازك عم يسحب، والراوتر تمام — المشكلة غالباً من مزود الإنترنت أو سيرفر اللعبة");
+            sb.Append(Tr("ما في برنامج على جهازك عم يسحب، والراوتر تمام — المشكلة غالباً من مزود الإنترنت أو سيرفر اللعبة"));
         }
         return sb.ToString();
     }
 
     static string FmtRate(double bps) { var (v, u) = OverlayWindow.Rate(bps); return v + u; }
-    static string Direction(double rx, double tx) => rx > tx * 2 ? "(تنزيل)" : tx > rx * 2 ? "(رفع)" : "(تنزيل ورفع)";
+    static string Direction(double rx, double tx) => rx > tx * 2 ? Tr("(تنزيل)") : tx > rx * 2 ? Tr("(رفع)") : Tr("(تنزيل ورفع)");
 
     // ---------- Low FPS advice ----------
 
@@ -1371,24 +1383,24 @@ public partial class App : Application, IHudHost
 
     string BuildFpsAdvice(double fps, HwSnapshot hw)
     {
-        var sb = new StringBuilder($"⚠ الفريمات نازلة ({fps:0} FPS، تحت {_settings.FpsWarn})\n");
+        var sb = new StringBuilder(Tf($"⚠ الفريمات نازلة ({fps:0} FPS، تحت {_settings.FpsWarn})\n"));
         float gpu = hw.GpuLoad ?? 0, cpu = hw.CpuLoad ?? 0, core = hw.CpuMaxCore ?? cpu;
         bool vramFull = hw.VramUsedMB is float u && hw.VramTotalMB is float t && t > 0 && u / t > 0.95;
 
         if (hw.GpuTemp >= 85)
-            sb.Append($"الكرت سخن كتير ({hw.GpuTemp:0}°C) وعم يخفّف سرعته — تأكد إن المراوح شغّالة ونظّف الغبار");
+            sb.Append(Tf($"الكرت سخن كتير ({hw.GpuTemp:0}°C) وعم يخفّف سرعته — تأكد إن المراوح شغّالة ونظّف الغبار"));
         else if (hw.CpuTemp >= 95)
-            sb.Append($"المعالج سخن كتير ({hw.CpuTemp:0}°C) وعم يخفّف سرعته — تأكد من المبرّد");
+            sb.Append(Tf($"المعالج سخن كتير ({hw.CpuTemp:0}°C) وعم يخفّف سرعته — تأكد من المبرّد"));
         else if (vramFull)
-            sb.Append("ذاكرة الكرت (VRAM) مليانة — نزّل جودة الـTextures درجة، أو سكّر البرامج اللي عم تاخد VRAM (Ctrl+Shift+H)");
+            sb.Append(Tr("ذاكرة الكرت (VRAM) مليانة — نزّل جودة الـTextures درجة، أو سكّر البرامج اللي عم تاخد VRAM (Ctrl+Shift+H)"));
         else if (hw.RamLoad >= 90)
-            sb.Append($"الرام شبه مليانة ({hw.RamLoad}%) — سكّر البرامج اللي ما بتحتاجها (Ctrl+Shift+H)");
+            sb.Append(Tf($"الرام شبه مليانة ({hw.RamLoad}%) — سكّر البرامج اللي ما بتحتاجها (Ctrl+Shift+H)"));
         else if (gpu >= 90)
-            sb.Append("الكرت شغّال عالآخر — نصيحتي: نزّل الدقة أو الظلال أو Ray Tracing، أو فعّل DLSS / FSR على Quality أو Balanced");
+            sb.Append(Tr("الكرت شغّال عالآخر — نصيحتي: نزّل الدقة أو الظلال أو Ray Tracing، أو فعّل DLSS / FSR على Quality أو Balanced"));
         else if (core >= 85 || cpu >= 85)
-            sb.Append("المعالج هو اللي ماسك الفريمات — نزّل إعدادات المعالج: مسافة الرؤية، كثافة الناس والزحمة، والفيزياء، وسكّر البرامج بالخلفية");
+            sb.Append(Tr("المعالج هو اللي ماسك الفريمات — نزّل إعدادات المعالج: مسافة الرؤية، كثافة الناس والزحمة، والفيزياء، وسكّر البرامج بالخلفية"));
         else
-            sb.Append("لا الكرت ولا المعالج مضغوطين — غالباً في حد للفريمات (V-Sync أو Frame Limit باللعبة)، أو اللعبة عم تحمّل");
+            sb.Append(Tr("لا الكرت ولا المعالج مضغوطين — غالباً في حد للفريمات (V-Sync أو Frame Limit باللعبة)، أو اللعبة عم تحمّل"));
         return sb.ToString();
     }
 
@@ -1407,13 +1419,13 @@ public partial class App : Application, IHudHost
             case HK_DETAILS:
                 _settings.Details = !_settings.Details;
                 _settings.Save();
-                Flash(_settings.Details ? "تفاصيل أكتر: شغّالة" : "تفاصيل أكتر: مطفية");
+                Flash(_settings.Details ? Tr("تفاصيل أكتر: شغّالة") : Tr("تفاصيل أكتر: مطفية"));
                 break;
             case HK_LAYOUT:
                 _settings.Layout = _settings.Layout == "Horizontal" ? "Vertical" : "Horizontal";
                 _settings.Save();
                 _overlay?.ApplyLook(_settings);
-                Flash(_settings.Layout == "Horizontal" ? "الشكل: عرضي" : "الشكل: طولي");
+                Flash(_settings.Layout == "Horizontal" ? Tr("الشكل: عرضي") : Tr("الشكل: طولي"));
                 break;
             case HK_GAME:
                 ToggleCurrentGame();
@@ -1447,9 +1459,9 @@ public partial class App : Application, IHudHost
         _settings.Save();
         Flash(mode switch
         {
-            DisplayMode.Auto => "طريقة العرض: تلقائي (بالألعاب بس)",
-            DisplayMode.Always => "طريقة العرض: دايماً ظاهر",
-            _ => "طريقة العرض: مخفي",
+            DisplayMode.Auto => Tr("طريقة العرض: تلقائي (بالألعاب بس)"),
+            DisplayMode.Always => Tr("طريقة العرض: دايماً ظاهر"),
+            _ => Tr("طريقة العرض: مخفي"),
         });
         _panel?.Reload();
     }
@@ -1463,13 +1475,13 @@ public partial class App : Application, IHudHost
         {
             _settings.AlwaysShow.Remove(key);
             if (!_settings.NeverShow.Contains(key)) _settings.NeverShow.Add(key);
-            Flash($"ما رح يظهر مع {fg.ProcName}");
+            Flash(Tf($"ما رح يظهر مع {fg.ProcName}"));
         }
         else
         {
             _settings.NeverShow.Remove(key);
             if (!_settings.AlwaysShow.Contains(key)) _settings.AlwaysShow.Add(key);
-            Flash($"{fg.ProcName} صار معتبر لعبة — رح يظهر معه دايماً");
+            Flash(Tf($"{fg.ProcName} صار معتبر لعبة — رح يظهر معه دايماً"));
         }
         _settings.Save();
     }
@@ -1524,28 +1536,28 @@ public partial class App : Application, IHudHost
     void BuildMenu(Forms.ContextMenuStrip menu)
     {
         menu.Items.Clear();
-        menu.Items.Add(Item("فتح لوحة التحكم", () => OpenPanel(), bold: true));
-        menu.Items.Add(Item("البرامج والذاكرة", () => OpenPanel("apps")));
-        menu.Items.Add(Item("الشكل والألوان", () => OpenPanel("look")));
+        menu.Items.Add(Item(Tr("فتح لوحة التحكم"), () => OpenPanel(), bold: true));
+        menu.Items.Add(Item(Tr("البرامج والذاكرة"), () => OpenPanel("apps")));
+        menu.Items.Add(Item(Tr("الشكل والألوان"), () => OpenPanel("look")));
         menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add(Item("تلقائي (بالألعاب بس)", () => SetMode(DisplayMode.Auto), _settings.Mode == DisplayMode.Auto));
-        menu.Items.Add(Item("دايماً ظاهر", () => SetMode(DisplayMode.Always), _settings.Mode == DisplayMode.Always));
-        menu.Items.Add(Item("مخفي", () => SetMode(DisplayMode.Off), _settings.Mode == DisplayMode.Off));
+        menu.Items.Add(Item(Tr("تلقائي (بالألعاب بس)"), () => SetMode(DisplayMode.Auto), _settings.Mode == DisplayMode.Auto));
+        menu.Items.Add(Item(Tr("دايماً ظاهر"), () => SetMode(DisplayMode.Always), _settings.Mode == DisplayMode.Always));
+        menu.Items.Add(Item(Tr("مخفي"), () => SetMode(DisplayMode.Off), _settings.Mode == DisplayMode.Off));
         menu.Items.Add(new Forms.ToolStripSeparator());
         if (_settings.Wall.On)
         {
-            menu.Items.Add(Item("وقّف الخلفية المتحركة", () => { _settings.Wall.Paused = !_settings.Wall.Paused; _settings.Save(); _walls!.Apply(); }, _settings.Wall.Paused));
-            if (_settings.Wall.Items.Count > 1) menu.Items.Add(Item("الخلفية التالية", () => { if (_walls!.Turn(true)) _walls.Apply(); }));
+            menu.Items.Add(Item(Tr("وقّف الخلفية المتحركة"), () => { _settings.Wall.Paused = !_settings.Wall.Paused; _settings.Save(); _walls!.Apply(); }, _settings.Wall.Paused));
+            if (_settings.Wall.Items.Count > 1) menu.Items.Add(Item(Tr("الخلفية التالية"), () => { if (_walls!.Turn(true)) _walls.Apply(); }));
             menu.Items.Add(new Forms.ToolStripSeparator());
         }
-        menu.Items.Add(Item("إيقاف كل التنبيهات", () =>
+        menu.Items.Add(Item(Tr("إيقاف كل التنبيهات"), () =>
         {
             _settings.AlertsOff = !_settings.AlertsOff;
             _settings.Save();
             _panel?.Reload();
         }, _settings.AlertsOff));
         menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add(Item("خروج", ExitApp));
+        menu.Items.Add(Item(Tr("خروج"), ExitApp));
     }
 
     Forms.ToolStripMenuItem Item(string text, Action onClick, bool isChecked = false, bool bold = false)
@@ -1580,12 +1592,12 @@ public partial class App : Application, IHudHost
         {
             string exe = Environment.ProcessPath ?? "";
             int rc = RunSchtasks(out _, "/Create", "/TN", "GameHUD", "/TR", $"\"{exe}\" --tray", "/SC", "ONLOGON", "/RL", "HIGHEST", "/F");
-            Flash(rc == 0 ? "رح يشتغل لحاله مع ويندوز" : "ما زبط تفعيل التشغيل مع ويندوز");
+            Flash(rc == 0 ? Tr("رح يشتغل لحاله مع ويندوز") : Tr("ما زبط تفعيل التشغيل مع ويندوز"));
         }
         else
         {
             RunSchtasks(out _, "/Delete", "/TN", "GameHUD", "/F");
-            Flash("ما رح يشتغل مع ويندوز");
+            Flash(Tr("ما رح يشتغل مع ويندوز"));
         }
         Tick();
     }
@@ -2246,6 +2258,7 @@ public partial class App : Application, IHudHost
     protected override void OnExit(ExitEventArgs e)
     {
         Cleanup();
+        if (Missing is { IsEmpty: false } && Environment.GetEnvironmentVariable("GAMEHUD_LANGLOG") is { Length: > 0 } log) File.AppendAllLines(log, Missing.Keys.Select(k => Code + " " + k.Replace("\n", "\\n")));
         base.OnExit(e);
     }
 }

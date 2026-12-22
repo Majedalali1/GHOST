@@ -42,7 +42,7 @@ public sealed class ColorWheel : StackPanel
 
         _barSpot = new Border { Width = 18, Height = 18, CornerRadius = new CornerRadius(9), BorderBrush = Brushes.White, BorderThickness = new Thickness(3), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false, Effect = Glow() };
         _bar = new Border { Height = 16, CornerRadius = new CornerRadius(8) };
-        var barBox = new Grid { Height = 22, Margin = new Thickness(0, 12, 0, 0), Cursor = Cursors.Hand, Background = Brushes.Transparent, ToolTip = "الفاتح والغامق" };
+        var barBox = new Grid { Height = 22, Margin = new Thickness(0, 12, 0, 0), Cursor = Cursors.Hand, Background = Brushes.Transparent, ToolTip = Tr("الفاتح والغامق") };
         barBox.Children.Add(_bar);
         barBox.Children.Add(_barSpot);
         Children.Add(barBox);

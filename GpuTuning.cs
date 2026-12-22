@@ -7,7 +7,7 @@ namespace GameHUD;
 /// <summary>One saved set of graphics card settings.</summary>
 public sealed class GpuProfile
 {
-    public string Name { get; set; } = "عادي";
+    public string Name { get; set; } = Tr("عادي");
     /// <summary>Power limit, % of the card's default.</summary>
     public int PowerPct { get; set; } = 100;
     public int CoreOffset { get; set; }
@@ -24,6 +24,7 @@ public sealed class GpuProfile
 
     public bool Overclocks => CoreOffset != 0 || MemOffset != 0;
 
+    // Saved with the settings, so shown through Tr. texts: هادي | عادي | أداء
     public static List<GpuProfile> Defaults() => new()
     {
         new() { Name = "هادي", PowerPct = 80, MaxClock = 0, FanMode = "Curve", Curve = new() { 0, 0, 30, 45, 60, 80, 100 } },
@@ -107,14 +108,14 @@ public sealed class GpuTuner
     public GpuTuner()
     {
         try { Init(); }
-        catch (Exception ex) { Error = "ما قدرت أوصل لتعريف NVIDIA (" + ex.GetType().Name + ")"; }
+        catch (Exception ex) { Error = Tr("ما قدرت أوصل لتعريف NVIDIA (") + ex.GetType().Name + ")"; }
     }
 
     void Init()
     {
-        if (!File.Exists(Path.Combine(Environment.SystemDirectory, "nvml.dll"))) { Error = "هالميزة لكروت NVIDIA بس"; return; }
-        if (Nv.nvmlInit_v2() != 0) { Error = "تعريف NVIDIA ما ردّ"; return; }
-        if (Nv.nvmlDeviceGetHandleByIndex_v2(0, out _dev) != 0) { Error = "ما لقيت كرت NVIDIA"; return; }
+        if (!File.Exists(Path.Combine(Environment.SystemDirectory, "nvml.dll"))) { Error = Tr("هالميزة لكروت NVIDIA بس"); return; }
+        if (Nv.nvmlInit_v2() != 0) { Error = Tr("تعريف NVIDIA ما ردّ"); return; }
+        if (Nv.nvmlDeviceGetHandleByIndex_v2(0, out _dev) != 0) { Error = Tr("ما لقيت كرت NVIDIA"); return; }
         var buf = new byte[96];
         if (Nv.nvmlDeviceGetName(_dev, buf, 96) == 0) Name = System.Text.Encoding.ASCII.GetString(buf).TrimEnd('\0');
         if (Nv.nvmlDeviceGetPowerManagementLimitConstraints(_dev, out uint mn, out uint mx) == 0) { PowerMinW = mn / 1000; PowerMaxW = mx / 1000; }
@@ -202,7 +203,7 @@ public sealed class GpuTuner
     /// <summary>Puts a profile on the card. Returns one line per setting, and whether all of it worked.</summary>
     public (bool ok, string report) Apply(GpuProfile p)
     {
-        if (!Available) return (false, Error ?? "مو متاح");
+        if (!Available) return (false, Error ?? Tr("مو متاح"));
         var lines = new List<string>();
         bool ok = true;
         void Step(string what, int rc)
@@ -214,7 +215,7 @@ public sealed class GpuTuner
         if (PowerDefaultW > 0)
         {
             uint w = (uint)Math.Clamp(PowerDefaultW * p.PowerPct / 100.0, PowerMinW, PowerMaxW);
-            Step($"حد الاستهلاك {w} W", Nv.nvmlDeviceSetPowerManagementLimit(_dev, w * 1000));
+            Step(Tf($"حد الاستهلاك {w} W"), Nv.nvmlDeviceSetPowerManagementLimit(_dev, w * 1000));
         }
 
         int core = Math.Clamp(p.CoreOffset, CoreMin, CoreMax), mem = Math.Clamp(p.MemOffset, MemMin, MemMax);
@@ -222,20 +223,20 @@ public sealed class GpuTuner
         if (_newOffsets)
         {
             var c = Offset(0); c.clockOffsetMHz = core;
-            Step($"تردد الكرت {Signed(core)} MHz", Nv.nvmlDeviceSetClockOffsets(_dev, ref c));
+            Step(Tf($"تردد الكرت {Signed(core)} MHz"), Nv.nvmlDeviceSetClockOffsets(_dev, ref c));
             var m = Offset(2); m.clockOffsetMHz = mem;
-            Step($"تردد الذاكرة {Signed(mem)} MHz", Nv.nvmlDeviceSetClockOffsets(_dev, ref m));
+            Step(Tf($"تردد الذاكرة {Signed(mem)} MHz"), Nv.nvmlDeviceSetClockOffsets(_dev, ref m));
         }
         else
         {
-            Step($"تردد الكرت {Signed(core)} MHz", Nv.nvmlDeviceSetGpcClkVfOffset(_dev, core));
-            Step($"تردد الذاكرة {Signed(mem)} MHz", Nv.nvmlDeviceSetMemClkVfOffset(_dev, mem));
+            Step(Tf($"تردد الكرت {Signed(core)} MHz"), Nv.nvmlDeviceSetGpcClkVfOffset(_dev, core));
+            Step(Tf($"تردد الذاكرة {Signed(mem)} MHz"), Nv.nvmlDeviceSetMemClkVfOffset(_dev, mem));
         }
 
         if (p.MaxClock > 0)
-            Step($"أقصى تردد {p.MaxClock} MHz", Nv.nvmlDeviceSetGpuLockedClocks(_dev, 210, (uint)p.MaxClock));
+            Step(Tf($"أقصى تردد {p.MaxClock} MHz"), Nv.nvmlDeviceSetGpuLockedClocks(_dev, 210, (uint)p.MaxClock));
         else
-            Step("بلا حد للتردد", Nv.nvmlDeviceResetGpuLockedClocks(_dev));
+            Step(Tr("بلا حد للتردد"), Nv.nvmlDeviceResetGpuLockedClocks(_dev));
 
         string fanLine = SetFans(p);
         lines.Add(fanLine);
@@ -268,24 +269,24 @@ public sealed class GpuTuner
     {
         CurveProfile = null;
         _lastFan = -1;
-        if (Fans == 0) return "• المراوح: الكرت ما بيسمح بالتحكم فيها";
+        if (Fans == 0) return Tr("• المراوح: الكرت ما بيسمح بالتحكم فيها");
         switch (p.FanMode)
         {
             case "Fixed":
                 int rc = SetAllFans(p.FanFixed);
-                return rc == 0 ? $"✓ المراوح ثابتة على {Math.Clamp(p.FanFixed, (int)FanMin, (int)FanMax)}%" : "✗ المراوح: " + ErrorText(rc);
+                return rc == 0 ? Tf($"✓ المراوح ثابتة على {Math.Clamp(p.FanFixed, (int)FanMin, (int)FanMax)}%") : Tr("✗ المراوح: ") + ErrorText(rc);
             case "Curve":
                 if (Nv.nvmlDeviceGetTemperature(_dev, 0, out uint t) == 0)
                 {
                     int want = p.FanFor(t);
                     int rc2 = want < FanMin && t < 50 ? FansAuto() : SetAllFans(want);
-                    if (rc2 != 0) return "✗ المراوح: " + ErrorText(rc2);
+                    if (rc2 != 0) return Tr("✗ المراوح: ") + ErrorText(rc2);
                 }
                 CurveProfile = p;
-                return "✓ المراوح على المنحنى";
+                return Tr("✓ المراوح على المنحنى");
             default:
                 int r = FansAuto();
-                return r == 0 ? "✓ المراوح على التلقائي" : "✗ المراوح: " + ErrorText(r);
+                return r == 0 ? Tr("✓ المراوح على التلقائي") : Tr("✗ المراوح: ") + ErrorText(r);
         }
     }
 
@@ -330,10 +331,10 @@ public sealed class GpuTuner
     /// <summary>Everything back to how the card ships.</summary>
     public (bool ok, string report) Reset()
     {
-        if (!Available) return (false, Error ?? "مو متاح");
+        if (!Available) return (false, Error ?? Tr("مو متاح"));
         CurveProfile = null;
         ClearPending();
-        var p = new GpuProfile { Name = "الأصلي", PowerPct = 100 };
+        var p = new GpuProfile { Name = Tr("الأصلي"), PowerPct = 100 };
         var r = Apply(p);
         return r;
     }
@@ -352,12 +353,12 @@ public sealed class GpuTuner
 
     public static string ErrorText(int rc) => rc switch
     {
-        2 => "قيمة مو مقبولة",
-        3 => "الكرت أو التعريف ما بيدعمها",
-        4 => "بدها صلاحيات أدمن",
-        13 => "الكرت ما ردّ",
-        15 => "الكرت فاصل",
-        _ => "خطأ " + rc,
+        2 => Tr("قيمة مو مقبولة"),
+        3 => Tr("الكرت أو التعريف ما بيدعمها"),
+        4 => Tr("بدها صلاحيات أدمن"),
+        13 => Tr("الكرت ما ردّ"),
+        15 => Tr("الكرت فاصل"),
+        _ => Tr("خطأ ") + rc,
     };
 
     static class Nv

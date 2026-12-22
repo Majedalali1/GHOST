@@ -224,16 +224,16 @@ public sealed class Wallpapers : IDisposable
     {
         var most = (Do: WallDo.Keep, Why: "");
         void If(bool now, WallDo d, string why) { if (now && d > most.Do) most = (d, why); }
-        If(f.Away, WallDo.Stop, "الشاشة مطفية أو مقفولة");
-        If(f.Game != null, w.Game, "لعبة شغّالة: " + f.Game);
-        If(v.Full, w.Full, "في برنامج ملء الشاشة");
-        If(v.Covered, w.Covered, "النوافذ مغطيتها");
-        If(v.Open != "", w.Open, "في برنامج مفتوح: " + v.Open);
-        If(f.OtherSound, w.OtherSound, "في صوت من برنامج تاني");
-        If(f.Battery, w.Battery, "عالبطارية");
+        If(f.Away, WallDo.Stop, Tr("الشاشة مطفية أو مقفولة"));
+        If(f.Game != null, w.Game, Tr("لعبة شغّالة: ") + f.Game);
+        If(v.Full, w.Full, Tr("في برنامج ملء الشاشة"));
+        If(v.Covered, w.Covered, Tr("النوافذ مغطيتها"));
+        If(v.Open != "", w.Open, Tr("في برنامج مفتوح: ") + v.Open);
+        If(f.OtherSound, w.OtherSound, Tr("في صوت من برنامج تاني"));
+        If(f.Battery, w.Battery, Tr("عالبطارية"));
         foreach (var r in w.Rules)
-            If(r.Front ? f.Front.Equals(r.App, StringComparison.OrdinalIgnoreCase) : f.Running?.Contains(r.App) == true, r.Do, $"{r.App} {(r.Front ? "قدامك" : "مفتوح")}");
-        If(w.Paused, WallDo.Pause, "موقفة منك");
+            If(r.Front ? f.Front.Equals(r.App, StringComparison.OrdinalIgnoreCase) : f.Running?.Contains(r.App) == true, r.Do, $"{r.App} {(r.Front ? Tr("قدامك") : Tr("مفتوح"))}");
+        If(w.Paused, WallDo.Pause, Tr("موقفة منك"));
         return most;
     }
 
@@ -256,7 +256,7 @@ public sealed class Wallpapers : IDisposable
         if (!w.On || w.Items.Count == 0)
         {
             Down();
-            _why = w.On ? "ضيف خلفية من تحت" : "";
+            _why = w.On ? Tr("ضيف خلفية من تحت") : "";
             return w.On || _jobs != null ? 2000 : Timeout.Infinite;
         }
 
@@ -267,7 +267,7 @@ public sealed class Wallpapers : IDisposable
         {
             // Nothing of it is left while you play: the process is gone, and this looks again every 2 seconds only for the game's end.
             Down();
-            _why = "لعبة شغّالة: " + _gameName;
+            _why = Tr("لعبة شغّالة: ") + _gameName;
             return 2000;
         }
 
@@ -379,7 +379,7 @@ public sealed class Wallpapers : IDisposable
             _crashAt = now;
             App.Note(new Exception($"the wallpaper process ended by itself ({_crashes})"));
         }
-        if (_show == null && _crashes >= 4 && Environment.TickCount64 - _crashAt < 300_000) { _why = "وقفت لحالها كذا مرة. جرّب كرت تاني من «الأداء»، أو فيديو تاني."; return; }
+        if (_show == null && _crashes >= 4 && Environment.TickCount64 - _crashAt < 300_000) { _why = Tr("وقفت لحالها كذا مرة. جرّب كرت تاني من «الأداء»، أو فيديو تاني."); return; }
         if (_show == null)
         {
             _sent = "";
@@ -591,7 +591,7 @@ public sealed class Wallpapers : IDisposable
         try
         {
             if (_jobs is not { Alive: true }) { _jobs?.Dispose(); _jobs = await Task.Run(() => WallProcess.Start(_ => { })); }
-            if (_jobs == null) return new() { Error = "ما زبط تشغيل قارئ الفيديو." };
+            if (_jobs == null) return new() { Error = Tr("ما زبط تشغيل قارئ الفيديو.") };
             var said = await _jobs.Job(ask, step, stop);
             Interlocked.Exchange(ref _jobsUsed, Environment.TickCount64);
             return said;
@@ -657,10 +657,10 @@ public sealed class Wallpapers : IDisposable
         {
             step?.Invoke(++n, files.Count);
             if (W.Items.Any(i => i.File.Equals(file, StringComparison.OrdinalIgnoreCase))) { had++; continue; }
-            if (!WallFiles.Known(file)) { bad.Add($"{Path.GetFileName(file)}: مو فيديو ولا صورة."); continue; }
+            if (!WallFiles.Known(file)) { bad.Add(Tf($"{Path.GetFileName(file)}: مو فيديو ولا صورة.")); continue; }
             var item = new WallItem { Id = WallSettings.NewId(), File = file, Name = string.IsNullOrWhiteSpace(name) ? Path.GetFileNameWithoutExtension(file) : name.Trim() };
             var said = await Job(new() { Do = "probe", File = file, To = Thumb(item), Luid = luid });
-            if (said.Info is not { } v) { bad.Add($"{Path.GetFileName(file)}: {said.Error ?? "ما انقرا."}"); continue; }
+            if (said.Info is not { } v) { bad.Add($"{Path.GetFileName(file)}: {said.Error ?? Tr("ما انقرا.")}"); continue; }
             (item.W, item.H, item.Fps, item.Seconds, item.Codec, item.Sound, item.Hdr) = (v.Width, v.Height, Math.Round(v.Fps, 3), Math.Round(v.Seconds, 2), v.Codec, v.Sound, v.Hdr);
             if (W.Items.Any(i => i.File.Equals(file, StringComparison.OrdinalIgnoreCase))) { had++; continue; } // two imports at once
             W.Items.Add(item);
@@ -704,7 +704,7 @@ public sealed class Wallpapers : IDisposable
     /// <summary>How many frames per second each card gets through. Never during a game.</summary>
     public async Task<string?> Measure(WallItem item)
     {
-        if (_gamePid != 0 && Alive(_gamePid)) return "في لعبة مفتوحة. بيخلص القياس لما تسكّرها.";
+        if (_gamePid != 0 && Alive(_gamePid)) return Tr("في لعبة مفتوحة. بيخلص القياس لما تسكّرها.");
         if (item.Fps <= 0) return null;
         if (W.Cards.Count == 0) await ReadCards();
         var cards = await Task.Run(Dx.Cards);
@@ -745,7 +745,7 @@ public sealed class Wallpapers : IDisposable
                 string probe = Path.Combine(folder, $"GameHUD-{Environment.ProcessId}.tmp");
                 using (File.Create(probe, 1, FileOptions.DeleteOnClose)) { }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return "ما بقدر اكتب بهالمجلد: " + ex.Message; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return Tr("ما بقدر اكتب بهالمجلد: ") + ex.Message; }
         }
         W.Place = folder.Equals(Usual, StringComparison.OrdinalIgnoreCase) ? "" : folder;
         _s.Save();
@@ -765,7 +765,7 @@ public sealed class Wallpapers : IDisposable
         {
             long all = items.Sum(i => new FileInfo(i.File).Length);
             Directory.CreateDirectory(dir);
-            if (new DriveInfo(Path.GetPathRoot(dir)!).AvailableFreeSpace < all + 2L * 1024 * 1024 * 1024) return (0, "ما في مساحة كافية عالقرص الجديد.");
+            if (new DriveInfo(Path.GetPathRoot(dir)!).AvailableFreeSpace < all + 2L * 1024 * 1024 * 1024) return (0, Tr("ما في مساحة كافية عالقرص الجديد."));
             foreach (var item in items)
             {
                 string was = item.File, to = FreeName(dir, Path.GetFileName(was)), part = to + ".part";
@@ -783,7 +783,7 @@ public sealed class Wallpapers : IDisposable
                             await b.FlushAsync(stop);
                             b.Flush(true);
                         }
-                        if (new FileInfo(part).Length != new FileInfo(was).Length) throw new IOException("النسخة طلعت ناقصة.");
+                        if (new FileInfo(part).Length != new FileInfo(was).Length) throw new IOException(Tr("النسخة طلعت ناقصة."));
                         File.SetLastWriteTimeUtc(part, File.GetLastWriteTimeUtc(was));
                         File.Move(part, to);
                     }, stop);
@@ -795,7 +795,7 @@ public sealed class Wallpapers : IDisposable
                 moved++;
             }
         }
-        catch (OperationCanceledException) { error = "توقف النقل."; }
+        catch (OperationCanceledException) { error = Tr("توقف النقل."); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { error = ex.Message; }
         if (moved == 0) return (0, error);
         _s.Save();
@@ -806,7 +806,7 @@ public sealed class Wallpapers : IDisposable
             if (old.Count > 0) await Task.Delay(500);
         }
         _s.Save();
-        if (old.Count > 0) error ??= $"انتقلت، بس {(old.Count == 1 ? "نسخة قديمة وحدة ما انحذفت" : $"{old.Count} نسخ قديمة ما انحذفت")} لأنها مستعملة: {old[0]}";
+        if (old.Count > 0) error ??= Tf($"انتقلت، بس {(old.Count == 1 ? Tr("نسخة قديمة وحدة ما انحذفت") : Tf($"{old.Count} نسخ قديمة ما انحذفت"))} لأنها مستعملة: {old[0]}");
         return (moved, error);
     }
 
@@ -822,14 +822,14 @@ public sealed class Wallpapers : IDisposable
     /// <summary>A copy no bigger than the biggest screen and no faster than fps, next to the others in the list. The original stays.</summary>
     public async Task<(WallItem? Copy, string? Error)> Lighter(WallItem item, double fps, Action<double> step, CancellationToken stop)
     {
-        if (_gamePid != 0 && Alive(_gamePid)) return (null, "في لعبة مفتوحة. سكّرها وجرّب.");
+        if (_gamePid != 0 && Alive(_gamePid)) return (null, Tr("في لعبة مفتوحة. سكّرها وجرّب."));
         if (W.Cards.Count == 0) await ReadCards();
         long luid = await Strongest();
         var screen = Screens().Select(s => s.Rect).MaxBy(r => (long)r.Width * r.Height);
         var info = new VideoInfo(item.W, item.H, item.Fps, item.Seconds, item.Codec, item.Sound, item.Hdr);
         var plan = WallConvert.Plan(info, screen.Width, screen.Height, fps);
         Directory.CreateDirectory(Own);
-        if (new DriveInfo(Path.GetPathRoot(Own)!).AvailableFreeSpace < 2L * 1024 * 1024 * 1024) return (null, "ما في مساحة كافية عالقرص.");
+        if (new DriveInfo(Path.GetPathRoot(Own)!).AvailableFreeSpace < 2L * 1024 * 1024 * 1024) return (null, Tr("ما في مساحة كافية عالقرص."));
         string label = $"{plan.H}p {Math.Round(plan.Fps)}";
         string safe = string.Concat(item.Name.Split(Path.GetInvalidFileNameChars())).Trim(' ', '.');
         string to = FreeName(Own, $"{(safe == "" ? "wallpaper" : safe.Length > 80 ? safe[..80] : safe)} ({label}).mp4");
@@ -877,13 +877,13 @@ public sealed class Wallpapers : IDisposable
         var (w, h) = SceneSize(lines, W.Layout, Screens());
         if (!File.Exists(art.Picture)) return Task.FromResult<(WallItem?, string?)>((null, NoPicture));
         string name = Path.GetFileNameWithoutExtension(art.Picture).Trim(' ', '.');
-        return Draw(LiveArt.Scene, art.ToString(), name == "" ? "صورة حيّة" : name.Length > 60 ? name[..60].Trim() : name, $"{art}|{w}x{h}|{fps}", lines, w, h, fps, step, stop);
+        return Draw(LiveArt.Scene, art.ToString(), name == "" ? Tr("صورة حيّة") : name.Length > 60 ? name[..60].Trim() : name, $"{art}|{w}x{h}|{fps}", lines, w, h, fps, step, stop);
     }
 
     async Task<(WallItem? Item, string? Error)> Draw(Scene scene, string what, string title, string tag, int lines, int w, int h, int fps, Action<double> step, CancellationToken stop)
     {
         if (W.Items.FirstOrDefault(i => i.Made == tag && File.Exists(i.File)) is { } old) return (old, null);
-        if (_gamePid != 0 && Alive(_gamePid)) return (null, "في لعبة مفتوحة. سكّرها وجرّب.");
+        if (_gamePid != 0 && Alive(_gamePid)) return (null, Tr("في لعبة مفتوحة. سكّرها وجرّب."));
         bool own = scene != LiveArt.Scene;
         string name = $"{title} ({lines}p {fps})", to = Path.Combine(Own, $"{title} ({w}x{h} {fps}).mp4");
         string part = Path.Combine(Own, Unfinished);
@@ -893,10 +893,10 @@ public sealed class Wallpapers : IDisposable
             if (!own) to = FreeName(Own, Path.GetFileName(to)); // other settings, or another picture with the same name
             if (!File.Exists(to)) // only taken off the list? It's still good
             {
-                if (new DriveInfo(Path.GetPathRoot(Own)!).AvailableFreeSpace < 2L * 1024 * 1024 * 1024 + 2 * Scenes.Size(scene, w, h, fps)) return (null, "ما في مساحة كافية عالقرص.");
+                if (new DriveInfo(Path.GetPathRoot(Own)!).AvailableFreeSpace < 2L * 1024 * 1024 * 1024 + 2 * Scenes.Size(scene, w, h, fps)) return (null, Tr("ما في مساحة كافية عالقرص."));
                 if (W.Cards.Count == 0) await ReadCards();
                 var said = await Heavy(new() { Do = "scene", File = what, To = part, Luid = await Strongest(), W = w, H = h, Fps = fps }, step, stop);
-                if (said.Error is WallProcess.Broke or WallProcess.Stuck) return (null, "كرتك ما قدر يكمّل الرسم. جرّب دقة أقل.");
+                if (said.Error == WallProcess.Broke || said.Error == WallProcess.Stuck) return (null, Tr("كرتك ما قدر يكمّل الرسم. جرّب دقة أقل."));
                 if (said.Error != null) return (null, said.Error);
                 File.Move(part, to, true);
             }
@@ -913,17 +913,17 @@ public sealed class Wallpapers : IDisposable
     /// <summary>A small, quick one to look at before making the real thing. The file is the caller's to delete.</summary>
     public async Task<(string? File, string? Error)> Try(LiveArt art, CancellationToken stop)
     {
-        if (_gamePid != 0 && Alive(_gamePid)) return (null, "في لعبة مفتوحة. سكّرها وجرّب.");
+        if (_gamePid != 0 && Alive(_gamePid)) return (null, Tr("في لعبة مفتوحة. سكّرها وجرّب."));
         if (!File.Exists(art.Picture)) return (null, NoPicture);
         var (w, h) = SceneSize(540, W.Layout, Screens());
         double fit = Math.Min(1, 960.0 / Math.Max(w, h));
         string to = Path.Combine(Path.GetTempPath(), $"GameHUD-look-{Environment.ProcessId}-{++_tries}.mp4");
         if (W.Cards.Count == 0) await ReadCards();
         var said = await Heavy(new() { Do = "scene", File = art.ToString(), To = to, Luid = await Strongest(), W = (int)(w * fit / 2) * 2, H = (int)(h * fit / 2) * 2, Fps = 30 }, _ => { }, stop);
-        return said.Error == null ? (to, null) : (null, said.Error is WallProcess.Broke or WallProcess.Stuck ? "كرتك ما قدر يرسمها." : said.Error);
+        return said.Error == null ? (to, null) : (null, said.Error == WallProcess.Broke || said.Error == WallProcess.Stuck ? Tr("كرتك ما قدر يرسمها.") : said.Error);
     }
     int _tries;
-    const string NoPicture = "الصورة مو موجودة بمكانها.";
+    static string NoPicture => Tr("الصورة مو موجودة بمكانها.");
 
     const string Unfinished = "GameHUD-making.mp4";
 
@@ -936,7 +936,7 @@ public sealed class Wallpapers : IDisposable
         try
         {
             var said = await Job(ask, step, both.Token);
-            if (said.Error != null && both.IsCancellationRequested && !stop.IsCancellationRequested) said.Error = "فتحت لعبة، فوقّفت الرسم مشان ما ياخد من كرتك. كمّل بعد اللعب.";
+            if (said.Error != null && both.IsCancellationRequested && !stop.IsCancellationRequested) said.Error = Tr("فتحت لعبة، فوقّفت الرسم مشان ما ياخد من كرتك. كمّل بعد اللعب.");
             return said;
         }
         finally { _heavy.Remove(both); }
@@ -954,21 +954,21 @@ public sealed class Wallpapers : IDisposable
     /// <summary>Downloads a direct link to a video or picture into Own; returns the file.</summary>
     public static async Task<string> Fetch(string link, Action<double>? step, CancellationToken stop)
     {
-        if (!Uri.TryCreate(link.Trim(), UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) throw new InvalidOperationException("هاد مو رابط.");
+        if (!Uri.TryCreate(link.Trim(), UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) throw new InvalidOperationException(Tr("هاد مو رابط."));
         using var r = await Web.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, stop);
-        if (!r.IsSuccessStatusCode) throw new InvalidOperationException($"الموقع ما عطى الملف ({(int)r.StatusCode}).");
+        if (!r.IsSuccessStatusCode) throw new InvalidOperationException(Tf($"الموقع ما عطى الملف ({(int)r.StatusCode})."));
         string name = r.Content.Headers.ContentDisposition?.FileNameStar ?? r.Content.Headers.ContentDisposition?.FileName?.Trim('"') ?? Uri.UnescapeDataString(Path.GetFileName((r.RequestMessage?.RequestUri ?? uri).AbsolutePath));
         name = string.Concat(Path.GetFileName(name).Split(Path.GetInvalidFileNameChars())).Trim(' ', '.');
         if (!WallFiles.Known(name))
         {
             string? ext = r.Content.Headers.ContentType?.MediaType switch { "video/mp4" => ".mp4", "video/webm" => ".webm", "video/quicktime" => ".mov", "video/x-matroska" => ".mkv", "image/gif" => ".gif", "image/jpeg" => ".jpg", "image/png" => ".png", "image/webp" => ".webp", _ => null };
-            if (ext == null) throw new InvalidOperationException("الرابط بيفتح صفحة، مو ملف فيديو. لازم رابط مباشر للملف (بيخلص بـ mp4 أو webm مثلاً).");
+            if (ext == null) throw new InvalidOperationException(Tr("الرابط بيفتح صفحة، مو ملف فيديو. لازم رابط مباشر للملف (بيخلص بـ mp4 أو webm مثلاً)."));
             name = (Path.GetFileNameWithoutExtension(name) is { Length: > 0 } n ? n : "wallpaper") + ext;
         }
         string dir = Own;
         Directory.CreateDirectory(dir);
         long size = r.Content.Headers.ContentLength ?? 0, free = new DriveInfo(Path.GetPathRoot(dir)!).AvailableFreeSpace;
-        if (size > free - 2L * 1024 * 1024 * 1024) throw new InvalidOperationException("ما في مساحة كافية عالقرص.");
+        if (size > free - 2L * 1024 * 1024 * 1024) throw new InvalidOperationException(Tr("ما في مساحة كافية عالقرص."));
         string to = FreeName(dir, name), part = to + ".part";
         try
         {
@@ -980,7 +980,7 @@ public sealed class Wallpapers : IDisposable
                 for (int k; (k = await web.ReadAsync(buffer, stop)) > 0;)
                 {
                     await file.WriteAsync(buffer.AsMemory(0, k), stop);
-                    if ((got += k) > limit) throw new InvalidOperationException("ما في مساحة كافية عالقرص.");
+                    if ((got += k) > limit) throw new InvalidOperationException(Tr("ما في مساحة كافية عالقرص."));
                     if (size > 0) step?.Invoke((double)got / size);
                 }
             }
@@ -1160,7 +1160,7 @@ public sealed class WallProcess : IDisposable
         lock (_to) try { _to.WriteLine(JsonSerializer.Serialize(ask)); } catch (Exception ex) when (ex is IOException or ObjectDisposedException) { _over = true; }
     }
 
-    public const string Broke = "الملف وقّع قارئ الفيديو: على الأغلب خربان.", Stuck = "ما خلص بنص دقيقة: على الأغلب الملف خربان.";
+    public static readonly string Broke = Tr("الملف وقّع قارئ الفيديو: على الأغلب خربان."), Stuck = Tr("ما خلص بنص دقيقة: على الأغلب الملف خربان.");
     Action<double>? _step;
     long _lastStep;
 
@@ -1171,7 +1171,7 @@ public sealed class WallProcess : IDisposable
         ask.N = Interlocked.Increment(ref _n);
         var t = _waiting[ask.N] = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Ask(ask);
-        if (_over && _waiting.TryRemove(ask.N, out _)) return new() { Error = "قارئ الفيديو وقف." };
+        if (_over && _waiting.TryRemove(ask.N, out _)) return new() { Error = Tr("قارئ الفيديو وقف.") };
         using var cancel = stop.Register(() => Ask(new() { Do = "cancel", N = ask.N }));
         while (Environment.TickCount64 - Interlocked.Read(ref _lastStep) < 30_000)
             if (await Task.WhenAny(t.Task, Task.Delay(2000)) == t.Task) return await t.Task;

@@ -19,40 +19,40 @@ public partial class ControlPanel
     /// <summary>What search finds: page, its name, and words people would type for it.</summary>
     static readonly (string Page, string Words)[] SearchWords =
     {
-        ("home", "الرئيسية نظرة عامة ملخص"),
-        ("library", "مكتبة الألعاب العاب شغل لعبة steam ستيم epic"),
-        ("sessions", "الجلسات التقرير ساعات اللعب فريمات تقرير اسبوعي"),
-        ("assist", "مساعد اللعب ذكاء اصطناعي جيميناي gemini ai شات لغز بوس مساعدة شرح"),
-        ("saves", "نسخ الحفظ سيف save backup نسخة احتياطية ملفات الحفظ"),
-        ("boost", "وضع اللعب تجميد البرامج boost"),
-        ("lab", "مختبر الإعدادات تجربة اعدادات windows"),
-        ("gpu", "الكرت اوفركلوك أوفركلوك مراوح الكرت تردد حد الاستهلاك اختبار ثبات stress nvidia بروفايل"),
-        ("board", "مراوح الكيس المضخة البورد pump fan منحنى سرعة المراوح"),
-        ("health", "صحة الجهاز حرارة بطاريات الماوس الكونترولر"),
-        ("check", "فحص الجهاز مشاكل تشخيص"),
-        ("apps", "البرامج والذاكرة رام ram vram سكّر برامج"),
-        ("tools", "برامج الإقلاع startup تشغيل مع ويندوز زبالة مهام مجدولة"),
-        ("clean", "التنظيف تنظيف ملفات مؤقتة كاش شيدرات سلة مساحة القرص temp"),
-        ("net", "النت بنق ping سرعة النت تحميل vpn شبكة"),
-        ("look", "الشكل والألوان hud الأوفرلي ثيمات"),
-        ("wall", "الخلفيات خلفية متحركة لايف live wallpaper engine فيديو سطح المكتب gif 4k 8k"),
-        ("widgets", "الويدجت سطح المكتب ساعة widget"),
-        ("alerts", "التنبيهات الصلاة مواقيت اذان تنبيه"),
-        ("light", "الإضاءة rgb برق ترحيبية الوان البورد"),
-        ("general", "عام التحديث الوضع الليلي النهاري ثيم داكن فاتح ألوان الوان لون دائرة شكل البرنامج ثيمات جاهزة كود مشاركة نسخة احتياطية استرجاع فورمات backup اختصارات تشغيل مع ويندوز"),
-        ("phone", "شاشة الموبايل الجوال تلفون qr"),
+        ("home", Tr("الرئيسية نظرة عامة ملخص")),
+        ("library", Tr("مكتبة الألعاب العاب شغل لعبة steam ستيم epic")),
+        ("sessions", Tr("الجلسات التقرير ساعات اللعب فريمات تقرير اسبوعي")),
+        ("assist", Tr("مساعد اللعب ذكاء اصطناعي جيميناي gemini ai شات لغز بوس مساعدة شرح")),
+        ("saves", Tr("نسخ الحفظ سيف save backup نسخة احتياطية ملفات الحفظ")),
+        ("boost", Tr("وضع اللعب تجميد البرامج boost")),
+        ("lab", Tr("مختبر الإعدادات تجربة اعدادات windows")),
+        ("gpu", Tr("الكرت اوفركلوك أوفركلوك مراوح الكرت تردد حد الاستهلاك اختبار ثبات stress nvidia بروفايل")),
+        ("board", Tr("مراوح الكيس المضخة البورد pump fan منحنى سرعة المراوح")),
+        ("health", Tr("صحة الجهاز حرارة بطاريات الماوس الكونترولر")),
+        ("check", Tr("فحص الجهاز مشاكل تشخيص")),
+        ("apps", Tr("البرامج والذاكرة رام ram vram سكّر برامج")),
+        ("tools", Tr("برامج الإقلاع startup تشغيل مع ويندوز زبالة مهام مجدولة")),
+        ("clean", Tr("التنظيف تنظيف ملفات مؤقتة كاش شيدرات سلة مساحة القرص temp")),
+        ("net", Tr("النت بنق ping سرعة النت تحميل vpn شبكة")),
+        ("look", Tr("الشكل والألوان hud الأوفرلي ثيمات")),
+        ("wall", Tr("الخلفيات خلفية متحركة لايف live wallpaper engine فيديو سطح المكتب gif 4k 8k")),
+        ("widgets", Tr("الويدجت سطح المكتب ساعة widget")),
+        ("alerts", Tr("التنبيهات الصلاة مواقيت اذان تنبيه")),
+        ("light", Tr("الإضاءة rgb برق ترحيبية الوان البورد")),
+        ("general", Tr("عام التحديث الوضع الليلي النهاري ثيم داكن فاتح ألوان الوان لون دائرة شكل البرنامج ثيمات جاهزة كود مشاركة نسخة احتياطية استرجاع فورمات backup اختصارات تشغيل مع ويندوز")),
+        ("phone", Tr("شاشة الموبايل الجوال تلفون qr")),
     };
 
     void InitNav()
     {
         _sections = new()
         {
-            new NavSection("home", SecHome, new[] { new Sub("home", "نظرة عامة", NavHome) }),
-            new NavSection("games", SecGames, new[] { new Sub("library", "المكتبة", NavLibrary), new Sub("sessions", "الجلسات والتقرير", NavSessions), new Sub("assist", "المساعد", NavAssist), new Sub("saves", "نسخ الحفظ", NavSaves), new Sub("boost", "وضع اللعب", NavBoost), new Sub("lab", "مختبر الإعدادات", NavLab) }),
-            new NavSection("perf", SecPerf, new[] { new Sub("gpu", "الكرت", NavGpu), new Sub("board", "مراوح الكيس والمضخة", NavBoard), new Sub("health", "صحة الجهاز", NavHealth), new Sub("check", "فحص الجهاز", NavCheck) }),
-            new NavSection("system", SecSystem, new[] { new Sub("apps", "البرامج والذاكرة", NavApps), new Sub("tools", "برامج الإقلاع", NavTools), new Sub("clean", "التنظيف", NavClean), new Sub("net", "النت", NavNet) }),
-            new NavSection("look", SecLook, new[] { new Sub("look", "الـ HUD", NavLook), new Sub("wall", "الخلفيات", NavWall), new Sub("widgets", "الويدجت", NavWidgets), new Sub("alerts", "التنبيهات والصلاة", NavAlerts), new Sub("light", "الإضاءة", NavLight) }),
-            new NavSection("settings", SecSettings, new[] { new Sub("general", "عام", NavGeneral), new Sub("phone", "شاشة الموبايل", NavPhone) }),
+            new NavSection("home", SecHome, new[] { new Sub("home", Tr("نظرة عامة"), NavHome) }),
+            new NavSection("games", SecGames, new[] { new Sub("library", Tr("المكتبة"), NavLibrary), new Sub("sessions", Tr("الجلسات والتقرير"), NavSessions), new Sub("assist", Tr("المساعد"), NavAssist), new Sub("saves", Tr("نسخ الحفظ"), NavSaves), new Sub("boost", Tr("وضع اللعب"), NavBoost), new Sub("lab", Tr("مختبر الإعدادات"), NavLab) }),
+            new NavSection("perf", SecPerf, new[] { new Sub("gpu", Tr("الكرت"), NavGpu), new Sub("board", Tr("مراوح الكيس والمضخة"), NavBoard), new Sub("health", Tr("صحة الجهاز"), NavHealth), new Sub("check", Tr("فحص الجهاز"), NavCheck) }),
+            new NavSection("system", SecSystem, new[] { new Sub("apps", Tr("البرامج والذاكرة"), NavApps), new Sub("tools", Tr("برامج الإقلاع"), NavTools), new Sub("clean", Tr("التنظيف"), NavClean), new Sub("net", Tr("النت"), NavNet) }),
+            new NavSection("look", SecLook, new[] { new Sub("look", Tr("الـ HUD"), NavLook), new Sub("wall", Tr("الخلفيات"), NavWall), new Sub("widgets", Tr("الويدجت"), NavWidgets), new Sub("alerts", Tr("التنبيهات والصلاة"), NavAlerts), new Sub("light", Tr("الإضاءة"), NavLight) }),
+            new NavSection("settings", SecSettings, new[] { new Sub("general", Tr("عام"), NavGeneral), new Sub("phone", Tr("شاشة الموبايل"), NavPhone) }),
         };
         PreviewKeyDown += (_, e) =>
         {
@@ -61,6 +61,7 @@ public partial class ControlPanel
         SearchBox.GotFocus += (_, _) => SearchHint.Visibility = Visibility.Collapsed;
         SearchBox.LostFocus += (_, _) => SearchHint.Visibility = SearchBox.Text == "" ? Visibility.Visible : Visibility.Collapsed;
         UpdateThemeButton();
+        BuildLanguages();
         BuildThemeSegs();
         BuildThemeColors();
         BuildBackup();
@@ -96,7 +97,7 @@ public partial class ControlPanel
                 var rb = new RadioButton
                 {
                     Style = (Style)FindResource("Seg"), GroupName = "subtab", Content = sub.Label, IsChecked = sub == curSub,
-                    FlowDirection = FlowDirection.RightToLeft, Padding = new Thickness(14, 6, 14, 6),
+                    FlowDirection = Dir, Padding = new Thickness(14, 6, 14, 6),
                 };
                 rb.Checked += (_, _) => { if (!_syncing) target.Nav.IsChecked = true; };
                 SubTabs.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = new CornerRadius(9), Margin = new Thickness(0, 0, 6, 0), Child = rb, MinWidth = 96 });
@@ -118,7 +119,7 @@ public partial class ControlPanel
             .Select(w => (w.Page, Score: words.Count(x => w.Words.Contains(x, StringComparison.OrdinalIgnoreCase) || LabelOf(w.Page).Contains(x, StringComparison.OrdinalIgnoreCase))))
             .Where(h => h.Score > 0).OrderByDescending(h => h.Score).Take(6).ToList();
         if (hits.Count == 0)
-            SearchResults.Children.Add(new TextBlock { Text = "ما لقيت شي", Style = (Style)FindResource("DimText"), Margin = new Thickness(10, 8, 10, 8) });
+            SearchResults.Children.Add(new TextBlock { Text = Tr("ما لقيت شي"), Style = (Style)FindResource("DimText"), Margin = new Thickness(10, 8, 10, 8) });
         foreach (var (page, _) in hits)
         {
             var p = page;
@@ -156,6 +157,35 @@ public partial class ControlPanel
 
     string LabelOf(string page) => _sections.SelectMany(s => s.Subs).FirstOrDefault(x => x.Page == page)?.Label ?? page;
 
+    // ---------- language ----------
+
+    /// <summary>Written so that someone who can't read the program's language finds it.</summary>
+    void BuildLanguages()
+    {
+        LangLabel.Text = LangTitle.Text = Rtl ? "اللغة · Language" : "Language · اللغة";
+        LangSegs.Children.Clear();
+        foreach (var (id, name) in Lang.All)
+        {
+            var l = id;
+            var rb = SegButton(name, "lang", Code == l, () => _host.SetLanguage(l));
+            rb.FlowDirection = UiExt.DirectionOf(name);
+            LangSegs.Children.Add(rb);
+        }
+    }
+
+    void Lang_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu { FlowDirection = Dir, PlacementTarget = LangButton, Placement = PlacementMode.Top };
+        foreach (var (id, name) in Lang.All)
+        {
+            var l = id;
+            var mi = new MenuItem { Header = new TextBlock { Text = name, FlowDirection = UiExt.DirectionOf(name) }, IsChecked = Code == l };
+            mi.Click += (_, _) => _host.SetLanguage(l);
+            menu.Items.Add(mi);
+        }
+        menu.IsOpen = true;
+    }
+
     // ---------- light / dark ----------
 
     void Theme_Click(object sender, RoutedEventArgs e) => _host.SetTheme(App.IsDark ? "light" : "dark");
@@ -163,13 +193,13 @@ public partial class ControlPanel
     void UpdateThemeButton()
     {
         ThemeIcon.Text = App.IsDark ? "\uE706" : "\uE708"; // sun / moon
-        ThemeLabel.Text = App.IsDark ? "الوضع النهاري" : "الوضع الليلي";
+        ThemeLabel.Text = App.IsDark ? Tr("الوضع النهاري") : Tr("الوضع الليلي");
     }
 
     void BuildThemeSegs()
     {
         ThemeSegs.Children.Clear();
-        foreach (var (id, name) in new[] { ("dark", "ليلي (داكن)"), ("light", "نهاري (فاتح)"), ("auto", "حسب ويندوز") })
+        foreach (var (id, name) in new[] { ("dark", Tr("ليلي (داكن)")), ("light", Tr("نهاري (فاتح)")), ("auto", Tr("حسب ويندوز")) })
         {
             var t = id;
             var rb = SegButton(name, "theme", S.Theme == t, () => _host.SetTheme(t));

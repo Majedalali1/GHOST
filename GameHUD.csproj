@@ -15,7 +15,7 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <AssemblyTitle>GameHUD</AssemblyTitle>
     <Product>GameHUD</Product>
-    <Version>2.2.0</Version>
+    <Version>2.3.0</Version>
     <ApplicationIcon>Assets/app.ico</ApplicationIcon>
   </PropertyGroup>
 
@@ -29,6 +29,7 @@
     <Resource Include="Assets/icon-256.png" />
     <Resource Include="Assets/scenes/*.jpg" />
     <EmbeddedResource Include="Scenes/*.hlsl" LogicalName="scene/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Languages/*.json" LogicalName="lang/%(Filename)%(Extension)" />
     <None Remove="tools/**" />
   </ItemGroup>
 

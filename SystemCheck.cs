@@ -48,7 +48,7 @@ public static class SystemCheck
         Add(CheckMemoryIntegrity);
         Add(() => CheckNetwork(net));
         if (!pawnIo)
-            list.Add(new CheckResult { Level = CheckLevel.Info, Title = "حرارة المعالج مش ظاهرة", Detail = "محتاج تعريف PawnIO المجاني (pawnio.eu) لقراءة حرارة وطاقة المعالج." });
+            list.Add(new CheckResult { Level = CheckLevel.Info, Title = Tr("حرارة المعالج مش ظاهرة"), Detail = Tr("محتاج تعريف PawnIO المجاني (pawnio.eu) لقراءة حرارة وطاقة المعالج.") });
         return list.OrderByDescending(r => r.Level).ToList();
     }
 
@@ -89,14 +89,14 @@ public static class SystemCheck
 
         bool anyOnDiscrete = displays.Any(d => !IntegratedGpu.IsMatch(d.Adapter));
         if (anyOnDiscrete)
-            return new CheckResult { Level = CheckLevel.Ok, Title = "الشاشة موصولة على كرت الشاشة", Detail = $"{HardwareService.ShortGpu(discrete)} هو اللي عم يشغّل الشاشة." };
+            return new CheckResult { Level = CheckLevel.Ok, Title = Tr("الشاشة موصولة على كرت الشاشة"), Detail = Tf($"{HardwareService.ShortGpu(discrete)} هو اللي عم يشغّل الشاشة.") };
         if (IsLaptop())
-            return new CheckResult { Level = CheckLevel.Info, Title = "لابتوب بكرتين", Detail = "الشاشة على كرت المعالج وهاد طبيعي باللابتوب. تأكد من إعدادات NVIDIA/AMD إنه الألعاب شغّالة على الكرت القوي." };
+            return new CheckResult { Level = CheckLevel.Info, Title = Tr("لابتوب بكرتين"), Detail = Tr("الشاشة على كرت المعالج وهاد طبيعي باللابتوب. تأكد من إعدادات NVIDIA/AMD إنه الألعاب شغّالة على الكرت القوي.") };
         return new CheckResult
         {
             Level = CheckLevel.Warn,
-            Title = "الشاشة موصولة على اللوحة الأم مش على كرت الشاشة!",
-            Detail = $"كيبل الشاشة لازم يكون بمداخل كرت {HardwareService.ShortGpu(discrete)} (تحت، بالقطعة الطويلة) مش بمداخل اللوحة الأم (فوق). هالغلطة لحالها ممكن تاكل نص الأداء أو أكتر.",
+            Title = Tr("الشاشة موصولة على اللوحة الأم مش على كرت الشاشة!"),
+            Detail = Tf($"كيبل الشاشة لازم يكون بمداخل كرت {HardwareService.ShortGpu(discrete)} (تحت، بالقطعة الطويلة) مش بمداخل اللوحة الأم (فوق). هالغلطة لحالها ممكن تاكل نص الأداء أو أكتر."),
         };
     }
 
@@ -118,7 +118,7 @@ public static class SystemCheck
             string res = $"{cur.dmPelsWidth}×{cur.dmPelsHeight}";
             if (best.dmDisplayFrequency <= cur.dmDisplayFrequency)
             {
-                yield return new CheckResult { Level = CheckLevel.Ok, Title = $"الشاشة على أعلى سرعة ({cur.dmDisplayFrequency}Hz)", Detail = $"{res} على {cur.dmDisplayFrequency}Hz." };
+                yield return new CheckResult { Level = CheckLevel.Ok, Title = Tf($"الشاشة على أعلى سرعة ({cur.dmDisplayFrequency}Hz)"), Detail = Tf($"{res} على {cur.dmDisplayFrequency}Hz.") };
                 continue;
             }
             int target = best.dmDisplayFrequency;
@@ -126,14 +126,14 @@ public static class SystemCheck
             yield return new CheckResult
             {
                 Level = CheckLevel.Warn,
-                Title = $"الشاشة شغّالة {cur.dmDisplayFrequency}Hz وهي بتدعم {target}Hz",
-                Detail = $"يعني مهما طلّع الكرت فريمات، إنت بتشوف {cur.dmDisplayFrequency} بالثانية بس. خليها {target}Hz لتحس بالنعومة.",
-                FixLabel = $"خليها {target}Hz",
+                Title = Tf($"الشاشة شغّالة {cur.dmDisplayFrequency}Hz وهي بتدعم {target}Hz"),
+                Detail = Tf($"يعني مهما طلّع الكرت فريمات، إنت بتشوف {cur.dmDisplayFrequency} بالثانية بس. خليها {target}Hz لتحس بالنعومة."),
+                FixLabel = Tf($"خليها {target}Hz"),
                 Fix = () =>
                 {
                     mode.dmFields = Native.DM_DISPLAYFREQUENCY;
                     int rc = Native.ChangeDisplaySettingsEx(device, ref mode, IntPtr.Zero, Native.CDS_UPDATEREGISTRY, IntPtr.Zero);
-                    return rc == 0 ? $"صارت الشاشة {target}Hz ✅" : "ما زبط التغيير. غيّرها من إعدادات العرض ← العرض المتقدم.";
+                    return rc == 0 ? Tf($"صارت الشاشة {target}Hz ✅") : Tr("ما زبط التغيير. غيّرها من إعدادات العرض ← العرض المتقدم.");
                 },
             };
         }
@@ -153,14 +153,14 @@ public static class SystemCheck
         if (configured == 0) return null;
         bool ddr5 = type == 34, ddr4 = type == 26;
         bool lowish = (ddr5 && configured <= 5600) || (ddr4 && configured <= 2666);
-        string kind = ddr5 ? "DDR5" : ddr4 ? "DDR4" : "الرام";
+        string kind = ddr5 ? "DDR5" : ddr4 ? "DDR4" : Tr("الرام");
         if (!lowish)
-            return new CheckResult { Level = CheckLevel.Ok, Title = $"الرام شغّالة على سرعتها ({configured} MT/s)", Detail = $"{kind} مع EXPO/XMP مفعّل." };
+            return new CheckResult { Level = CheckLevel.Ok, Title = Tf($"الرام شغّالة على سرعتها ({configured} MT/s)"), Detail = Tf($"{kind} مع EXPO/XMP مفعّل.") };
         return new CheckResult
         {
             Level = CheckLevel.Info,
-            Title = $"الرام على {configured} MT/s — ممكن EXPO/XMP مطفي",
-            Detail = $"إذا رامك مكتوب عليها سرعة أعلى، فعّل EXPO (AMD) أو XMP (Intel) من الـBIOS. بيعطي 5-15% فريمات زيادة خصوصاً مع Ryzen. ما فينا نفعّله من ويندوز.",
+            Title = Tf($"الرام على {configured} MT/s — ممكن EXPO/XMP مطفي"),
+            Detail = Tf($"إذا رامك مكتوب عليها سرعة أعلى، فعّل EXPO (AMD) أو XMP (Intel) من الـBIOS. بيعطي 5-15% فريمات زيادة خصوصاً مع Ryzen. ما فينا نفعّله من ويندوز."),
         };
     }
 
@@ -185,17 +185,17 @@ public static class SystemCheck
             return new CheckResult
             {
                 Level = CheckLevel.Warn,
-                Title = "الجهاز على وضع توفير الطاقة",
-                Detail = "هالوضع بيخفّف سرعة المعالج والكرت. للألعاب خليه على «متوازن» أو «أداء عالي».",
-                FixLabel = "حطّه على أداء عالي",
+                Title = Tr("الجهاز على وضع توفير الطاقة"),
+                Detail = Tr("هالوضع بيخفّف سرعة المعالج والكرت. للألعاب خليه على «متوازن» أو «أداء عالي»."),
+                FixLabel = Tr("حطّه على أداء عالي"),
                 Fix = () =>
                 {
                     var rc = Run("powercfg", "/setactive SCHEME_MIN").Code;
                     if (rc != 0) rc = Run("powercfg", "/setactive SCHEME_BALANCED").Code;
-                    return rc == 0 ? "تم ✅" : "ما زبط، غيّرها من إعدادات الطاقة.";
+                    return rc == 0 ? Tr("تم ✅") : Tr("ما زبط، غيّرها من إعدادات الطاقة.");
                 },
             };
-        return new CheckResult { Level = CheckLevel.Ok, Title = "خطة الطاقة مناسبة", Detail = name.Length > 0 ? name : "مش على توفير الطاقة." };
+        return new CheckResult { Level = CheckLevel.Ok, Title = Tr("خطة الطاقة مناسبة"), Detail = name.Length > 0 ? name : Tr("مش على توفير الطاقة.") };
     }
 
     // ---------- Windows gaming settings ----------
@@ -210,7 +210,7 @@ public static class SystemCheck
     {
         using var k = root.CreateSubKey(path, true);
         k.SetValue(name, value, RegistryValueKind.DWord);
-        return "تم ✅";
+        return Tr("تم ✅");
     }
 
     static CheckResult CheckGameMode()
@@ -219,12 +219,12 @@ public static class SystemCheck
             return new CheckResult
             {
                 Level = CheckLevel.Warn,
-                Title = "وضع الألعاب بويندوز (Game Mode) مطفي",
-                Detail = "بيخلي ويندوز يعطي اللعبة الأولوية ويأجّل التحديثات وقت اللعب.",
-                FixLabel = "شغّله",
+                Title = Tr("وضع الألعاب بويندوز (Game Mode) مطفي"),
+                Detail = Tr("بيخلي ويندوز يعطي اللعبة الأولوية ويأجّل التحديثات وقت اللعب."),
+                FixLabel = Tr("شغّله"),
                 Fix = () => SetReg(Registry.CurrentUser, @"Software\Microsoft\GameBar", "AutoGameModeEnabled", 1),
             };
-        return new CheckResult { Level = CheckLevel.Ok, Title = "وضع الألعاب بويندوز شغّال", Detail = "Game Mode مفعّل." };
+        return new CheckResult { Level = CheckLevel.Ok, Title = Tr("وضع الألعاب بويندوز شغّال"), Detail = Tr("Game Mode مفعّل.") };
     }
 
     static CheckResult CheckGameBarRecording()
@@ -234,12 +234,12 @@ public static class SystemCheck
             return new CheckResult
             {
                 Level = CheckLevel.Warn,
-                Title = "Game Bar عم يسجّل بالخلفية طول الوقت",
-                Detail = "ميزة «سجّل اللي صار» بتسجّل آخر كم ثانية بشكل دائم، وبتاكل شوي فريمات وبتعمل تقطيع أحياناً. إذا ما بتستعملها طفّيها.",
-                FixLabel = "طفّي التسجيل بالخلفية",
+                Title = Tr("Game Bar عم يسجّل بالخلفية طول الوقت"),
+                Detail = Tr("ميزة «سجّل اللي صار» بتسجّل آخر كم ثانية بشكل دائم، وبتاكل شوي فريمات وبتعمل تقطيع أحياناً. إذا ما بتستعملها طفّيها."),
+                FixLabel = Tr("طفّي التسجيل بالخلفية"),
                 Fix = () => SetReg(Registry.CurrentUser, path, "HistoricalCaptureEnabled", 0),
             };
-        return new CheckResult { Level = CheckLevel.Ok, Title = "ما في تسجيل بالخلفية", Detail = "Game Bar ما عم يسجّل إلا إذا طلبت منه." };
+        return new CheckResult { Level = CheckLevel.Ok, Title = Tr("ما في تسجيل بالخلفية"), Detail = Tr("Game Bar ما عم يسجّل إلا إذا طلبت منه.") };
     }
 
     static CheckResult CheckHags()
@@ -250,12 +250,12 @@ public static class SystemCheck
             return new CheckResult
             {
                 Level = CheckLevel.Warn,
-                Title = "جدولة الكرت (HAGS) مطفية",
-                Detail = "كروت RTX 40/50 محتاجتها لـDLSS Frame Generation، وبتخفف التأخير شوي. بتشتغل بعد إعادة تشغيل الجهاز.",
-                FixLabel = "شغّلها (بدها ريستارت)",
-                Fix = () => SetReg(Registry.LocalMachine, path, "HwSchMode", 2) + " — اعمل ريستارت للجهاز لتشتغل.",
+                Title = Tr("جدولة الكرت (HAGS) مطفية"),
+                Detail = Tr("كروت RTX 40/50 محتاجتها لـDLSS Frame Generation، وبتخفف التأخير شوي. بتشتغل بعد إعادة تشغيل الجهاز."),
+                FixLabel = Tr("شغّلها (بدها ريستارت)"),
+                Fix = () => SetReg(Registry.LocalMachine, path, "HwSchMode", 2) + Tr(" — اعمل ريستارت للجهاز لتشتغل."),
             };
-        return new CheckResult { Level = CheckLevel.Ok, Title = "جدولة الكرت (HAGS)", Detail = mode == 2 ? "شغّالة." : "على الإعداد الافتراضي." };
+        return new CheckResult { Level = CheckLevel.Ok, Title = Tr("جدولة الكرت (HAGS)"), Detail = mode == 2 ? Tr("شغّالة.") : Tr("على الإعداد الافتراضي.") };
     }
 
     static CheckResult? CheckMemoryIntegrity()
@@ -264,8 +264,8 @@ public static class SystemCheck
         return new CheckResult
         {
             Level = CheckLevel.Info,
-            Title = "Memory Integrity شغّال",
-            Detail = "ميزة حماية من ويندوز. ممكن تاخد 0-5% بكم لعبة، بس ما منصح تطفيها لأنها بتحمي الجهاز، وفي ألعاب مضادّ الغش فيها بيطلبها.",
+            Title = Tr("Memory Integrity شغّال"),
+            Detail = Tr("ميزة حماية من ويندوز. ممكن تاخد 0-5% بكم لعبة، بس ما منصح تطفيها لأنها بتحمي الجهاز، وفي ألعاب مضادّ الغش فيها بيطلبها."),
         };
     }
 
@@ -289,7 +289,7 @@ public static class SystemCheck
     static CheckResult? CheckGameDrives(Settings s)
     {
         var hdd = DriveIsHdd();
-        if (!hdd.Values.Any(v => v)) return new CheckResult { Level = CheckLevel.Ok, Title = "كل الهاردات SSD", Detail = "الألعاب بتحمّل بسرعة." };
+        if (!hdd.Values.Any(v => v)) return new CheckResult { Level = CheckLevel.Ok, Title = Tr("كل الهاردات SSD"), Detail = Tr("الألعاب بتحمّل بسرعة.") };
         var slowGames = s.RecentGames
             .Where(p => p.Length > 2 && hdd.TryGetValue(char.ToUpperInvariant(p[0]), out var isHdd) && isHdd)
             .Select(Path.GetFileNameWithoutExtension).Distinct().ToList();
@@ -297,24 +297,24 @@ public static class SystemCheck
             return new CheckResult
             {
                 Level = CheckLevel.Warn,
-                Title = "في ألعاب على هارد عادي (HDD)",
-                Detail = $"{string.Join("، ", slowGames)} — الهارد العادي بطيء وبيعمل تقطيع وتحميل طويل. انقلها لـSSD من إعدادات المتجر (Steam: خصائص ← الملفات ← نقل).",
+                Title = Tr("في ألعاب على هارد عادي (HDD)"),
+                Detail = Tf($"{string.Join(Tr("، "), slowGames)} — الهارد العادي بطيء وبيعمل تقطيع وتحميل طويل. انقلها لـSSD من إعدادات المتجر (Steam: خصائص ← الملفات ← نقل)."),
             };
         var letters = string.Join(", ", hdd.Where(kv => kv.Value).Select(kv => kv.Key + ":"));
-        return new CheckResult { Level = CheckLevel.Info, Title = $"عندك هارد عادي ({letters})", Detail = "تمام للملفات والأفلام، بس لا تنزّل ألعاب عليه." };
+        return new CheckResult { Level = CheckLevel.Info, Title = Tf($"عندك هارد عادي ({letters})"), Detail = Tr("تمام للملفات والأفلام، بس لا تنزّل ألعاب عليه.") };
     }
 
     static CheckResult? CheckDiskSpace()
     {
         var full = DriveInfo.GetDrives()
             .Where(d => d.DriveType == DriveType.Fixed && d.IsReady && d.TotalSize > 0 && (double)d.AvailableFreeSpace / d.TotalSize < 0.10)
-            .Select(d => $"{d.Name.TrimEnd('\\')} ({d.AvailableFreeSpace / 1073741824.0:0} GB فاضي)").ToList();
-        if (full.Count == 0) return new CheckResult { Level = CheckLevel.Ok, Title = "في مساحة كافية", Detail = "كل الهاردات فيها أكتر من 10% فاضي." };
+            .Select(d => Tf($"{d.Name.TrimEnd('\\')} ({d.AvailableFreeSpace / 1073741824.0:0} GB فاضي)")).ToList();
+        if (full.Count == 0) return new CheckResult { Level = CheckLevel.Ok, Title = Tr("في مساحة كافية"), Detail = Tr("كل الهاردات فيها أكتر من 10% فاضي.") };
         return new CheckResult
         {
             Level = CheckLevel.Warn,
-            Title = "هارد شبه مليان",
-            Detail = $"{string.Join("، ", full)}. لما يكون الهارد مليان الألعاب بتقطّع والتحديثات بتفشل. فضّي شوي.",
+            Title = Tr("هارد شبه مليان"),
+            Detail = Tf($"{string.Join(Tr("، "), full)}. لما يكون الهارد مليان الألعاب بتقطّع والتحديثات بتفشل. فضّي شوي."),
         };
     }
 
@@ -335,10 +335,10 @@ public static class SystemCheck
                 return new CheckResult
                 {
                     Level = CheckLevel.Info,
-                    Title = $"تعريف الكرت عمره {months} شهر",
-                    Detail = $"التعاريف الجديدة بتصلّح مشاكل وبتحسّن أداء الألعاب الجديدة. حدّثه من {(name.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase) ? "تطبيق NVIDIA" : "AMD Adrenalin")}.",
+                    Title = Tf($"تعريف الكرت عمره {months} شهر"),
+                    Detail = Tf($"التعاريف الجديدة بتصلّح مشاكل وبتحسّن أداء الألعاب الجديدة. حدّثه من {(name.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase) ? Tr("تطبيق NVIDIA") : "AMD Adrenalin")}."),
                 };
-            return new CheckResult { Level = CheckLevel.Ok, Title = "تعريف الكرت جديد", Detail = $"{HardwareService.ShortGpu(name)} · {date:yyyy-MM-dd}" };
+            return new CheckResult { Level = CheckLevel.Ok, Title = Tr("تعريف الكرت جديد"), Detail = $"{HardwareService.ShortGpu(name)} · {date:yyyy-MM-dd}" };
         }
         return null;
     }
@@ -349,11 +349,11 @@ public static class SystemCheck
             return new CheckResult
             {
                 Level = CheckLevel.Warn,
-                Title = $"الـVPN شغّال ({net.Vpn})",
-                Detail = "كل النت عم يمرق من سيرفر الـVPN، وهاد بيزيد البينغ كتير. طفّيه وقت اللعب، أو استثني اللعبة منه (Split tunneling).",
+                Title = Tf($"الـVPN شغّال ({net.Vpn})"),
+                Detail = Tr("كل النت عم يمرق من سيرفر الـVPN، وهاد بيزيد البينغ كتير. طفّيه وقت اللعب، أو استثني اللعبة منه (Split tunneling)."),
             };
         if (net.Wifi)
-            return new CheckResult { Level = CheckLevel.Info, Title = "إنت على Wi-Fi", Detail = "للألعاب الأونلاين الكيبل أثبت: بينغ أقل وبدون تقطيع مفاجئ." };
-        return new CheckResult { Level = CheckLevel.Ok, Title = "النت على كيبل", Detail = "أحسن شي للألعاب." };
+            return new CheckResult { Level = CheckLevel.Info, Title = Tr("إنت على Wi-Fi"), Detail = Tr("للألعاب الأونلاين الكيبل أثبت: بينغ أقل وبدون تقطيع مفاجئ.") };
+        return new CheckResult { Level = CheckLevel.Ok, Title = Tr("النت على كيبل"), Detail = Tr("أحسن شي للألعاب.") };
     }
 }

@@ -18,14 +18,14 @@ public static class WelcomeLight
     /// <summary>Plays the strike. atLogon: wait for the lighting software to start and apply its own effect first.</summary>
     public static string Play(bool atLogon)
     {
-        if (Interlocked.Exchange(ref _busy, 1) == 1) return "عم يشتغل هلق.";
+        if (Interlocked.Exchange(ref _busy, 1) == 1) return Tr("عم يشتغل هلق.");
         try
         {
             OpenRgb? rgb = atLogon ? WaitForServer() : TryConnect();
-            if (rgb == null) return "ما لقيت OpenRGB شغّال. شغّل OpenRGB (أو خيار Open RGB بـL-Connect 3) وجرّب كمان مرة.";
+            if (rgb == null) return Tr("ما لقيت OpenRGB شغّال. شغّل OpenRGB (أو خيار Open RGB بـL-Connect 3) وجرّب كمان مرة.");
             using (rgb) return Strike(rgb);
         }
-        catch (Exception ex) { return "ما زبط: " + ex.Message; }
+        catch (Exception ex) { return Tr("ما زبط: ") + ex.Message; }
         finally { Volatile.Write(ref _busy, 0); }
     }
 
@@ -85,7 +85,7 @@ public static class WelcomeLight
             int direct = d.Modes.FindIndex(m => m.Name.Equals("Direct", StringComparison.OrdinalIgnoreCase));
             if (direct >= 0 && d.Leds.Length > 0) devices.Add((i, d, direct));
         }
-        if (devices.Count == 0) return "OpenRGB شغّال بس ما في أجهزة بيقدر يتحكم بأضوائها.";
+        if (devices.Count == 0) return Tr("OpenRGB شغّال بس ما في أجهزة بيقدر يتحكم بأضوائها.");
 
         try
         {
@@ -121,7 +121,7 @@ public static class WelcomeLight
                 }
                 catch { }
         }
-        return $"⚡ تمام — ضرب البرق على {devices.Count} أجهزة: " + string.Join("، ", devices.Select(x => x.Before.Name));
+        return Tf($"⚡ تمام — ضرب البرق على {devices.Count} أجهزة: ") + string.Join(Tr("، "), devices.Select(x => x.Before.Name));
     }
 
     /// <summary>All LEDs at one brightness; with reach &lt; 1 only the first part of each zone is lit.</summary>

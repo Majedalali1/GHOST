@@ -113,7 +113,7 @@ public sealed class RemoteTunnel : IDisposable
                 if (resp.IsSuccessStatusCode)
                 {
                     Verified = true;
-                    Status = $"✅ شغّال: جرّبت الرابط من الإنترنت ووصل ({sw.Elapsed.TotalSeconds:0.0} ثانية)";
+                    Status = Tf($"✅ شغّال: جرّبت الرابط من الإنترنت ووصل ({sw.Elapsed.TotalSeconds:0.0} ثانية)");
                     Log("status: " + Status);
                     Changed?.Invoke();
                     return;
@@ -121,12 +121,12 @@ public sealed class RemoteTunnel : IDisposable
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
             catch (Exception ex) { Log($"self-test {attempt}: {ex.GetType().Name}: {ex.InnerException?.Message ?? ex.Message}"); }
-            Status = $"الرابط جاهز بس لسا ما وصلني من الإنترنت، عم جرّب كمان ({attempt}/6)…";
+            Status = Tf($"الرابط جاهز بس لسا ما وصلني من الإنترنت، عم جرّب كمان ({attempt}/6)…");
             Changed?.Invoke();
         }
         if (!Verified && Connected)
         {
-            Status = "⚠ الرابط ما فتح من الإنترنت. ممكن الـVPN أو مزوّد النت حاجب Cloudflare. التفاصيل بملف tunnel.log";
+            Status = Tr("⚠ الرابط ما فتح من الإنترنت. ممكن الـVPN أو مزوّد النت حاجب Cloudflare. التفاصيل بملف tunnel.log");
             Log("status: " + Status);
             Changed?.Invoke();
         }
@@ -163,18 +163,18 @@ public sealed class RemoteTunnel : IDisposable
             {
                 if (!File.Exists(ExeFile))
                 {
-                    Set("عم نزّل أداة Cloudflare (مرة وحدة بس)…");
+                    Set(Tr("عم نزّل أداة Cloudflare (مرة وحدة بس)…"));
                     if (await Download(ct) is string err) { Set(err); await Task.Delay(TimeSpan.FromMinutes(1), ct); continue; }
                 }
-                Set("عم جهّز الرابط…");
+                Set(Tr("عم جهّز الرابط…"));
                 await RunOnce(ct);
             }
             catch (OperationCanceledException) { break; }
-            catch (Exception ex) { Set("الرابط وقف: " + ex.Message); }
+            catch (Exception ex) { Set(Tr("الرابط وقف: ") + ex.Message); }
             if (ct.IsCancellationRequested) break;
             failures++;
             PublicBase = null;
-            Set("انقطع الرابط، عم جرّب من جديد…");
+            Set(Tr("انقطع الرابط، عم جرّب من جديد…"));
             try { await Task.Delay(TimeSpan.FromSeconds(Math.Min(60, 5 * failures)), ct); } catch { break; }
         }
     }
@@ -187,7 +187,7 @@ public sealed class RemoteTunnel : IDisposable
             CreateNoWindow = true, UseShellExecute = false,
             RedirectStandardError = true, RedirectStandardOutput = true,
         };
-        var p = Process.Start(psi) ?? throw new Exception("ما اشتغلت الأداة");
+        var p = Process.Start(psi) ?? throw new Exception(Tr("ما اشتغلت الأداة"));
         lock (_lock) _p = p;
         Log($"starting cloudflared (pid {p.Id})");
         void OnLine(string? line)
@@ -197,7 +197,7 @@ public sealed class RemoteTunnel : IDisposable
             if (PublicBase == null && UrlRx.Match(line) is { Success: true } m) PublicBase = m.Value;
             if (line.Contains("Registered tunnel connection") && PublicBase != null && !Connected)
             {
-                Set("الرابط جاهز، عم جرّبه من الإنترنت…", connected: true);
+                Set(Tr("الرابط جاهز، عم جرّبه من الإنترنت…"), connected: true);
                 _ = SelfTest(Url!, ct);
             }
         }
@@ -239,9 +239,9 @@ public sealed class RemoteTunnel : IDisposable
             JsonElement? asset = null;
             foreach (var a in doc.RootElement.GetProperty("assets").EnumerateArray())
                 if (a.GetProperty("name").GetString() == "cloudflared-windows-amd64.exe") asset = a;
-            if (asset is not { } aa) return "ما لقيت أداة Cloudflare للويندوز.";
+            if (asset is not { } aa) return Tr("ما لقيت أداة Cloudflare للويندوز.");
             string? digest = aa.TryGetProperty("digest", out var d) && d.ValueKind == JsonValueKind.String ? d.GetString() : null;
-            if (digest?.StartsWith("sha256:") != true) return "ما قدرت أتأكد من أداة Cloudflare، ما نزّلتها.";
+            if (digest?.StartsWith("sha256:") != true) return Tr("ما قدرت أتأكد من أداة Cloudflare، ما نزّلتها.");
 
             string tmp = ExeFile + ".download";
             using (var resp = await http.GetAsync(aa.GetProperty("browser_download_url").GetString(), HttpCompletionOption.ResponseHeadersRead, ct))
@@ -256,12 +256,12 @@ public sealed class RemoteTunnel : IDisposable
             if (!hash.Equals(digest[7..], StringComparison.OrdinalIgnoreCase))
             {
                 File.Delete(tmp);
-                return "أداة Cloudflare اللي نزلت مش مطابقة للمنشورة، ما استعملتها.";
+                return Tr("أداة Cloudflare اللي نزلت مش مطابقة للمنشورة، ما استعملتها.");
             }
             File.Move(tmp, ExeFile, true);
             return null;
         }
         catch (OperationCanceledException) { throw; }
-        catch (Exception ex) { return "ما قدرت نزّل أداة Cloudflare: " + ex.Message; }
+        catch (Exception ex) { return Tr("ما قدرت نزّل أداة Cloudflare: ") + ex.Message; }
     }
 }

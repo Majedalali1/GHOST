@@ -92,7 +92,7 @@ public partial class ControlPanel
         WidgetList.Children.Clear();
         if (S.Widgets.Count == 0)
         {
-            WidgetList.Children.Add(new TextBlock { Text = "ما في ولا ويدجت. اختار شكل من تحت لتضيفه.", Style = (Style)FindResource("DimText") });
+            WidgetList.Children.Add(new TextBlock { Text = Tr("ما في ولا ويدجت. اختار شكل من تحت لتضيفه."), Style = (Style)FindResource("DimText") });
             return;
         }
         int n = 0;
@@ -108,7 +108,7 @@ public partial class ControlPanel
                 Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 0, 0, 6), Cursor = Cursors.Hand,
             };
             var d = new DockPanel();
-            var sw = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = w.Enabled, Margin = new Thickness(0), ToolTip = "إظهار / إخفاء", VerticalAlignment = VerticalAlignment.Center };
+            var sw = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = w.Enabled, Margin = new Thickness(0), ToolTip = Tr("إظهار / إخفاء"), VerticalAlignment = VerticalAlignment.Center };
             sw.Click += (_, _) => { w.Enabled = sw.IsChecked == true; _host.WidgetsChanged(); };
             DockPanel.SetDock(sw, Dock.Right);
             d.Children.Add(sw);
@@ -119,7 +119,7 @@ public partial class ControlPanel
             var name = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
             name.Inlines.Add(new System.Windows.Documents.Run($"{n}. {k.Name}") { FontWeight = FontWeights.SemiBold });
             string style = WidgetKinds.Styles.FirstOrDefault(s => s.Id == w.Style).Name ?? w.Style;
-            name.Inlines.Add(new System.Windows.Documents.Run($"   ·  {style}  ·  {w.Scale * 100:0}%" + (w.Locked ? "  ·  🔒" : "") + (w.Enabled ? "" : "  ·  مخفي")) { Foreground = (Brush)FindResource("Dim") });
+            name.Inlines.Add(new System.Windows.Documents.Run($"   ·  {style}  ·  {w.Scale * 100:0}%" + (w.Locked ? "  ·  🔒" : "") + (w.Enabled ? "" : Tr("  ·  مخفي"))) { Foreground = (Brush)FindResource("Dim") });
             d.Children.Add(name);
             row.Child = d;
             var id = w.Id;
@@ -156,7 +156,7 @@ public partial class ControlPanel
         var head = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
         DockPanel.SetDock(actions, Dock.Right);
-        actions.Children.Add(IconButton("\uE8C8", "نسخة", () =>
+        actions.Children.Add(IconButton("\uE8C8", Tr("نسخة"), () =>
         {
             var copy = c.Copy();
             S.Widgets.Insert(S.Widgets.IndexOf(c) + 1, copy);
@@ -164,14 +164,14 @@ public partial class ControlPanel
             _host.WidgetsChanged();
             BuildWidgets();
         }));
-        actions.Children.Add(IconButton("\uE81D", "رجّعه للزاوية", () => { c.Left = c.Top = null; WidgetEdited(); }));
+        actions.Children.Add(IconButton("\uE81D", Tr("رجّعه للزاوية"), () => { c.Left = c.Top = null; WidgetEdited(); }));
         Button? del = null;
-        del = IconButton("\uE74D", "حذف", () =>
+        del = IconButton("\uE74D", Tr("حذف"), () =>
         {
             if ((DateTime.UtcNow - _deleteArmed).TotalSeconds > 4)
             {
                 _deleteArmed = DateTime.UtcNow;
-                SetIconButtonText(del!, "اضغط كمان مرة للتأكيد");
+                SetIconButtonText(del!, Tr("اضغط كمان مرة للتأكيد"));
                 return;
             }
             _deleteArmed = default;
@@ -182,7 +182,7 @@ public partial class ControlPanel
         }, danger: true);
         actions.Children.Add(del);
         head.Children.Add(actions);
-        head.Children.Add(new TextBlock { Text = $"تعديل: {kind.Name}", Style = (Style)FindResource("H2"), Margin = new Thickness(0), VerticalAlignment = VerticalAlignment.Center });
+        head.Children.Add(new TextBlock { Text = Tf($"تعديل: {kind.Name}"), Style = (Style)FindResource("H2"), Margin = new Thickness(0), VerticalAlignment = VerticalAlignment.Center });
         WidgetEditor.Children.Add(head);
 
         // Live preview, on a wallpaper-like background.
@@ -197,7 +197,7 @@ public partial class ControlPanel
         WidgetEditor.Children.Add(stage);
 
         // Kind
-        Section("الشكل", first: true);
+        Section(Tr("الشكل"), first: true);
         var kinds = new UniformGrid { Columns = 4 };
         foreach (var k in WidgetKinds.All)
         {
@@ -213,7 +213,7 @@ public partial class ControlPanel
         WidgetEditor.Children.Add(kinds);
 
         // Style
-        Section("الستايل");
+        Section(Tr("الستايل"));
         var styles = new UniformGrid { Columns = 5 };
         foreach (var (id, name) in WidgetKinds.Styles)
         {
@@ -232,7 +232,7 @@ public partial class ControlPanel
         WidgetEditor.Children.Add(styles);
 
         // Colors
-        Section("الألوان");
+        Section(Tr("الألوان"));
         var accents = new WrapPanel();
         foreach (var (name, hex) in WidgetKinds.Accents)
         {
@@ -248,21 +248,21 @@ public partial class ControlPanel
         }
         WidgetEditor.Children.Add(accents);
         var colorRows = new UniformGrid { Columns = 3, Margin = new Thickness(0, 4, 0, 0) };
-        colorRows.Children.Add(ColorRow("اللون الأساسي", () => c.Accent, v => c.Accent = v));
-        colorRows.Children.Add(ColorRow("النص", () => c.TextColor, v => c.TextColor = v));
-        colorRows.Children.Add(ColorRow("الخلفية", () => c.Background, v => c.Background = v));
+        colorRows.Children.Add(ColorRow(Tr("اللون الأساسي"), () => c.Accent, v => c.Accent = v));
+        colorRows.Children.Add(ColorRow(Tr("النص"), () => c.TextColor, v => c.TextColor = v));
+        colorRows.Children.Add(ColorRow(Tr("الخلفية"), () => c.Background, v => c.Background = v));
         WidgetEditor.Children.Add(colorRows);
 
         // Size, background, corners
-        Section("الحجم والخلفية");
+        Section(Tr("الحجم والخلفية"));
         var sliders = new UniformGrid { Columns = 3 };
-        sliders.Children.Add(SliderBox("الحجم", 0.6, 2.0, c.Scale, v => $"{v * 100:0}%", v => c.Scale = Math.Round(v, 2)));
-        sliders.Children.Add(SliderBox("غمق الخلفية", 0, 1, c.Opacity, v => $"{v * 100:0}%", v => c.Opacity = Math.Round(v, 2)));
-        sliders.Children.Add(SliderBox("دوران الحواف", 0, 32, c.Radius, v => $"{v:0}", v => c.Radius = Math.Round(v)));
+        sliders.Children.Add(SliderBox(Tr("الحجم"), 0.6, 2.0, c.Scale, v => $"{v * 100:0}%", v => c.Scale = Math.Round(v, 2)));
+        sliders.Children.Add(SliderBox(Tr("غمق الخلفية"), 0, 1, c.Opacity, v => $"{v * 100:0}%", v => c.Opacity = Math.Round(v, 2)));
+        sliders.Children.Add(SliderBox(Tr("دوران الحواف"), 0, 32, c.Radius, v => $"{v:0}", v => c.Radius = Math.Round(v)));
         WidgetEditor.Children.Add(sliders);
 
         // Font
-        Section("الخط");
+        Section(Tr("الخط"));
         var fonts = new UniformGrid { Columns = 4 };
         foreach (var (family, name) in WidgetKinds.Fonts)
         {
@@ -276,7 +276,7 @@ public partial class ControlPanel
         // What it shows
         if (kind.Items.Length > 0)
         {
-            Section("شو يظهر فيه");
+            Section(Tr("شو يظهر فيه"));
             var items = new UniformGrid { Columns = 3 };
             foreach (var key in kind.Items)
             {
@@ -300,16 +300,16 @@ public partial class ControlPanel
         }
 
         // Options
-        Section("خيارات");
+        Section(Tr("خيارات"));
         var opts = new UniformGrid { Columns = 2 };
         bool clock = c.Kind is "Dashboard" or "Clock" or "Pill";
         bool dates = c.Kind is "Dashboard" or "Clock" or "Prayer";
-        if (clock) opts.Children.Add(Switch("نظام 24 ساعة", c.Clock24, v => c.Clock24 = v));
-        if (clock) opts.Children.Add(Switch("إظهار الثواني", c.Seconds, v => c.Seconds = v));
-        if (dates) opts.Children.Add(Switch("التاريخ الهجري", c.Hijri, v => c.Hijri = v));
-        opts.Children.Add(Switch("لون أحمر / برتقالي لما يسخن أو يمتلي", c.HeatColors, v => c.HeatColors = v));
-        if (c.Style is not ("Minimal" or "Neon")) opts.Children.Add(Switch("ظل تحت الكرت", c.Shadow, v => c.Shadow = v));
-        opts.Children.Add(Switch("قفل المكان (ما بيتحرك بالسحب)", c.Locked, v => c.Locked = v));
+        if (clock) opts.Children.Add(Switch(Tr("نظام 24 ساعة"), c.Clock24, v => c.Clock24 = v));
+        if (clock) opts.Children.Add(Switch(Tr("إظهار الثواني"), c.Seconds, v => c.Seconds = v));
+        if (dates) opts.Children.Add(Switch(Tr("التاريخ الهجري"), c.Hijri, v => c.Hijri = v));
+        opts.Children.Add(Switch(Tr("لون أحمر / برتقالي لما يسخن أو يمتلي"), c.HeatColors, v => c.HeatColors = v));
+        if (c.Style is not ("Minimal" or "Neon")) opts.Children.Add(Switch(Tr("ظل تحت الكرت"), c.Shadow, v => c.Shadow = v));
+        opts.Children.Add(Switch(Tr("قفل المكان (ما بيتحرك بالسحب)"), c.Locked, v => c.Locked = v));
         WidgetEditor.Children.Add(opts);
 
         _loading = was;
@@ -320,7 +320,8 @@ public partial class ControlPanel
 
     RadioButton SegButton(string text, string group, bool on, Action pick)
     {
-        var rb = new RadioButton { Style = (Style)FindResource("Seg"), GroupName = group, Content = text, IsChecked = on, FlowDirection = FlowDirection.RightToLeft };
+        var rb = new RadioButton { Style = (Style)FindResource("Seg"), GroupName = group, Content = text, IsChecked = on, FlowDirection = Dir };
+        if (!Rtl && text.Length > 8) rb.Padding = new Thickness(6, 6, 6, 6); // the longer words of English in the same buttons
         rb.Checked += (_, _) => { if (!_loading) pick(); };
         return rb;
     }

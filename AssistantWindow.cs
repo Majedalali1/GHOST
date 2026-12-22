@@ -49,12 +49,12 @@ public sealed class AssistantWindow : Window
 
     public static readonly (string Label, string Question)[] Quick =
     {
-        ("شو لازم اعمل هون؟", "شو لازم اعمل هلق هون؟"),
-        ("نقطة ضعف البوس", "شو نقاط ضعف هالبوس وكيف بغلبه؟"),
-        ("حل اللغز", "كيف بحل هاللغز؟"),
-        ("وين روح؟", "وين لازم روح هلق؟"),
-        ("شو هاد الغرض؟", "شو هاد الغرض/الشي اللي بالصورة وبشو بيفيدني؟"),
-        ("🔎 دوّر بالويكي", "دوّر بويكي اللعبة عن جواب سؤالي الأخير."),
+        (Tr("شو لازم اعمل هون؟"), Tr("شو لازم اعمل هلق هون؟")),
+        (Tr("نقطة ضعف البوس"), Tr("شو نقاط ضعف هالبوس وكيف بغلبه؟")),
+        (Tr("حل اللغز"), Tr("كيف بحل هاللغز؟")),
+        (Tr("وين روح؟"), Tr("وين لازم روح هلق؟")),
+        (Tr("شو هاد الغرض؟"), Tr("شو هاد الغرض/الشي اللي بالصورة وبشو بيفيدني؟")),
+        (Tr("🔎 دوّر بالويكي"), Tr("دوّر بويكي اللعبة عن جواب سؤالي الأخير.")),
     };
 
     public AssistantWindow(Settings s, Action save, IntPtr game, string gameName, string exeName, AiChat chat, byte[]? image, bool black, Action openSettings)
@@ -69,11 +69,11 @@ public sealed class AssistantWindow : Window
         ShowInTaskbar = false;
         ShowActivated = false;
         ResizeMode = ResizeMode.NoResize;
-        FlowDirection = FlowDirection.RightToLeft;
+        FlowDirection = Dir;
         FontFamily = (FontFamily)Application.Current.FindResource("UiFont");
         FontSize = 13.5;
         Foreground = R("Text");
-        Title = "GameHUD مساعد";
+        Title = Tr("GameHUD مساعد");
 
         // Right edge of the game's screen.
         var scr = System.Windows.Forms.Screen.FromHandle(game == IntPtr.Zero ? new WindowInteropHelper(this).Handle : game).WorkingArea;
@@ -88,9 +88,9 @@ public sealed class AssistantWindow : Window
 
         // Header
         var title = new StackPanel();
-        title.Children.Add(new TextBlock { Text = "🎮 مساعد اللعب", FontSize = 16, FontWeight = FontWeights.SemiBold });
+        title.Children.Add(new TextBlock { Text = Tr("🎮 مساعد اللعب"), FontSize = 16, FontWeight = FontWeights.SemiBold });
         title.Children.Add(new TextBlock { Text = gameName, Foreground = R("Dim"), FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis });
-        var close = new Button { Content = "✕", Style = (Style)Application.Current.FindResource("Btn"), Padding = new Thickness(10, 4, 10, 4), VerticalAlignment = VerticalAlignment.Top, ToolTip = "سكّر (Esc)" };
+        var close = new Button { Content = "✕", Style = (Style)Application.Current.FindResource("Btn"), Padding = new Thickness(10, 4, 10, 4), VerticalAlignment = VerticalAlignment.Top, ToolTip = Tr("سكّر (Esc)") };
         close.Click += (_, _) => Close();
         var head = new DockPanel();
         DockPanel.SetDock(close, Dock.Right);
@@ -99,10 +99,10 @@ public sealed class AssistantWindow : Window
 
         // How much to give away
         var spoil = new UniformGrid { Columns = 3, Margin = new Thickness(0, 10, 0, 0) };
-        foreach (var (id, name) in new[] { ("hint", "تلميح"), ("explain", "شرح"), ("full", "الحل كامل") })
+        foreach (var (id, name) in new[] { ("hint", Tr("تلميح")), ("explain", Tr("شرح")), ("full", Tr("الحل كامل")) })
         {
             var level = id;
-            var rb = new RadioButton { Style = (Style)Application.Current.FindResource("Seg"), GroupName = "aispoil", Content = name, IsChecked = _s.AiSpoiler == id, FlowDirection = FlowDirection.RightToLeft };
+            var rb = new RadioButton { Style = (Style)Application.Current.FindResource("Seg"), GroupName = "aispoil", Content = name, IsChecked = _s.AiSpoiler == id, FlowDirection = Dir };
             rb.Checked += (_, _) => { _s.AiSpoiler = level; _save(); };
             spoil.Children.Add(new Border { Background = R("Card2"), CornerRadius = new CornerRadius(8), Margin = new Thickness(2), Child = rb });
         }
@@ -111,8 +111,8 @@ public sealed class AssistantWindow : Window
         model.Margin = new Thickness(2, 8, 2, 0);
 
         // The screenshot
-        var reshoot = new Button { Content = "📸 صورة جديدة", Style = (Style)Application.Current.FindResource("Btn"), Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(6),
-            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, ToolTip = "بيخبّي اللوحة لحظة وبياخد صورة جديدة للعبة" };
+        var reshoot = new Button { Content = Tr("📸 صورة جديدة"), Style = (Style)Application.Current.FindResource("Btn"), Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(6),
+            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, ToolTip = Tr("بيخبّي اللوحة لحظة وبياخد صورة جديدة للعبة") };
         reshoot.Click += async (_, _) => await Reshoot();
         var tg = new Grid { Height = 120 };
         tg.Children.Add(_thumb);
@@ -133,9 +133,9 @@ public sealed class AssistantWindow : Window
         }
         _input = new TextBox { MinHeight = 34, TextWrapping = TextWrapping.Wrap, AcceptsReturn = false, VerticalContentAlignment = VerticalAlignment.Center };
         _input.PreviewMouseDown += (_, _) => TakeFocus();
-        _input.TextChanged += (_, _) => { if (_cts != null) _send!.Content = _input.Text.Trim() == "" ? "وقّف" : "اسأل"; };
+        _input.TextChanged += (_, _) => { if (_cts != null) _send!.Content = _input.Text.Trim() == "" ? Tr("وقّف") : Tr("اسأل"); };
         _input.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; _ = AskTyped(); } };
-        _send = new Button { Content = "اسأل", Style = (Style)Application.Current.FindResource("Primary"), Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(0, 0, 8, 0) };
+        _send = new Button { Content = Tr("اسأل"), Style = (Style)Application.Current.FindResource("Primary"), Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(0, 0, 8, 0) };
         _send.Click += (_, _) => { if (_cts != null && _input.Text.Trim() == "") _cts.Cancel(); else _ = AskTyped(); };
         var typeRow = new DockPanel { Margin = new Thickness(0, 2, 0, 0) };
         DockPanel.SetDock(_send, Dock.Right);
@@ -145,7 +145,7 @@ public sealed class AssistantWindow : Window
         var bottom = new StackPanel();
         bottom.Children.Add(_quick);
         bottom.Children.Add(typeRow);
-        bottom.Children.Add(new TextBlock { Text = "Ctrl+Shift+A أو Esc بيسكّرها · المحادثة بتضل محفوظة لهاللعبة", Foreground = R("Dim"), FontSize = 11, Margin = new Thickness(0, 6, 0, 0) });
+        bottom.Children.Add(new TextBlock { Text = Tr("Ctrl+Shift+A أو Esc بيسكّرها · المحادثة بتضل محفوظة لهاللعبة"), Foreground = R("Dim"), FontSize = 11, Margin = new Thickness(0, 6, 0, 0) });
 
         var root = new DockPanel();
         DockPanel.SetDock(head, Dock.Top);
@@ -179,7 +179,7 @@ public sealed class AssistantWindow : Window
 
         ShowHistory();
         if (!GameAssistant.HasKey(_s)) NoKey();
-        else if (_black) Note("⚠ الصورة طلعت سودا: اللعبة على Fullscreen حصري. خلّيها Borderless أو Windowed Fullscreen لحتى يشوفها المساعد. فيك تسأل بالكتابة عادي.", true);
+        else if (_black) Note(Tr("⚠ الصورة طلعت سودا: اللعبة على Fullscreen حصري. خلّيها Borderless أو Windowed Fullscreen لحتى يشوفها المساعد. فيك تسأل بالكتابة عادي."), true);
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -207,19 +207,19 @@ public sealed class AssistantWindow : Window
         var btn = (Style)Application.Current.FindResource("Btn");
         var open = new Button { Style = btn, Padding = new Thickness(10, 5, 10, 5), HorizontalAlignment = HorizontalAlignment.Left };
         var list = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
-        var note = new TextBlock { Text = "تلقائي: إذا موديل تأخر بيشغّل غيره معه، وبيجاوبك الأسرع. إذا اخترت واحد بيلتزم فيه، إلا إذا كان مشغول أو خلص حده. موديلات Pro ممكن ما تكون بالمجاني.", Foreground = R("Dim"), FontSize = 11, TextWrapping = TextWrapping.Wrap };
+        var note = new TextBlock { Text = Tr("تلقائي: إذا موديل تأخر بيشغّل غيره معه، وبيجاوبك الأسرع. إذا اخترت واحد بيلتزم فيه، إلا إذا كان مشغول أو خلص حده. موديلات Pro ممكن ما تكون بالمجاني."), Foreground = R("Dim"), FontSize = 11, TextWrapping = TextWrapping.Wrap };
         var drop = new StackPanel { Visibility = Visibility.Collapsed };
         drop.Children.Add(new ScrollViewer { MaxHeight = 170, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = list });
         note.Margin = new Thickness(0, 4, 0, 0);
         drop.Children.Add(note);
-        void Label() => open.Content = "🧠 الموديل: " + (s.AiAutoModel ? "تلقائي (الأسرع)" : "\u2066" + s.AiModel.Replace("gemini-", "") + "\u2069") + " " + (drop.Visibility == Visibility.Visible ? "▴" : "▾");
+        void Label() => open.Content = Tr("🧠 الموديل: ") + (s.AiAutoModel ? Tr("تلقائي (الأسرع)") : "\u2066" + s.AiModel.Replace("gemini-", "") + "\u2069") + " " + (drop.Visibility == Visibility.Visible ? "▴" : "▾");
         void Fill(IEnumerable<string?> models)
         {
             list.Children.Clear();
             foreach (var m in models.Append(s.AiModel).Distinct().Prepend(null))
             {
                 var id = m;
-                var b = new Button { Style = btn, Content = id?.Replace("gemini-", "") ?? "تلقائي (الأسرع)", FlowDirection = id == null ? FlowDirection.RightToLeft : FlowDirection.LeftToRight, Padding = new Thickness(10, 5, 10, 5), Margin = new Thickness(0, 0, 6, 6) };
+                var b = new Button { Style = btn, Content = id?.Replace("gemini-", "") ?? Tr("تلقائي (الأسرع)"), FlowDirection = id == null ? Dir : FlowDirection.LeftToRight, Padding = new Thickness(10, 5, 10, 5), Margin = new Thickness(0, 0, 6, 6) };
                 if (id == (s.AiAutoModel ? null : s.AiModel)) { b.Background = R("Accent"); b.Foreground = R("OnAccent"); }
                 b.Click += (_, _) => { GameAssistant.Pick(s, id); drop.Visibility = Visibility.Collapsed; Label(); };
                 list.Children.Add(b);
@@ -258,15 +258,15 @@ public sealed class AssistantWindow : Window
         await Task.Delay(120); // let the screen redraw without us
         var (img, black) = await Task.Run(() => (GameAssistant.Capture(_game, out bool b), b));
         Opacity = 1;
-        if (img != null) { _pendingImage = img; _shotAt = DateTime.Now; _black = black; ShowThumb(); Note(black ? "⚠ الصورة الجديدة سودا (Fullscreen حصري)." : "📸 أخدت صورة جديدة، رح تروح مع سؤالك الجاي.", black); }
+        if (img != null) { _pendingImage = img; _shotAt = DateTime.Now; _black = black; ShowThumb(); Note(black ? Tr("⚠ الصورة الجديدة سودا (Fullscreen حصري).") : Tr("📸 أخدت صورة جديدة، رح تروح مع سؤالك الجاي."), black); }
     }
 
     void NoKey()
     {
         var box = new StackPanel();
-        box.Children.Add(new TextBlock { Text = "لازم مفتاح جيميناي (مجاني) أول مرة.", FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
-        box.Children.Add(new TextBlock { Text = "بتعمله من aistudio.google.com بحسابك على Google وبتحطه بإعدادات GameHUD ← الألعاب ← المساعد.", Foreground = R("Dim"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 8) });
-        var open = new Button { Content = "افتح الإعدادات", Style = (Style)Application.Current.FindResource("Primary"), HorizontalAlignment = HorizontalAlignment.Left };
+        box.Children.Add(new TextBlock { Text = Tr("لازم مفتاح جيميناي (مجاني) أول مرة."), FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+        box.Children.Add(new TextBlock { Text = Tr("بتعمله من aistudio.google.com بحسابك على Google وبتحطه بإعدادات GameHUD ← الألعاب ← المساعد."), Foreground = R("Dim"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 8) });
+        var open = new Button { Content = Tr("افتح الإعدادات"), Style = (Style)Application.Current.FindResource("Primary"), HorizontalAlignment = HorizontalAlignment.Left };
         open.Click += (_, _) => { _openSettings(); Close(); };
         box.Children.Add(open);
         _log.Children.Add(new Border { Background = R("Card"), CornerRadius = new CornerRadius(10), Padding = new Thickness(12), Margin = new Thickness(0, 0, 0, 8), Child = box });
@@ -305,13 +305,13 @@ public sealed class AssistantWindow : Window
         _log.Children.Add(Bubble(question));
 
         var answerText = new TextBlock { TextWrapping = TextWrapping.Wrap, LineHeight = 21 };
-        var status = new TextBlock { Text = "عم يفكّر…", Foreground = R("Dim"), FontSize = 12 };
+        var status = new TextBlock { Text = Tr("عم يفكّر…"), Foreground = R("Dim"), FontSize = 12 };
         var box = AnswerBox(answerText);
         box.Children.Insert(0, status);
         _scroll.ScrollToEnd();
 
         _cts = new CancellationTokenSource();
-        _send.Content = "وقّف";
+        _send.Content = Tr("وقّف");
         foreach (Button b in _quick.Children) b.IsEnabled = false;
         var sb = new System.Text.StringBuilder();
         var about = _chat.LastOrDefault(t => t.HasImage); // the picture the answer talks about
@@ -323,11 +323,11 @@ public sealed class AssistantWindow : Window
                 st => Dispatcher.BeginInvoke(() => { status.Text = st; status.Visibility = Visibility.Visible; }),
                 _cts.Token));
             var (text, marks) = GameAssistant.SplitMarks(answer);
-            if (text == "" && marks.Count > 0) text = "هون 👇";
+            if (text == "" && marks.Count > 0) text = Tr("هون 👇");
             _chat.Add(new AiTurn { User = false, Text = text, Model = GameAssistant.ModelInUse, Marks = marks.Count > 0 ? marks : null });
             var turns = new List<AiTurn>(_chat);
             var (picture, failed) = await Task.Run(() => (marks.Count > 0 ? about?.Picture() : null, AiChats.Save(_saved, turns)));
-            if (failed != null) Note("⚠ ما قدرت احفظ المحادثة: " + failed, true);
+            if (failed != null) Note(Tr("⚠ ما قدرت احفظ المحادثة: ") + failed, true);
             await Dispatcher.InvokeAsync(() =>
             {
                 Render(answerText, text);
@@ -339,7 +339,7 @@ public sealed class AssistantWindow : Window
                 }
                 string used = "\u2066" + GameAssistant.ModelInUse?.Replace("gemini-", "") + "\u2069";
                 bool other = !_s.AiAutoModel && GameAssistant.ModelInUse != _s.AiModel;
-                status.Text = other ? $"جاوب {used} لأن اللي اخترته مشغول" : used;
+                status.Text = other ? Tf($"جاوب {used} لأن اللي اخترته مشغول") : used;
                 status.Visibility = Visibility.Visible;
             });
         }
@@ -348,7 +348,7 @@ public sealed class AssistantWindow : Window
             _chat.Remove(user);
             answerText.Text = "";
             if (IsLoaded) _pendingImage ??= user.Image;
-            status.Text = "وقّفته.";
+            status.Text = Tr("وقّفته.");
             status.Visibility = Visibility.Visible;
         }
         catch (Exception ex)
@@ -366,7 +366,7 @@ public sealed class AssistantWindow : Window
             _cts = null;
             if (IsLoaded)
             {
-                _send.Content = "اسأل";
+                _send.Content = Tr("اسأل");
                 foreach (Button b in _quick.Children) b.IsEnabled = true;
                 _scroll.ScrollToEnd();
             }
@@ -380,13 +380,13 @@ public sealed class AssistantWindow : Window
     {
         var img = Marked(picture, marks, 344, 600);
         img.Cursor = Cursors.Hand;
-        img.ToolTip = "اكبس لتكبّرها";
+        img.ToolTip = Tr("اكبس لتكبّرها");
         img.MouseLeftButtonUp += (_, _) => ShowBig(picture, marks);
         var stack = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
         stack.Children.Add(img);
         var row = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
-        row.Children.Add(Small("🔍 كبّرها", () => ShowBig(picture, marks)));
-        if (_game != IntPtr.Zero) row.Children.Add(Small("🎯 فوق اللعبة", () => ShowOnGame(marks)));
+        row.Children.Add(Small(Tr("🔍 كبّرها"), () => ShowBig(picture, marks)));
+        if (_game != IntPtr.Zero) row.Children.Add(Small(Tr("🎯 فوق اللعبة"), () => ShowOnGame(marks)));
         stack.Children.Add(row);
         return stack;
     }
@@ -419,7 +419,7 @@ public sealed class AssistantWindow : Window
             var ring = new Window
             {
                 WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent, Topmost = true, ShowInTaskbar = false,
-                ShowActivated = false, ResizeMode = ResizeMode.NoResize, IsHitTestVisible = false, Title = "GameHUD دائرة",
+                ShowActivated = false, ResizeMode = ResizeMode.NoResize, IsHitTestVisible = false, Title = Tr("GameHUD دائرة"),
                 Width = box.Width, Height = box.Height, Left = offScreen ? -6000 : x0 + box.Left, Top = offScreen ? 0 : y0 + box.Top, Content = cut,
             };
             ring.SourceInitialized += (_, _) => NoActivate(ring, clickThrough: true);
@@ -448,7 +448,7 @@ public sealed class AssistantWindow : Window
         {
             WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent, Topmost = true, ShowInTaskbar = false,
             ShowActivated = false, ResizeMode = ResizeMode.NoResize, SizeToContent = SizeToContent.WidthAndHeight, Cursor = Cursors.Hand,
-            FontFamily = FontFamily, Foreground = Foreground, Title = "GameHUD صورة",
+            FontFamily = FontFamily, Foreground = Foreground, Title = Tr("GameHUD صورة"),
             Content = new Border { BorderBrush = R("Accent"), BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(6), Child = Marked(picture, marks, room, _screen.Height - 80) },
         };
         w.SourceInitialized += (_, _) => NoActivate(w);
@@ -479,7 +479,7 @@ public sealed class AssistantWindow : Window
     static Rect AddMark(Canvas canvas, AiMark m, double w, double h, bool small)
     {
         var color = new SolidColorBrush(m.Sure ? Color.FromRgb(0xFF, 0x3B, 0x30) : Color.FromRgb(0xE0, 0x7B, 0x00));
-        string label = m.Sure ? m.Label : m.Label == "" ? "مو متأكد" : m.Label + " (مو متأكد)";
+        string label = m.Sure ? m.Label : m.Label == "" ? Tr("مو متأكد") : m.Label + Tr(" (مو متأكد)");
         {
             double cx = (m.Left + m.Right) / 2 * w, cy = (m.Top + m.Bottom) / 2 * h;
             double min = small ? 13 : 26, pad = small ? 5 : 10;
@@ -543,14 +543,14 @@ public sealed class AssistantWindow : Window
         _shown = start;
         if (start > 0)
         {
-            var more = Small("⬆ الأقدم", ShowOlder);
+            var more = Small(Tr("⬆ الأقدم"), ShowOlder);
             more.HorizontalAlignment = HorizontalAlignment.Center;
             more.Margin = new Thickness(0, 0, 0, 8);
             _log.Children.Insert(0, more);
         }
     }
 
-    static string When(DateTime t) => t.Date == DateTime.Today ? $"اليوم {t:HH:mm}" : t.Date == DateTime.Today.AddDays(-1) ? $"مبارح {t:HH:mm}" : $"{t:yyyy/MM/dd HH:mm}";
+    static string When(DateTime t) => t.Date == DateTime.Today ? Tf($"اليوم {t:HH:mm}") : t.Date == DateTime.Today.AddDays(-1) ? Tf($"مبارح {t:HH:mm}") : $"{t:yyyy/MM/dd HH:mm}";
 
     /// <summary>A saved question, with its screenshot as a small picture (read from disk without holding up the window).</summary>
     FrameworkElement UserBubble(AiTurn t)
@@ -558,7 +558,7 @@ public sealed class AssistantWindow : Window
         var bubble = Bubble(t.Text);
         if (!t.HasImage) return bubble;
         var img = new Image { Width = 130, Height = 73, Stretch = Stretch.UniformToFill };
-        var frame = new Border { Child = img, Width = 130, Height = 73, Background = R("Card2"), CornerRadius = new CornerRadius(6), ClipToBounds = true, Cursor = Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 4), ToolTip = "اكبس لتكبّرها" };
+        var frame = new Border { Child = img, Width = 130, Height = 73, Background = R("Card2"), CornerRadius = new CornerRadius(6), ClipToBounds = true, Cursor = Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 4), ToolTip = Tr("اكبس لتكبّرها") };
         frame.MouseLeftButtonUp += async (_, _) => { if (await Task.Run(t.Picture) is { } full && IsLoaded) ShowBig(full, new()); };
         _ = Fill();
         async Task Fill()
@@ -580,7 +580,7 @@ public sealed class AssistantWindow : Window
         box.Children.Add(text);
         if (t.Marks is { Count: > 0 } marks && about != null)
         {
-            var show = Small("🔍 الصورة مع الدوائر", async () => { if (await Task.Run(about.Picture) is { } full && IsLoaded) ShowBig(full, marks); });
+            var show = Small(Tr("🔍 الصورة مع الدوائر"), async () => { if (await Task.Run(about.Picture) is { } full && IsLoaded) ShowBig(full, marks); });
             show.HorizontalAlignment = HorizontalAlignment.Left;
             show.Margin = new Thickness(0, 6, 0, 0);
             box.Children.Add(show);
@@ -650,13 +650,14 @@ public sealed class AssistantWindow : Window
         {
             Background = R("Accent"), CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 8, 12, 8),
             Margin = new Thickness(0, 0, 30, 10), HorizontalAlignment = HorizontalAlignment.Left, // RTL: shows on the right
-            Child = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = R("OnAccent") },
+            Child = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = R("OnAccent"), FlowDirection = UiExt.SideOf(text) },
         };
 
     /// <summary>A little markdown: **bold**, "- " / "* " bullets, "#" headings.</summary>
     static void Render(TextBlock tb, string md)
     {
         tb.Inlines.Clear();
+        tb.FlowDirection = UiExt.SideOf(md);
         var lines = md.Replace("\r", "").Split('\n');
         for (int i = 0; i < lines.Length; i++)
         {

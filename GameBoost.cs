@@ -71,12 +71,12 @@ public sealed class GameBoost
                 foreach (var name in Downloaders)
                     foreach (var p in SafeGetByName(name))
                         if (byPid.TryGetValue(p.Id, out var bps) && bps > 300 * 1024 && FreezeOne(p.Id, p.ProcessName))
-                            newlyFrozen.Add($"{p.ProcessName} (كان عم يسحب {bps / 1048576:0.0} MB/s)");
+                            newlyFrozen.Add(Tf($"{p.ProcessName} (كان عم يسحب {bps / 1048576:0.0} MB/s)"));
             }
             if (newlyFrozen.Count > 0)
             {
                 SaveState();
-                msg = "⏸ وضع اللعب: جمّدت " + string.Join("، ", newlyFrozen.Distinct());
+                msg = Tr("⏸ وضع اللعب: جمّدت ") + string.Join(Tr("، "), newlyFrozen.Distinct());
             }
         }
         return msg;
@@ -95,7 +95,7 @@ public sealed class GameBoost
                 if (p.PriorityClass is ProcessPriorityClass.Normal or ProcessPriorityClass.AboveNormal)
                 {
                     p.PriorityClass = ProcessPriorityClass.High;
-                    done.Add("أولوية عالية للعبة");
+                    done.Add(Tr("أولوية عالية للعبة"));
                 }
             }
             catch { } // some anti-cheats refuse; that's fine
@@ -104,9 +104,9 @@ public sealed class GameBoost
         foreach (var name in _s.BoostFreezeApps)
             foreach (var p in SafeGetByName(name))
                 if (FreezeOne(p.Id, p.ProcessName)) frozen.Add(p.ProcessName);
-        if (frozen.Count > 0) done.Add("جمّدت " + string.Join("، ", frozen.Distinct()));
+        if (frozen.Count > 0) done.Add(Tr("جمّدت ") + string.Join(Tr("، "), frozen.Distinct()));
         SaveState();
-        return done.Count > 0 ? "⚡ وضع اللعب شغّال: " + string.Join(" · ", done) : null;
+        return done.Count > 0 ? Tr("⚡ وضع اللعب شغّال: ") + string.Join(" · ", done) : null;
     }
 
     /// <summary>Unfreezes everything (game ended, game mode switched off, or the app is exiting).</summary>
@@ -118,7 +118,7 @@ public sealed class GameBoost
             if (Resume(pid)) n++;
         _frozen.Clear();
         SaveState();
-        return n switch { 0 => null, 1 => "▶ رجّعت البرنامج المجمّد متل ما كان", _ => $"▶ رجّعت {n} برامج متل ما كانوا" };
+        return n switch { 0 => null, 1 => Tr("▶ رجّعت البرنامج المجمّد متل ما كان"), _ => Tf($"▶ رجّعت {n} برامج متل ما كانوا") };
     }
 
     bool FreezeOne(int pid, string name)

@@ -163,7 +163,7 @@ public sealed class OverlayWindow : Window
         _warnText = new TextBlock
         {
             Foreground = Brushes.White, FontFamily = TextFont, FontSize = 12, TextWrapping = TextWrapping.Wrap,
-            FlowDirection = FlowDirection.RightToLeft, TextAlignment = TextAlignment.Left, LineHeight = 18,
+            FlowDirection = Dir, TextAlignment = TextAlignment.Left, LineHeight = 18,
         };
         _warn = new Border
         {
@@ -174,7 +174,7 @@ public sealed class OverlayWindow : Window
         _status = new TextBlock
         {
             Foreground = Warm, FontFamily = TextFont, FontSize = 11, Margin = new Thickness(0, 4, 0, 0),
-            FlowDirection = FlowDirection.RightToLeft, Visibility = Visibility.Collapsed, HorizontalAlignment = HorizontalAlignment.Left,
+            FlowDirection = Dir, Visibility = Visibility.Collapsed, HorizontalAlignment = HorizontalAlignment.Left,
         };
 
         var content = new StackPanel();
@@ -202,7 +202,7 @@ public sealed class OverlayWindow : Window
             var b = bats[i];
             var color = b.Charging ? Good : b.Approx <= 15 ? Hot : b.Approx <= 30 ? Warm : null;
             if (b.Pct is int bp) _bat.Cells[i].Set(bp.ToString(), b.Charging ? "%⚡" : "%", color, b.Icon + " ");
-            else _bat.Cells[i].Set(b.Charging ? "⚡" : b.Level ?? "?", "", color, b.Icon + " ");
+            else _bat.Cells[i].Set(b.Charging ? "⚡" : b.Level == null ? "?" : Tr(b.Level), "", color, b.Icon + " ");
         }
 
         _fps.Visible = s.ShowFps;

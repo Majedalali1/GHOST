@@ -132,12 +132,12 @@ public sealed class SessionTracker
             _lastStutterAt = at;
             _cur.Stutters++;
             var cause = Cause(hw);
-            string key = cause ?? "سبب مش واضح (غالباً اللعبة نفسها: تحميل أو تجهيز shaders)";
+            string key = cause ?? Tr("سبب مش واضح (غالباً اللعبة نفسها: تحميل أو تجهيز shaders)");
             _cur.StutterCauses[key] = _cur.StutterCauses.GetValueOrDefault(key) + 1;
             if (_s.StutterAlerts && cause != null && (DateTime.UtcNow - _lastMessage).TotalSeconds > 10)
             {
                 _lastMessage = DateTime.UtcNow;
-                message = $"⚡ تقطيع ({ms:0} ms) — {cause}";
+                message = Tf($"⚡ تقطيع ({ms:0} ms) — {cause}");
             }
         }
         Classify(tickFrames, tickMs, hw);
@@ -178,13 +178,13 @@ public sealed class SessionTracker
     /// <summary>What else was going on when the frame hitched.</summary>
     string? Cause(HwSnapshot hw)
     {
-        if (hw.GpuTemp >= 87) return $"الكرت سخن ({hw.GpuTemp:0}°C) وعم يخفّف سرعته";
-        if (hw.CpuTemp >= 95) return $"المعالج سخن ({hw.CpuTemp:0}°C) وعم يخفّف سرعته";
-        if (hw.VramUsedMB is float u && hw.VramTotalMB is float t && t > 0 && u / t > 0.95) return "ذاكرة الكرت (VRAM) مليانة — نزّل جودة الـTextures";
-        if (hw.RamLoad >= 92) return $"الرام مليانة ({hw.RamLoad}%) — سكّر برامج من GameHUD (Ctrl+Shift+H)";
+        if (hw.GpuTemp >= 87) return Tf($"الكرت سخن ({hw.GpuTemp:0}°C) وعم يخفّف سرعته");
+        if (hw.CpuTemp >= 95) return Tf($"المعالج سخن ({hw.CpuTemp:0}°C) وعم يخفّف سرعته");
+        if (hw.VramUsedMB is float u && hw.VramTotalMB is float t && t > 0 && u / t > 0.95) return Tr("ذاكرة الكرت (VRAM) مليانة — نزّل جودة الـTextures");
+        if (hw.RamLoad >= 92) return Tf($"الرام مليانة ({hw.RamLoad}%) — سكّر برامج من GameHUD (Ctrl+Shift+H)");
         var (name, pct) = _cpu.TopBackground(_pid);
-        if (name != null && pct >= 15) return $"«{name}» استعمل {pct:0}% من المعالج بنفس اللحظة";
-        if (_cpu.DiskBusy >= 80) return $"الهارد كان مشغول ({_cpu.DiskBusy:0}%) — غالباً اللعبة عم تحمّل";
+        if (name != null && pct >= 15) return Tf($"«{name}» استعمل {pct:0}% من المعالج بنفس اللحظة");
+        if (_cpu.DiskBusy >= 80) return Tf($"الهارد كان مشغول ({_cpu.DiskBusy:0}%) — غالباً اللعبة عم تحمّل");
         return null;
     }
 

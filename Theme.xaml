@@ -95,12 +95,13 @@
         <Setter Property="HorizontalAlignment" Value="Left"/>
     </Style>
     <Style x:Key="Seg" TargetType="RadioButton">
+        <Setter Property="Padding" Value="14,6"/>
         <Setter Property="Foreground" Value="{DynamicResource Dim}"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="bd" CornerRadius="7" Padding="14,6" Background="Transparent">
+                    <Border x:Name="bd" CornerRadius="7" Padding="{TemplateBinding Padding}" Background="Transparent">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>

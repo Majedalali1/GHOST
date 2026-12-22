@@ -37,7 +37,7 @@ public sealed class StressTest : IDisposable
         WithGpu = gpu; WithCpu = cpu;
         Started = DateTime.Now;
         Running = true;
-        Status = "عم يبلّش…";
+        Status = Tr("عم يبلّش…");
         if (gpu)
         {
             _gpu = new Thread(GpuLoop) { IsBackground = true, Name = "StressGPU", Priority = ThreadPriority.AboveNormal };
@@ -68,13 +68,13 @@ public sealed class StressTest : IDisposable
         {
             Running = false;
             Status = Failure != null ? "✗ " + Failure
-                : Errors > 0 ? $"✗ طلعت {Errors} أخطاء حسابية: الأوفركلوك مو ثابت. نزّل التردد شوي وجرّب مرة تانية."
-                : WithGpu && Passes == 0 ? "ما لحق يخلص ولا جولة."
-                : $"✓ ما في ولا غلط خلال {Fmt(DateTime.Now - Started)}" + (WithGpu ? $" ({Passes:N0} جولة فحص)" : "");
+                : Errors > 0 ? Tf($"✗ طلعت {Errors} أخطاء حسابية: الأوفركلوك مو ثابت. نزّل التردد شوي وجرّب مرة تانية.")
+                : WithGpu && Passes == 0 ? Tr("ما لحق يخلص ولا جولة.")
+                : Tf($"✓ ما في ولا غلط خلال {Fmt(DateTime.Now - Started)}") + (WithGpu ? Tf($" ({Passes:N0} جولة فحص)") : "");
         }
     }
 
-    public static string Fmt(TimeSpan t) => t.TotalMinutes >= 1 ? $"{(int)t.TotalMinutes} د {t.Seconds} ث" : $"{t.Seconds} ث";
+    public static string Fmt(TimeSpan t) => t.TotalMinutes >= 1 ? Tf($"{(int)t.TotalMinutes} د {t.Seconds} ث") : Tf($"{t.Seconds} ث");
 
     // ---------- CPU ----------
 
@@ -149,15 +149,15 @@ void main(uint3 id : SV_DispatchThreadID)
         IntPtr dev = 0, ctx = 0, buf = 0, stage = 0, uav = 0, cs = 0, query = 0, query2 = 0, code = 0, err = 0, big = 0, bigUav = 0;
         try
         {
-            Status = "عم يجهّز الكرت…";
+            Status = Tr("عم يجهّز الكرت…");
             IntPtr adapter = FindDiscreteAdapter(out AdapterName);
             int hr = D3D11CreateDevice(adapter, adapter != 0 ? 0 : 1, 0, 0, 0, 0, 7, out dev, out _, out ctx);
             if (adapter != 0) Marshal.Release(adapter);
-            if (hr < 0) { Failure = $"ما قدر يفتح Direct3D (0x{hr:X8})"; return; }
+            if (hr < 0) { Failure = Tf($"ما قدر يفتح Direct3D (0x{hr:X8})"); return; }
 
             var src = Encoding.ASCII.GetBytes(Heavy ? HlslHeavy.Replace("BIGN", BigCount + "u") : Hlsl);
             hr = D3DCompile(src, src.Length, "stress", 0, 0, "main", "cs_5_0", 1 << 15 /* O3 */, 0, out code, out err);
-            if (hr < 0) { Failure = "ما قدر يجهّز الشيدر"; return; }
+            if (hr < 0) { Failure = Tr("ما قدر يجهّز الشيدر"); return; }
             hr = Call<CreateComputeShaderFn>(dev, 18)(dev, Call<BlobPtrFn>(code, 3)(code), Call<BlobSizeFn>(code, 4)(code), 0, out cs);
             if (hr < 0) { Failure = $"CreateComputeShader 0x{hr:X8}"; return; }
 
@@ -174,7 +174,7 @@ void main(uint3 id : SV_DispatchThreadID)
             {
                 var bdesc = new BufferDesc { ByteWidth = BigCount * 16, Usage = 0, BindFlags = 0x80, MiscFlags = 0x40, StructureByteStride = 16 };
                 hr = Call<CreateBufferFn>(dev, 3)(dev, ref bdesc, 0, out big);
-                if (hr < 0) { Failure = $"ما في ذاكرة كفاية بالكرت للاختبار التقيل (0x{hr:X8})"; return; }
+                if (hr < 0) { Failure = Tf($"ما في ذاكرة كفاية بالكرت للاختبار التقيل (0x{hr:X8})"); return; }
                 var bu = new UavDesc { Format = 0, ViewDimension = 1, FirstElement = 0, NumElements = BigCount };
                 hr = Call<CreateUavFn>(dev, 8)(dev, big, ref bu, out bigUav);
                 if (hr < 0) { Failure = $"CreateUAV 0x{hr:X8}"; return; }
@@ -191,7 +191,7 @@ void main(uint3 id : SV_DispatchThreadID)
             float[]? reference = null;
             var now = new float[Elements];
             var lastCheck = DateTime.MinValue;
-            Status = "شغّال";
+            Status = Tr("شغّال");
             // Two batches in flight: while the card works through one, the next is already queued, so it never
             // idles. Each batch is short (far from Windows' 2-second driver timeout) and we wait for the older one
             // before queueing more, so the queue never grows.
@@ -232,7 +232,7 @@ void main(uint3 id : SV_DispatchThreadID)
                 Interlocked.Increment(ref Passes);
             }
         }
-        catch (Exception ex) { Failure = "صار خطأ: " + ex.Message; }
+        catch (Exception ex) { Failure = Tr("صار خطأ: ") + ex.Message; }
         finally
         {
             foreach (var p in new[] { query, query2, bigUav, big, uav, stage, buf, cs, code, err, ctx, dev })
@@ -241,8 +241,8 @@ void main(uint3 id : SV_DispatchThreadID)
     }
 
     static string DeviceLost(int hr) => (uint)hr is 0x887A0005 or 0x887A0006 or 0x887A0007
-        ? "تعريف الكرت عمل ريست (الشاشة بتغمّق لحظة): الأوفركلوك مو ثابت أكيد. رجّع الكرت للأصلي أو نزّل التردد."
-        : $"الكرت وقف يرد (0x{hr:X8})";
+        ? Tr("تعريف الكرت عمل ريست (الشاشة بتغمّق لحظة): الأوفركلوك مو ثابت أكيد. رجّع الكرت للأصلي أو نزّل التردد.")
+        : Tf($"الكرت وقف يرد (0x{hr:X8})");
 
     static IntPtr FindDiscreteAdapter(out string? name)
     {

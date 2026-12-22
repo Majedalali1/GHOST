@@ -147,7 +147,7 @@ sealed unsafe class PictureFile : IFrames
         bool moves = _pic is GifBitmapDecoder && _pic.Frames.Count > 1;
         _starts = moves ? Starts(_pic) : new double[] { 0, 0 };
         Fps = moves ? _pic.Frames.Count / _starts[^1] : 0;
-        if (_w > 16384 || _h > 16384) throw new InvalidOperationException("الصورة أكبر من يلي بيقدر عليه كرت الشاشة.");
+        if (_w > 16384 || _h > 16384) throw new InvalidOperationException(Tr("الصورة أكبر من يلي بيقدر عليه كرت الشاشة."));
         _canvas = new byte[_w * _h * 4];
         _before = moves ? new byte[_canvas.Length] : _canvas;
         _upload = Dx.Texture(g.Device, _w, _h, 87, 0x20);

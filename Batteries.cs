@@ -13,7 +13,7 @@ public sealed record BatteryInfo(string Name, string Kind, int? Pct, string? Lev
     public string Icon => Kind switch { "mouse" => "🖱", "pad" => "🎮", "keyboard" => "⌨", "headset" => "🎧", _ => "🔋" };
     /// <summary>Roughly how full, 0–100, for colors and alerts.</summary>
     public int Approx => Pct ?? Level switch { "مليانة" => 100, "متوسطة" => 60, "ضعيفة" => 20, "فاضية" => 3, _ => 50 };
-    public string Text => Charging ? (Pct is int c ? $"{c}% ⚡" : "عم تشحن ⚡") : Pct is int p ? $"{p}%" : Level ?? "?";
+    public string Text => Charging ? (Pct is int c ? $"{c}% ⚡" : Tr("عم تشحن ⚡")) : Pct is int p ? $"{p}%" : Level is { } l ? Tr(l) : "?";
 }
 
 /// <summary>
@@ -114,7 +114,7 @@ public sealed class BatteryService : IDisposable
                 if (buf[1] == 0x55 && buf[2] == 0x40 && buf[3] == 0x01 && buf[4] <= 100)
                     info = new BatteryInfo(name, "mouse", lastPct = buf[4], null, false, false, "Attack Shark");
                 else if (buf[1] == 0x55 && buf[2] == 0x01)
-                    info = new BatteryInfo(name, "mouse", lastPct, lastPct == null ? "نايمة" : null, false, true, "Attack Shark");
+                    info = new BatteryInfo(name, "mouse", lastPct, lastPct == null ? Tr("نايمة") : null, false, true, "Attack Shark");
                 else if (buf[1] == 0x10 && buf[2] == 0x40 && buf[4] <= 10) // older firmware: tenths
                     info = new BatteryInfo(name, "mouse", lastPct = buf[4] * 10, null, false, false, "Attack Shark");
                 if (info != null) lock (_lock) _pushed[d.Path] = (info, DateTime.UtcNow);
@@ -139,8 +139,9 @@ public sealed class BatteryService : IDisposable
             if (XInputGetBatteryInformation(i, 0, out var b) != 0) continue;
             // 0 = disconnected, 1 = wired (no battery info — some dongles say this too), 0xFF = unknown
             if (b.Type is 0 or 1 or 0xFF) continue;
+            // texts: مليانة | متوسطة | ضعيفة | فاضية
             string level = b.Level switch { 3 => "مليانة", 2 => "متوسطة", 1 => "ضعيفة", _ => "فاضية" };
-            list.Add(new BatteryInfo(i == 0 ? "يد التحكم" : $"يد التحكم {i + 1}", "pad", null, level, false, false, "Xbox"));
+            list.Add(new BatteryInfo(i == 0 ? Tr("يد التحكم") : Tf($"يد التحكم {i + 1}"), "pad", null, level, false, false, "Xbox"));
         }
         return list;
     }
@@ -189,7 +190,7 @@ public sealed class BatteryService : IDisposable
                 var key = BtBattery;
                 var b = new byte[4];
                 if (!SetupDiGetDeviceProperty(set, ref data, ref key, out _, b, b.Length, out _, 0) || b[0] > 100) continue;
-                string name = Str(set, ref data, FriendlyName) ?? Str(set, ref data, DeviceDesc) ?? "جهاز بلوتوث";
+                string name = Str(set, ref data, FriendlyName) ?? Str(set, ref data, DeviceDesc) ?? Tr("جهاز بلوتوث");
                 if (list.Any(x => x.Name == name)) continue; // one device shows up under several entries
                 string lower = name.ToLowerInvariant();
                 string kind = lower.Contains("mouse") || lower.Contains("ماوس") ? "mouse"

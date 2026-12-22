@@ -145,7 +145,7 @@ public sealed class DownloadWatcher
             TimeSpan? eta = left > 0 && bps > 64 * 1024 && steamDl.Downloading ? TimeSpan.FromSeconds(left.Value / bps) : null;
             bool paused = _paused.ContainsKey("Steam");
             list.Add(paused
-                ? new DownloadInfo("Steam", steamDl.Title, 0, steamDl.Done, steamDl.Total, null, "موقّف مؤقتاً", false, true)
+                ? new DownloadInfo("Steam", steamDl.Title, 0, steamDl.Done, steamDl.Total, null, Tr("موقّف مؤقتاً"), false, true)
                 : new DownloadInfo("Steam", steamDl.Title, steamDl.Downloading ? bps : 0, steamDl.Done, steamDl.Total, eta, steamDl.State, false));
         }
         foreach (var t in _tracks.Values)
@@ -154,12 +154,12 @@ public sealed class DownloadWatcher
             if (!t.Active || (t.Store == "Steam" && (steamDl != null || _steam.HasLog))) continue;
             double bps = t.Last.Average();
             bool paused = _paused.ContainsKey(t.Store);
-            list.Add(new DownloadInfo(t.Store, null, paused ? 0 : bps, t.Bytes, null, null, paused ? "موقّف مؤقتاً" : bps < IdleBps ? "متوقف" : "عم ينزّل", false, paused));
+            list.Add(new DownloadInfo(t.Store, null, paused ? 0 : bps, t.Bytes, null, null, paused ? Tr("موقّف مؤقتاً") : bps < IdleBps ? Tr("متوقف") : Tr("عم ينزّل"), false, paused));
         }
         // Anything we froze stays on the list, so it can always be resumed from the panel or the phone.
         foreach (var store in _paused.Keys)
             if (!list.Any(d => d.Store == store))
-                list.Add(new DownloadInfo(store, null, 0, _tracks.TryGetValue(store, out var pt) ? pt.Bytes : 0, null, null, "موقّف مؤقتاً", false, true));
+                list.Add(new DownloadInfo(store, null, 0, _tracks.TryGetValue(store, out var pt) ? pt.Bytes : 0, null, null, Tr("موقّف مؤقتاً"), false, true));
         _current = list.ToArray();
     }
 
@@ -184,7 +184,7 @@ public sealed class DownloadWatcher
     {
         if (_paused.ContainsKey(store)) return null;
         var def = Stores.FirstOrDefault(x => x.Store == store);
-        if (def.Store == null) return "متجر مش معروف.";
+        if (def.Store == null) return Tr("متجر مش معروف.");
         var now = DateTime.UtcNow;
         var pids = _recentPids.TryGetValue(store, out var rp) ? rp.Where(kv => (now - kv.Value).TotalSeconds < 20).Select(kv => kv.Key).ToList() : new();
         if (pids.Count == 0) // nothing pulled data lately: freeze the store's main processes
@@ -196,7 +196,7 @@ public sealed class DownloadWatcher
             if (pid == Environment.ProcessId) continue;
             if (GameBoost.Suspend(pid)) frozen.Add(new PausedProc(pid, ProcessNames.Name(pid), store));
         }
-        if (frozen.Count == 0) return $"ما قدرت وقّف تحميل {store} (ويندوز ما سمح، أو البرنامج مش شغّال).";
+        if (frozen.Count == 0) return Tf($"ما قدرت وقّف تحميل {store} (ويندوز ما سمح، أو البرنامج مش شغّال).");
         _paused[store] = frozen;
         SavePaused();
         return null;
@@ -269,7 +269,7 @@ public sealed class DownloadWatcher
         bps >= 1 << 20 ? $"{bps / (1 << 20):0.0} MB/s" : $"{bps / 1024:0} KB/s";
 
     public static string Eta(TimeSpan t) =>
-        t.TotalHours >= 1 ? $"{(int)t.TotalHours} س {t.Minutes} د" : t.TotalMinutes >= 1 ? $"{(int)t.TotalMinutes} دقيقة" : "أقل من دقيقة";
+        t.TotalHours >= 1 ? Tf($"{(int)t.TotalHours} س {t.Minutes} د") : t.TotalMinutes >= 1 ? Tf($"{(int)t.TotalMinutes} دقيقة") : Tr("أقل من دقيقة");
 
     /// <summary>One short line, e.g. for the HUD.</summary>
     public static string Short(DownloadInfo d) =>
@@ -365,12 +365,12 @@ public sealed class DownloadWatcher
                 bool wasDownloading = _downloading;
                 _downloading = flags.Contains("Downloading");
                 if (wasDownloading && !_downloading) { _baseDone += _bytesSince; _bytesSince = 0; }
-                _state = _downloading ? "عم ينزّل"
-                       : flags.Contains("Committing") ? "عم يركّب"
-                       : flags.Contains("Verifying") ? "عم يتحقق"
-                       : flags.Contains("Preallocating") ? "عم يحجز مساحة"
-                       : flags.Contains("Stopping") ? "عم يوقف"
-                       : "عم يجهّز";
+                _state = _downloading ? Tr("عم ينزّل")
+                       : flags.Contains("Committing") ? Tr("عم يركّب")
+                       : flags.Contains("Verifying") ? Tr("عم يتحقق")
+                       : flags.Contains("Preallocating") ? Tr("عم يحجز مساحة")
+                       : flags.Contains("Stopping") ? Tr("عم يوقف")
+                       : Tr("عم يجهّز");
                 return;
             }
             if (rest.StartsWith("finished update", StringComparison.Ordinal))

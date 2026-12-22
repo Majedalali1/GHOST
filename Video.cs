@@ -203,12 +203,12 @@ public sealed class VideoException : Exception
 
     static string Explain(string what, int hr) => (uint)hr switch
     {
-        0xC00D5212 or 0xC00D36B4 or 0xC00D5211 => "ويندوز ما عنده فك لهالنوع من الفيديو.",       // no decoder / type not supported
-        0xC00D36C4 or 0xC00D36D5 => "هالملف مو فيديو بيعرفه ويندوز.",                              // unsupported byte stream / no such stream
-        0x80070002 or 0x80070003 => "الملف مو موجود.",
-        0x80070005 or 0x80070020 => "الملف مقفول أو ممنوع القراءة.",
-        0x887A0005 or 0x887A0006 or 0x887A0007 or 0x887A0020 => "كرت الشاشة أعاد التشغيل.",
-        0x8007000E or 0x887A0001 => $"ذاكرة الكرت ما كفت أو الكرت ما بيدعمها ({what}).",
+        0xC00D5212 or 0xC00D36B4 or 0xC00D5211 => Tr("ويندوز ما عنده فك لهالنوع من الفيديو."),       // no decoder / type not supported
+        0xC00D36C4 or 0xC00D36D5 => Tr("هالملف مو فيديو بيعرفه ويندوز."),                              // unsupported byte stream / no such stream
+        0x80070002 or 0x80070003 => Tr("الملف مو موجود."),
+        0x80070005 or 0x80070020 => Tr("الملف مقفول أو ممنوع القراءة."),
+        0x887A0005 or 0x887A0006 or 0x887A0007 or 0x887A0020 => Tr("كرت الشاشة أعاد التشغيل."),
+        0x8007000E or 0x887A0001 => Tf($"ذاكرة الكرت ما كفت أو الكرت ما بيدعمها ({what})."),
         _ => $"{what}: 0x{(uint)hr:X8}",
     };
 

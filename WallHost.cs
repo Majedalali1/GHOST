@@ -180,7 +180,7 @@ public static class WallHost
                 default: said.Error = "?"; break;
             }
         }
-        catch (OperationCanceledException) { said.Error = "انلغت."; }
+        catch (OperationCanceledException) { said.Error = Tr("انلغت."); }
         catch (Exception ex) { said.Error = ex.Message; }
         Say(said);
     }
@@ -466,7 +466,7 @@ sealed unsafe class WallPlayer
             for (int go = 0; hwnd == 0 && !_quit; go++)
             {
                 hwnd = Desktop.Open(c);
-                if (hwnd == 0) { if (go > 60) throw new InvalidOperationException("سطح المكتب مو جاهز."); Pause(1000); } // Windows is still starting, or Explorer is
+                if (hwnd == 0) { if (go > 60) throw new InvalidOperationException(Tr("سطح المكتب مو جاهز.")); Pause(1000); } // Windows is still starting, or Explorer is
             }
             if (_quit) { if (hwnd != 0) Desktop.Close(hwnd); return; }
             _hwnd = hwnd;

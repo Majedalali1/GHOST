@@ -29,7 +29,7 @@ public sealed class LabResult
 
     /// <summary>Under ~3% is within what two runs of the same scene differ by anyway.</summary>
     public string Verdict =>
-        Math.Abs(FpsPct) < 3 ? "ما في فرق يُذكر بالفريمات"
+        Math.Abs(FpsPct) < 3 ? Tr("ما في فرق يُذكر بالفريمات")
         : FpsDelta > 0 ? $"+{FpsDelta:0} FPS (+{FpsPct:0}%)"
         : $"{FpsDelta:0} FPS ({FpsPct:0}%)";
 }
@@ -66,18 +66,18 @@ public sealed class SettingsLab
         switch (State)
         {
             case Phase.Idle:
-                if (gamePid == 0) return "🧪 افتح اللعبة أول، وبعدين اضغط Ctrl+Shift+B";
+                if (gamePid == 0) return Tr("🧪 افتح اللعبة أول، وبعدين اضغط Ctrl+Shift+B");
                 _pid = gamePid;
                 Game = game;
                 Begin(Phase.RecordingA);
-                return $"🧪 تجربة A بلّشت — العب عادي {RunSeconds} ثانية";
+                return Tf($"🧪 تجربة A بلّشت — العب عادي {RunSeconds} ثانية");
             case Phase.WaitingForB:
-                if (gamePid != _pid) { State = Phase.Idle; return "🧪 اللعبة تغيّرت، بلّش من جديد"; }
+                if (gamePid != _pid) { State = Phase.Idle; return Tr("🧪 اللعبة تغيّرت، بلّش من جديد"); }
                 Begin(Phase.RecordingB);
-                return $"🧪 تجربة B بلّشت — العب نفس المكان {RunSeconds} ثانية";
+                return Tf($"🧪 تجربة B بلّشت — العب نفس المكان {RunSeconds} ثانية");
             default:
                 State = Phase.Idle;
-                return "🧪 لغيت التجربة";
+                return Tr("🧪 لغيت التجربة");
         }
     }
 
@@ -95,15 +95,15 @@ public sealed class SettingsLab
     public (string? Status, LabResult? Done) Update(int gamePid, bool gameInFront, HwSnapshot hw, EtwService etw)
     {
         if (State == Phase.Idle) return (null, null);
-        if (gamePid != _pid) { State = Phase.Idle; return ("🧪 سكّرت اللعبة، التجربة انلغت", null); }
+        if (gamePid != _pid) { State = Phase.Idle; return (Tr("🧪 سكّرت اللعبة، التجربة انلغت"), null); }
 
         if (State == Phase.WaitingForB)
         {
             if ((DateTime.UtcNow - _waitingSince).TotalMinutes > 15) { State = Phase.Idle; return (null, null); }
-            return ("🧪 غيّر إعداد واحد باللعبة، وبعدين اضغط Ctrl+Shift+B لتجربة B", null);
+            return (Tr("🧪 غيّر إعداد واحد باللعبة، وبعدين اضغط Ctrl+Shift+B لتجربة B"), null);
         }
 
-        if (!gameInFront) { _lastFrameAt = EtwService.Now; return ($"🧪 التجربة واقفة لترجع عاللعبة ({Remaining:0} ث)", null); }
+        if (!gameInFront) { _lastFrameAt = EtwService.Now; return (Tf($"🧪 التجربة واقفة لترجع عاللعبة ({Remaining:0} ث)"), null); }
 
         foreach (var (at, ms) in etw.FramesSince(_pid, _lastFrameAt))
         {
@@ -120,7 +120,7 @@ public sealed class SettingsLab
         _cpuSum += hw.CpuLoad ?? 0;
 
         string label = State == Phase.RecordingA ? "A" : "B";
-        if (_seconds < RunSeconds) return ($"🧪 تجربة {label}: باقي {Remaining:0} ثانية", null);
+        if (_seconds < RunSeconds) return (Tf($"🧪 تجربة {label}: باقي {Remaining:0} ثانية"), null);
 
         var run = Summarize();
         if (State == Phase.RecordingA)
@@ -128,14 +128,14 @@ public sealed class SettingsLab
             _a = run;
             State = Phase.WaitingForB;
             _waitingSince = DateTime.UtcNow;
-            return ($"🧪 خلصت A ({run.AvgFps:0} FPS). غيّر إعداد واحد واضغط Ctrl+Shift+B", null);
+            return (Tf($"🧪 خلصت A ({run.AvgFps:0} FPS). غيّر إعداد واحد واضغط Ctrl+Shift+B"), null);
         }
 
         State = Phase.Idle;
-        var result = new LabResult { Game = Game, At = DateTime.Now, A = _a, B = run, Label = $"تجربة {History.Count(h => h.Game == Game) + 1}" };
+        var result = new LabResult { Game = Game, At = DateTime.Now, A = _a, B = run, Label = Tf($"تجربة {History.Count(h => h.Game == Game) + 1}") };
         History.Insert(0, result);
         Save();
-        return ($"🧪 النتيجة: {result.Verdict} · 1% low {(result.LowDelta >= 0 ? "+" : "")}{result.LowDelta:0}", result);
+        return (Tf($"🧪 النتيجة: {result.Verdict} · 1% low {(result.LowDelta >= 0 ? "+" : "")}{result.LowDelta:0}"), result);
     }
 
     LabRun Summarize()

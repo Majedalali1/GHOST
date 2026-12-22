@@ -42,28 +42,28 @@ public static class Cleanup
             items.Add(new CleanItem { Id = id, Name = name, Hint = hint, Size = size, Default = def, Clean = () => existing.Sum(d => DeleteContents(d, minAge)) });
         }
 
-        Folders("temp", "الملفات المؤقتة", "اللي إلها أكتر من يوم، بتتعمل وبتتنسى من البرامج والتثبيتات", true, TimeSpan.FromDays(1),
+        Folders("temp", Tr("الملفات المؤقتة"), Tr("اللي إلها أكتر من يوم، بتتعمل وبتتنسى من البرامج والتثبيتات"), true, TimeSpan.FromDays(1),
             Path.GetTempPath(), Path.Combine(Win, "Temp"));
-        Folders("wu", "كاش تحديثات ويندوز", "ملفات التحديثات بعد ما تنزلت وتثبتت", true, TimeSpan.FromDays(2),
+        Folders("wu", Tr("كاش تحديثات ويندوز"), Tr("ملفات التحديثات بعد ما تنزلت وتثبتت"), true, TimeSpan.FromDays(2),
             Path.Combine(Win, "SoftwareDistribution", "Download"));
-        Folders("dumps", "تقارير الأعطال", "ملفات بتنعمل لما برنامج أو ويندوز يعلّق", true, TimeSpan.Zero,
+        Folders("dumps", Tr("تقارير الأعطال"), Tr("ملفات بتنعمل لما برنامج أو ويندوز يعلّق"), true, TimeSpan.Zero,
             Path.Combine(Local, "CrashDumps"), Path.Combine(Win, "Minidump"), Path.Combine(Win, "LiveKernelReports"),
             Path.Combine(ProgramData, "Microsoft", "Windows", "WER", "ReportArchive"), Path.Combine(ProgramData, "Microsoft", "Windows", "WER", "ReportQueue"));
-        Folders("nvidia", "تثبيتات NVIDIA القديمة", "نسخ التعريفات بعد ما تثبتت", true, TimeSpan.FromDays(1),
+        Folders("nvidia", Tr("تثبيتات NVIDIA القديمة"), Tr("نسخ التعريفات بعد ما تثبتت"), true, TimeSpan.FromDays(1),
             Path.Combine(ProgramData, "NVIDIA Corporation", "Downloader"), @"C:\NVIDIA");
-        Folders("logs", "سجلات ويندوز القديمة", "ملفات .log وتقارير التثبيت", false, TimeSpan.FromDays(7),
+        Folders("logs", Tr("سجلات ويندوز القديمة"), Tr("ملفات .log وتقارير التثبيت"), false, TimeSpan.FromDays(7),
             Path.Combine(Win, "Logs", "CBS"), Path.Combine(Win, "Panther"));
 
         long bin = RecycleBinSize();
         if (bin > 0)
-            items.Add(new CleanItem { Id = "bin", Name = "سلة المحذوفات", Hint = "بتنمسح نهائياً، ما بترجع", Size = bin, Default = false, Clean = EmptyRecycleBin });
+            items.Add(new CleanItem { Id = "bin", Name = Tr("سلة المحذوفات"), Hint = Tr("بتنمسح نهائياً، ما بترجع"), Size = bin, Default = false, Clean = EmptyRecycleBin });
 
         foreach (var (dir, size) in Leftovers())
         {
             string d = dir;
             items.Add(new CleanItem
             {
-                Id = "left:" + d, Name = "بقايا: " + Path.GetFileName(d), Hint = d + " · برنامجها مو مثبّت، بتروح عالسلة", Size = size, Default = false, ToRecycleBin = true,
+                Id = "left:" + d, Name = Tr("بقايا: ") + Path.GetFileName(d), Hint = d + Tr(" · برنامجها مو مثبّت، بتروح عالسلة"), Size = size, Default = false, ToRecycleBin = true,
                 Clean = () => { long s = Measure(d, TimeSpan.Zero); Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(d, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin); return s; },
             });
         }
@@ -193,7 +193,7 @@ public static class Cleanup
             {
                 long f = it.Clean();
                 total += f;
-                report.Add($"✓ {it.Name}: {SaveBackups.Size(f)}" + (f < it.Size * 0.9 ? " (الباقي مستعمل هلق)" : ""));
+                report.Add($"✓ {it.Name}: {SaveBackups.Size(f)}" + (f < it.Size * 0.9 ? Tr(" (الباقي مستعمل هلق)") : ""));
             }
             catch (Exception ex) { report.Add($"✗ {it.Name}: {ex.Message}"); }
         }

@@ -24,6 +24,8 @@ public sealed class Settings
     /// <summary>Process names that never count as a game, even fullscreen.</summary>
     public List<string> NeverShow { get; set; } = new();
     public bool FirstRun { get; set; } = true;
+    /// <summary>What the program speaks (see Lang): "ar", "fus" or "en". Read by Lang itself, before anything else.</summary>
+    public string Language { get; set; } = "";
 
     /// <summary>"Vertical" (rows) or "Horizontal" (one bar).</summary>
     public string Layout { get; set; } = "Vertical";
@@ -193,6 +195,7 @@ public sealed class Settings
             s.WidgetsInit = true;
         }
         s.Widgets.RemoveAll(w => w == null);
+        if (Missing == null && Lang.All.All(l => l.Id != s.Language)) s.Language = Lang.Code; // what was found at this start stays
         if (s.GpuProfiles == null || s.GpuProfiles.Count != 3) s.GpuProfiles = GpuProfile.Defaults();
         foreach (var p in s.GpuProfiles)
             if (p.Curve == null || p.Curve.Count != GpuProfile.CurveTemps.Length) p.Curve = new() { 0, 0, 40, 55, 70, 85, 100 };
@@ -267,16 +270,16 @@ public sealed class HudColors
 
     public static readonly (string Name, HudColors Colors)[] Presets =
     {
-        ("كلاسيك", new HudColors()),
-        ("نيون", new HudColors { Value = "#FFFFFF", Unit = "#7DD3FC", Name = "#A5B4FC", Background = "#0B0620",
+        (Tr("كلاسيك"), new HudColors()),
+        (Tr("نيون"), new HudColors { Value = "#FFFFFF", Unit = "#7DD3FC", Name = "#A5B4FC", Background = "#0B0620",
             Fps = "#F472B6", Gpu = "#22D3EE", Cpu = "#A78BFA", Net = "#34D399", Vram = "#22D3EE", Ram = "#A78BFA" }),
-        ("أحمر غيمنغ", new HudColors { Value = "#FFFFFF", Unit = "#A1A1AA", Name = "#D4D4D8", Background = "#120A0A",
+        (Tr("أحمر غيمنغ"), new HudColors { Value = "#FFFFFF", Unit = "#A1A1AA", Name = "#D4D4D8", Background = "#120A0A",
             Fps = "#FF4D4D", Gpu = "#FF4D4D", Cpu = "#FF8A4D", Net = "#FFC24D", Vram = "#FF4D4D", Ram = "#FF8A4D" }),
-        ("أبيض بسيط", new HudColors { Value = "#FFFFFF", Unit = "#9CA3AF", Name = "#D1D5DB", Background = "#000000",
+        (Tr("أبيض بسيط"), new HudColors { Value = "#FFFFFF", Unit = "#9CA3AF", Name = "#D1D5DB", Background = "#000000",
             Fps = "#FFFFFF", Gpu = "#FFFFFF", Cpu = "#FFFFFF", Net = "#FFFFFF", Vram = "#FFFFFF", Ram = "#FFFFFF" }),
-        ("ماتريكس", new HudColors { Value = "#B6FFB0", Unit = "#3F8F3A", Name = "#6FCF68", Background = "#020A02",
+        (Tr("ماتريكس"), new HudColors { Value = "#B6FFB0", Unit = "#3F8F3A", Name = "#6FCF68", Background = "#020A02",
             Fps = "#39FF14", Gpu = "#39FF14", Cpu = "#39FF14", Net = "#39FF14", Vram = "#39FF14", Ram = "#39FF14" }),
-        ("ذهبي", new HudColors { Value = "#FFF7E0", Unit = "#B59A5B", Name = "#D9C08A", Background = "#100C04",
+        (Tr("ذهبي"), new HudColors { Value = "#FFF7E0", Unit = "#B59A5B", Name = "#D9C08A", Background = "#100C04",
             Fps = "#FFC94D", Gpu = "#FFC94D", Cpu = "#FFE08A", Net = "#FFB020", Vram = "#FFC94D", Ram = "#FFE08A" }),
     };
 }
@@ -290,14 +293,14 @@ public static class ProcessNames
 
     static readonly Dictionary<string, string> KnownFriendly = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["svchost"] = "خدمات ويندوز (تحديثات؟)",
-        ["System"] = "ويندوز (System)",
+        ["svchost"] = Tr("خدمات ويندوز (تحديثات؟)"),
+        ["System"] = Tr("ويندوز (System)"),
         ["steamwebhelper"] = "Steam",
         ["steam"] = "Steam",
         ["EpicGamesLauncher"] = "Epic Games",
         ["EpicWebHelper"] = "Epic Games",
         ["Battle.net"] = "Battle.net",
-        ["msedgewebview2"] = "WebView (تطبيق ويندوز)",
+        ["msedgewebview2"] = Tr("WebView (تطبيق ويندوز)"),
         ["OneDrive"] = "OneDrive",
         ["MoUsoCoreWorker"] = "Windows Update",
         ["TiWorker"] = "Windows Update",

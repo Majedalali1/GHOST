@@ -31,6 +31,12 @@
 - **الشكل:** طولي أو عرضي، ألوان قابلة للتعديل وثيمات جاهزة (نيون، أحمر غيمنغ، ماتريكس، ذهبي…).
 - بيكتشف اللعبة لحاله وبيطلع وقت تلعب بس (أو دايماً، أو مطفي).
 
+#### الجديد بنسخة 2.3
+- **ثلاث لغات**: عربي عامي، عربي فصحى، وإنكليزي. بتبدّلها من زر «اللغة» تحت القائمة أو من الإعدادات، وكل شي بيتغيّر: الصفحات، والشريط، والويدجت، وشاشة الموبايل، والتنبيهات.
+- **شو الجديد قبل ما تحدّث**: لما تطلع نسخة جديدة بتقرأ ميزاتها بالبرنامج بلغتك، وما بينزل شي لتكبس «نزّل وحدّث».
+- **المساعد** بيجاوبك باللغة اللي مختارها للبرنامج.
+- تعديلات صغيرة: خانة البحث بالمكتبة أوضح، والنصوص الطويلة ما عادت تنقص بالأزرار.
+
 #### الجديد بنسخة 2.2
 - **خلفيات متحركة**: فيديو أو GIF أو صورة لحد 8K و240 إطار، لكل شاشة لحالها. بتتجمد بس تفتح أي برنامج، وبتوقف كلياً وقت اللعب، فما بتاخد شي من أداء اللعبة.
 - **15 خلفية جاهزة** مرسومة 3D على كرتك، من 720p لـ 4K ومن 60 لـ 240 إطار: مدينة فوق الغيوم، غابة، محيط، عاصفة، شارع مطر، شفق، وغيرهم. بترسمها مرة وبتضل عندك فيديو.
@@ -114,6 +120,12 @@
 - **RAM/VRAM app manager:** see which apps use memory and close them right from the panel.
 - **Looks:** vertical or horizontal layout, custom colors and presets.
 - Auto-detects games and shows only while you play (or always, or off).
+
+#### New in 2.3
+- **Three languages**: Syrian Arabic, formal Arabic and English. Switch with the “Language” button under the menu or in Settings, and everything follows: the pages, the HUD, the widgets, the phone screen and the alerts.
+- **What's new before you update**: when a new version is out you read what it brings inside the program, in your language, and nothing is downloaded until you click “Download and update”.
+- **The assistant** answers in the language you chose for the program.
+- Small touches: a clearer search box in the library, and long texts no longer get cut off in buttons.
 
 #### New in 2.2
 - **Live wallpapers**: video, GIF or picture, up to 8K and 240 fps, per screen. They freeze while any program is open and stop completely during a game, so games lose nothing.

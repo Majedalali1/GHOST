@@ -12,8 +12,8 @@ public partial class ControlPanel
     void BuildBackup()
     {
         BackupBody.Children.Clear();
-        BackupBody.Children.Add(H2("نسخة احتياطية من البرنامج"));
-        BackupBody.Children.Add(Dim("ملف واحد فيه إعداداتك وثيماتك وبروفايلات الكرت وساعات اللعب ومحادثات المساعد مع صورها. إذا فرمتت الجهاز بترجّعه وبيرجع كل شي. مفتاح جيميناي ورابط الموبايل ما بينحطوا بالملف."));
+        BackupBody.Children.Add(H2(Tr("نسخة احتياطية من البرنامج")));
+        BackupBody.Children.Add(Dim(Tr("ملف واحد فيه إعداداتك وثيماتك وبروفايلات الكرت وساعات اللعب ومحادثات المساعد مع صورها. إذا فرمتت الجهاز بترجّعه وبيرجع كل شي. مفتاح جيميناي ورابط الموبايل ما بينحطوا بالملف.")));
 
         var said = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0), Text = _backupSaid ?? _host.RestoreNote ?? "" };
         void Say(string text) { _backupSaid = said.Text = text; said.Visibility = text == "" ? Visibility.Collapsed : Visibility.Visible; }
@@ -27,47 +27,47 @@ public partial class ControlPanel
             {
                 row.IsEnabled = false;
                 try { await click(); }
-                catch (Exception ex) { Say("ما زبط: " + ex.Message); }
+                catch (Exception ex) { Say(Tr("ما زبط: ") + ex.Message); }
                 finally { row.IsEnabled = true; }
             };
             row.Children.Add(b);
             return b;
         }
 
-        Add("احفظ نسخة", "Primary", async () =>
+        Add(Tr("احفظ نسخة"), "Primary", async () =>
         {
             var dlg = new Microsoft.Win32.SaveFileDialog
             {
-                Title = "وين أحفظ النسخة؟", FileName = $"GameHUD {DateTime.Now:yyyy-MM-dd}", DefaultExt = Backup.Extension, Filter = $"نسخة GameHUD (*{Backup.Extension})|*{Backup.Extension}",
+                Title = Tr("وين أحفظ النسخة؟"), FileName = $"GameHUD {DateTime.Now:yyyy-MM-dd}", DefaultExt = Backup.Extension, Filter = Tf($"نسخة GameHUD (*{Backup.Extension})|*{Backup.Extension}"),
                 InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
             };
             if (dlg.ShowDialog(this) != true) return;
-            Say("عم احفظ…");
+            Say(Tr("عم احفظ…"));
             await _host.BackupTo(dlg.FileName);
             string where = Path.GetPathRoot(dlg.FileName) ?? "", windows = Path.GetPathRoot(Environment.SystemDirectory) ?? "";
-            Say($"✓ انحفظت ({new FileInfo(dlg.FileName).Length / 1048576.0:0.0} MB): {dlg.FileName}"
-                + (where.Equals(windows, StringComparison.OrdinalIgnoreCase) ? "\nهي على نفس قرص ويندوز: انسخها على فلاشة أو قرص تاني قبل ما تفرمت." : ""));
+            Say(Tf($"✓ انحفظت ({new FileInfo(dlg.FileName).Length / 1048576.0:0.0} MB): {dlg.FileName}")
+                + (where.Equals(windows, StringComparison.OrdinalIgnoreCase) ? Tr("\nهي على نفس قرص ويندوز: انسخها على فلاشة أو قرص تاني قبل ما تفرمت.") : ""));
         });
 
-        Add("رجّع من ملف", "Btn", async () =>
+        Add(Tr("رجّع من ملف"), "Btn", async () =>
         {
-            var dlg = new Microsoft.Win32.OpenFileDialog { Title = "اختار النسخة", Filter = $"نسخة GameHUD (*{Backup.Extension})|*{Backup.Extension}" };
+            var dlg = new Microsoft.Win32.OpenFileDialog { Title = Tr("اختار النسخة"), Filter = Tf($"نسخة GameHUD (*{Backup.Extension})|*{Backup.Extension}") };
             if (dlg.ShowDialog(this) == true) await Restore(dlg.FileName, true);
         });
 
         if (File.Exists(Backup.Before(Settings.Dir)))
-            Add("رجّع إعداداتي اللي قبل الترجيع", "Btn", () => Restore(Backup.Before(Settings.Dir), false));
+            Add(Tr("رجّع إعداداتي اللي قبل الترجيع"), "Btn", () => Restore(Backup.Before(Settings.Dir), false));
 
         BackupBody.Children.Add(row);
         BackupBody.Children.Add(said);
 
         async Task Restore(string file, bool describe)
         {
-            Say("عم افحص الملف…");
+            Say(Tr("عم افحص الملف…"));
             var (info, error) = await Task.Run(() => Backup.Check(file));
-            if (info == null) { Say(error ?? "ما زبط."); return; }
-            string what = describe ? $"نسخة يوم {info.When:yyyy-MM-dd} الساعة {info.When:HH:mm}: الإعدادات، {info.Themes} ثيم، {info.Chats} محادثة، و{info.Plays} مرة لعب." : "إعداداتك متل ما كانت قبل آخر ترجيع.";
-            if (MessageBox.Show(this, what + "\n\nإعداداتك الحالية بتتبدّل فيها، وبتضل محفوظة إذا بدك ترجعلها. المحادثات وساعات اللعب الموجودة هلق بتضل كلها.\nالبرنامج بيسكّر وبيفتح لحاله. كمّل؟",
+            if (info == null) { Say(error ?? Tr("ما زبط.")); return; }
+            string what = describe ? Tf($"نسخة يوم {info.When:yyyy-MM-dd} الساعة {info.When:HH:mm}: الإعدادات، {info.Themes} ثيم، {info.Chats} محادثة، و{info.Plays} مرة لعب.") : Tr("إعداداتك متل ما كانت قبل آخر ترجيع.");
+            if (MessageBox.Show(this, what + Tr("\n\nإعداداتك الحالية بتتبدّل فيها، وبتضل محفوظة إذا بدك ترجعلها. المحادثات وساعات اللعب الموجودة هلق بتضل كلها.\nالبرنامج بيسكّر وبيفتح لحاله. كمّل؟"),
                 "GameHUD", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) { Say(""); return; }
             _host.RestoreFrom(file, !describe || _host.SameHardware(info));
         }

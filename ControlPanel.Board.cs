@@ -52,7 +52,7 @@ public partial class ControlPanel
         warnBox.Children.Add(_boardWarn);
         if (AsusServiceState() is { } st && st.State == "Running")
         {
-            var stop = new Button { Style = (Style)FindResource("Btn"), Content = "وقّف خدمة مراوح ASUS", Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
+            var stop = new Button { Style = (Style)FindResource("Btn"), Content = Tr("وقّف خدمة مراوح ASUS"), Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
             stop.Click += (_, _) => { SetAsusService(false); BuildBoard(); };
             warnBox.Children.Add(stop);
         }
@@ -63,19 +63,19 @@ public partial class ControlPanel
         var top = new StackPanel();
         var master = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = S.BoardFanControl };
         var ml = new StackPanel();
-        ml.Children.Add(new TextBlock { Text = "خلّي GameHUD يتحكّم بمراوح البورد", FontWeight = FontWeights.SemiBold });
-        ml.Children.Add(new TextBlock { Text = "طفّيه وكل المراوح بترجع للبيوس متل ما كانت. ولما يتسكّر البرنامج كمان بيرجعوا للبيوس.", Style = (Style)FindResource("DimText"), TextWrapping = TextWrapping.Wrap });
+        ml.Children.Add(new TextBlock { Text = Tr("خلّي GameHUD يتحكّم بمراوح البورد"), FontWeight = FontWeights.SemiBold });
+        ml.Children.Add(new TextBlock { Text = Tr("طفّيه وكل المراوح بترجع للبيوس متل ما كانت. ولما يتسكّر البرنامج كمان بيرجعوا للبيوس."), Style = (Style)FindResource("DimText"), TextWrapping = TextWrapping.Wrap });
         master.Content = ml;
         master.Click += (_, _) => { S.BoardFanControl = master.IsChecked == true; BoardChanged(); };
         top.Children.Add(master);
         top.Children.Add(new TextBlock
         {
-            Text = "فانات Lian Li اللاسلكية (SL V3) مو موصولة عالبورد، سرعتها بتضل من L-Connect 3. هون: فان المعالج، المضخة، وأي فان موصول على البورد بشريط.",
+            Text = Tr("فانات Lian Li اللاسلكية (SL V3) مو موصولة عالبورد، سرعتها بتضل من L-Connect 3. هون: فان المعالج، المضخة، وأي فان موصول على البورد بشريط."),
             Style = (Style)FindResource("DimText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0),
         });
         top.Children.Add(new TextBlock
         {
-            Text = "حماية: إذا المعالج وصل 90° أو الكرت 85°، كل المراوح بتروح 100% مهما كان الإعداد. وإذا انقطعت قراءة الحرارة بيعتبرها 80°.",
+            Text = Tr("حماية: إذا المعالج وصل 90° أو الكرت 85°، كل المراوح بتروح 100% مهما كان الإعداد. وإذا انقطعت قراءة الحرارة بيعتبرها 80°."),
             Style = (Style)FindResource("DimText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0),
         });
         BoardPage.Children.Add(Card(top));
@@ -85,8 +85,8 @@ public partial class ControlPanel
             BoardPage.Children.Add(Card(new TextBlock
             {
                 Text = _host.PawnIoInstalled
-                    ? "عم نقرأ شريحة البورد… إذا ضل هيك، يعني البرنامج مو شغّال كأدمن أو البورد مو مدعومة."
-                    : "لازم تعريف PawnIO ليقدر البرنامج يقرأ البورد (موجود بصفحة البرامج والذاكرة).",
+                    ? Tr("عم نقرأ شريحة البورد… إذا ضل هيك، يعني البرنامج مو شغّال كأدمن أو البورد مو مدعومة.")
+                    : Tr("لازم تعريف PawnIO ليقدر البرنامج يقرأ البورد (موجود بصفحة البرامج والذاكرة)."),
                 TextWrapping = TextWrapping.Wrap,
             }));
             _loading = was;
@@ -106,26 +106,26 @@ public partial class ControlPanel
             head.Children.Add(live);
             if (!pump)
             {
-                var who = new Button { Style = (Style)FindResource("Btn"), Content = "مين هاد؟", Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(10, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center,
-                    ToolTip = "بيشغّل هالفان 100% لخمس ثواني، شوف أي واحد علّى صوته وسمّيه" };
+                var who = new Button { Style = (Style)FindResource("Btn"), Content = Tr("مين هاد؟"), Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(10, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center,
+                    ToolTip = Tr("بيشغّل هالفان 100% لخمس ثواني، شوف أي واحد علّى صوته وسمّيه") };
                 var key = f.Key;
-                who.Click += (_, _) => { _host.IdentifyFan(key); who.Content = "اسمع…"; who.IsEnabled = false; _ = Task.Delay(5500).ContinueWith(_ => Dispatcher.Invoke(() => { who.Content = "مين هاد؟"; who.IsEnabled = true; })); };
+                who.Click += (_, _) => { _host.IdentifyFan(key); who.Content = Tr("اسمع…"); who.IsEnabled = false; _ = Task.Delay(5500).ContinueWith(_ => Dispatcher.Invoke(() => { who.Content = Tr("مين هاد؟"); who.IsEnabled = true; })); };
                 DockPanel.SetDock(who, Dock.Right);
                 head.Children.Add(who);
             }
-            var label = new TextBox { Text = cfg.Label != "" ? cfg.Label : pump ? "المضخة (AIO)" : f.Name, Width = 220, HorizontalAlignment = HorizontalAlignment.Left, ToolTip = $"سمّيه متل ما بدك. اسمه بالبورد: {f.Name}", VerticalAlignment = VerticalAlignment.Center };
+            var label = new TextBox { Text = cfg.Label != "" ? cfg.Label : pump ? Tr("المضخة (AIO)") : f.Name, Width = 220, HorizontalAlignment = HorizontalAlignment.Left, ToolTip = Tf($"سمّيه متل ما بدك. اسمه بالبورد: {f.Name}"), VerticalAlignment = VerticalAlignment.Center };
             label.LostFocus += (_, _) => { cfg.Label = label.Text.Trim() == f.Name ? "" : label.Text.Trim(); S.Save(); };
             head.Children.Add(label);
             box.Children.Add(head);
             if (pump)
                 box.Children.Add(new TextBlock
                 {
-                    Text = $"💧 هاد مضخة التبريد المائي ({f.Rpm:0} RPM). المضخة بتشتغل أسرع بكتير من الفانات وهاد طبيعي. ما بنخليها تنزل تحت {HardwareService.PumpFloor}%: إذا وقفت المعالج بيسخن بثواني.",
+                    Text = Tf($"💧 هاد مضخة التبريد المائي ({f.Rpm:0} RPM). المضخة بتشتغل أسرع بكتير من الفانات وهاد طبيعي. ما بنخليها تنزل تحت {HardwareService.PumpFloor}%: إذا وقفت المعالج بيسخن بثواني."),
                     Style = (Style)FindResource("DimText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0),
                 });
 
             var modes = new UniformGrid { Columns = 3, Width = 420, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 0) };
-            foreach (var (id, name) in new[] { ("Auto", "البيوس (متل ما هو)"), ("Fixed", "سرعة ثابتة"), ("Curve", "منحنى") })
+            foreach (var (id, name) in new[] { ("Auto", Tr("البيوس (متل ما هو)")), ("Fixed", Tr("سرعة ثابتة")), ("Curve", Tr("منحنى")) })
             {
                 var mode = id;
                 var rb = SegButton(name, "bmode" + f.Key, cfg.Mode == mode, () => { cfg.Mode = mode; BoardChanged(); BuildBoard(); });
@@ -138,15 +138,15 @@ public partial class ControlPanel
             {
                 var grid = new UniformGrid { Columns = 2, Margin = new Thickness(0, 12, 0, 0) };
                 if (cfg.Mode == "Fixed")
-                    grid.Children.Add(GpuSlider("السرعة", cfg.Floor, 100, 1, Math.Max(cfg.Fixed, cfg.Floor), v => $"{v:0}%", v => cfg.Fixed = (int)v, null, BoardChanged));
-                grid.Children.Add(GpuSlider("أقل سرعة مسموحة", pump ? HardwareService.PumpFloor : 0, pump ? 100 : 80, 5, cfg.Floor, v => $"{v:0}%", v => cfg.Floor = (int)v,
-                    pump ? $"مضخة: أقل شي {HardwareService.PumpFloor}%" : "0 = الفان بيوقف إذا الحرارة منخفضة (إذا البورد بتسمح)", () => { BoardChanged(); BuildBoard(); }));
+                    grid.Children.Add(GpuSlider(Tr("السرعة"), cfg.Floor, 100, 1, Math.Max(cfg.Fixed, cfg.Floor), v => $"{v:0}%", v => cfg.Fixed = (int)v, null, BoardChanged));
+                grid.Children.Add(GpuSlider(Tr("أقل سرعة مسموحة"), pump ? HardwareService.PumpFloor : 0, pump ? 100 : 80, 5, cfg.Floor, v => $"{v:0}%", v => cfg.Floor = (int)v,
+                    pump ? Tf($"مضخة: أقل شي {HardwareService.PumpFloor}%") : Tr("0 = الفان بيوقف إذا الحرارة منخفضة (إذا البورد بتسمح)"), () => { BoardChanged(); BuildBoard(); }));
                 box.Children.Add(grid);
                 if (cfg.Mode == "Curve")
                 {
                     var src = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
-                    src.Children.Add(new TextBlock { Text = "حسب حرارة:", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
-                    foreach (var (id, name) in new[] { ("CPU", "المعالج"), ("GPU", "الكرت") })
+                    src.Children.Add(new TextBlock { Text = Tr("حسب حرارة:"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
+                    foreach (var (id, name) in new[] { ("CPU", Tr("المعالج")), ("GPU", Tr("الكرت")) })
                     {
                         var s = id;
                         var rb = SegButton(name, "bsrc" + f.Key, cfg.Source == s, () => { cfg.Source = s; BoardChanged(); BuildBoard(); });
@@ -163,12 +163,12 @@ public partial class ControlPanel
         if (empty.Count > 0)
             BoardPage.Children.Add(Card(new TextBlock
             {
-                Text = $"مداخل فاضية ({empty.Count}): {string.Join("، ", empty.Select(x => x.Name))}. ما في شي موصول عليهن، فخبّيناهن. إذا وصلت فان رح يطلع هون لحاله.",
+                Text = Tf($"مداخل فاضية ({empty.Count}): {string.Join(Tr("، "), empty.Select(x => x.Name))}. ما في شي موصول عليهن، فخبّيناهن. إذا وصلت فان رح يطلع هون لحاله."),
                 Style = (Style)FindResource("DimText"), TextWrapping = TextWrapping.Wrap,
             }));
         var readOnly = fans.Where(x => !x.Controllable).ToList();
         if (readOnly.Count > 0)
-            BoardPage.Children.Add(Card(new TextBlock { Text = "بس قراءة: " + string.Join("، ", readOnly.Select(x => x.Name)), Style = (Style)FindResource("DimText") }));
+            BoardPage.Children.Add(Card(new TextBlock { Text = Tr("بس قراءة: ") + string.Join(Tr("، "), readOnly.Select(x => x.Name)), Style = (Style)FindResource("DimText") }));
 
         S.Save();
         _loading = was;
@@ -182,10 +182,10 @@ public partial class ControlPanel
         // A header got a fan plugged in (or the pump got recognised): show it.
         if (fans.Count(x => x.Controllable && !IsEmptyHeader(x)) != _boardLive.Count && _boardCount > 0 && !_loading) { BuildBoard(); return; }
         var warn = new List<string>();
-        if (!IsAdmin()) warn.Add("⚠ البرنامج مو شغّال كأدمن، فما بيقدر يغيّر سرعة المراوح.");
+        if (!IsAdmin()) warn.Add(Tr("⚠ البرنامج مو شغّال كأدمن، فما بيقدر يغيّر سرعة المراوح."));
         if (AsusServiceState() is { State: "Running" })
-            warn.Add("⚠ خدمة مراوح ASUS (FAN XPERT / AI Suite) شغّالة، وهي كمان بتكتب على نفس المراوح، فممكن ترجّع إعداداتها فوق إعداداتك. وقّفها إذا بدك GameHUD يتحكّم.");
-        if (_host.BoardFanError is { } err && S.BoardFanControl) warn.Add("⚠ البورد رفضت القيمة: " + err);
+            warn.Add(Tr("⚠ خدمة مراوح ASUS (FAN XPERT / AI Suite) شغّالة، وهي كمان بتكتب على نفس المراوح، فممكن ترجّع إعداداتها فوق إعداداتك. وقّفها إذا بدك GameHUD يتحكّم."));
+        if (_host.BoardFanError is { } err && S.BoardFanControl) warn.Add(Tr("⚠ البورد رفضت القيمة: ") + err);
         if (_boardWarn != null && _boardWarnCard != null)
         {
             _boardWarn.Text = string.Join("\n", warn);
@@ -198,7 +198,7 @@ public partial class ControlPanel
             if (f == null) continue;
             // Numbers wrapped in LTR marks so the Arabic line doesn't scramble them.
             const string L = "\u2066", E = "\u2069";
-            live.Text = (f.Rpm is > 0 ? $"{L}{f.Rpm:0} RPM{E}" : "واقف") + (f.Pct is { } p ? $"  ·  {L}{p:0}%{E}" : "") + (f.Ours ? "  ·  GameHUD" : "");
+            live.Text = (f.Rpm is > 0 ? $"{L}{f.Rpm:0} RPM{E}" : Tr("واقف")) + (f.Pct is { } p ? $"  ·  {L}{p:0}%{E}" : "") + (f.Ours ? "  ·  GameHUD" : "");
             if (now != null)
             {
                 float? t = source == "GPU" ? hw.GpuTemp : hw.CpuTemp;
@@ -206,7 +206,7 @@ public partial class ControlPanel
                 {
                     now.X1 = now.X2 = CL + CW * Math.Clamp((temp - 30) / 60.0, 0, 1);
                     now.Visibility = Visibility.Visible;
-                    now.ToolTip = $"الحرارة هلق {temp:0}°";
+                    now.ToolTip = Tf($"الحرارة هلق {temp:0}°");
                 }
             }
         }
@@ -249,7 +249,7 @@ public partial class ControlPanel
             if (on) { Sc($"config {AsusFanService} start= auto"); Sc($"start {AsusFanService}"); }
             else { Sc($"config {AsusFanService} start= demand"); Sc($"stop {AsusFanService}"); }
         }
-        catch (Exception ex) { MessageBox.Show(this, "ما زبط: " + ex.Message, "GameHUD"); }
+        catch (Exception ex) { MessageBox.Show(this, Tr("ما زبط: ") + ex.Message, "GameHUD"); }
         _asusAt = DateTime.MinValue;
     }
 

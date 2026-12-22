@@ -17,14 +17,14 @@ public partial class ControlPanel
         SavesPage.Children.Clear();
         var top = new StackPanel();
         var d = new DockPanel();
-        var open = new Button { Style = (Style)FindResource("Btn"), Content = "افتح مجلد النسخ", VerticalAlignment = VerticalAlignment.Top };
+        var open = new Button { Style = (Style)FindResource("Btn"), Content = Tr("افتح مجلد النسخ"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
         open.Click += (_, _) => { Directory.CreateDirectory(SaveBackups.Root); Process.Start(new ProcessStartInfo("explorer.exe", "\"" + SaveBackups.Root + "\""))?.Dispose(); };
         DockPanel.SetDock(open, Dock.Right);
         d.Children.Add(open);
         var auto = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = S.SaveAuto };
         var al = new StackPanel();
-        al.Children.Add(new TextBlock { Text = "انسخ ملفات الحفظ لحالها كل ما تفتح لعبة", FontWeight = FontWeights.SemiBold });
-        al.Children.Add(new TextBlock { Text = $"نسخة وحدة كل نص ساعة بالكتير، وبيضل آخر {SaveBackups.Keep} نسخة لكل لعبة.", Style = (Style)FindResource("DimText") });
+        al.Children.Add(new TextBlock { Text = Tr("انسخ ملفات الحفظ لحالها كل ما تفتح لعبة"), FontWeight = FontWeights.SemiBold });
+        al.Children.Add(new TextBlock { Text = Tf($"نسخة وحدة كل نص ساعة بالكتير، وبيضل آخر {SaveBackups.Keep} نسخة لكل لعبة."), Style = (Style)FindResource("DimText") });
         auto.Content = al;
         auto.Click += (_, _) => { S.SaveAuto = auto.IsChecked == true; S.Save(); };
         d.Children.Add(auto);
@@ -32,7 +32,7 @@ public partial class ControlPanel
         SavesPage.Children.Add(Card(top));
 
         if (_saves != null && !rescan) { FillSaves(); return; }
-        SavesPage.Children.Add(new TextBlock { Text = "عم دوّر على ملفات الحفظ…", Style = (Style)FindResource("DimText") });
+        SavesPage.Children.Add(new TextBlock { Text = Tr("عم دوّر على ملفات الحفظ…"), Style = (Style)FindResource("DimText") });
         if (_savesBusy) return;
         _savesBusy = true;
         var play = _host.Play;
@@ -54,12 +54,12 @@ public partial class ControlPanel
         if (missing.Count > 0)
         {
             var box = new StackPanel();
-            box.Children.Add(H2("ما لقيت وين بتحفظ"));
-            box.Children.Add(new TextBlock { Text = "ألعاب أونلاين بتحفظ عالسيرفر، أو مجلدها بمكان غريب. إذا بتعرف وينه حدده بإيدك.", Style = (Style)FindResource("DimText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, -4, 0, 8) });
+            box.Children.Add(H2(Tr("ما لقيت وين بتحفظ")));
+            box.Children.Add(new TextBlock { Text = Tr("ألعاب أونلاين بتحفظ عالسيرفر، أو مجلدها بمكان غريب. إذا بتعرف وينه حدده بإيدك."), Style = (Style)FindResource("DimText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, -4, 0, 8) });
             foreach (var t in missing)
             {
                 var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
-                var pick = new Button { Style = (Style)FindResource("Btn"), Content = "حدد المجلد", Padding = new Thickness(10, 3, 10, 3) };
+                var pick = new Button { Style = (Style)FindResource("Btn"), Content = Tr("حدد المجلد"), Padding = new Thickness(10, 3, 10, 3) };
                 var target = t;
                 pick.Click += (_, _) => PickSaveFolder(target);
                 DockPanel.SetDock(pick, Dock.Right);
@@ -76,7 +76,7 @@ public partial class ControlPanel
         var box = new StackPanel();
         var head = new DockPanel();
         bool autoOn = !S.SaveAutoOff.Contains(t.Key);
-        var auto = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = autoOn, Content = "تلقائي", VerticalAlignment = VerticalAlignment.Center };
+        var auto = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = autoOn, Content = Tr("تلقائي"), VerticalAlignment = VerticalAlignment.Center };
         auto.Click += (_, _) =>
         {
             if (auto.IsChecked == true) S.SaveAutoOff.Remove(t.Key); else if (!S.SaveAutoOff.Contains(t.Key)) S.SaveAutoOff.Add(t.Key);
@@ -86,9 +86,9 @@ public partial class ControlPanel
         head.Children.Add(auto);
         head.Children.Add(new TextBlock { Text = t.Game.Name, FontSize = 15, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
         box.Children.Add(head);
-        string last = t.Backups.Count > 0 ? $"آخر نسخة {Ago(t.Backups[0].When)} · {t.Backups.Count} نسخة" : "ما في نسخ لسا";
-        box.Children.Add(new TextBlock { Text = $"{SaveBackups.Size(t.Size)} · {last}" + (t.ByHand ? " · المجلد محدد بإيدك" : ""), Style = (Style)FindResource("DimText"), Margin = new Thickness(0, 2, 0, 0) });
-        box.Children.Add(new TextBlock { Text = t.Folder, Style = (Style)FindResource("DimText"), FontSize = 11, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Right, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 2, 0, 10) });
+        string last = t.Backups.Count > 0 ? Tf($"آخر نسخة {Ago(t.Backups[0].When)} · {t.Backups.Count} نسخة") : Tr("ما في نسخ لسا");
+        box.Children.Add(new TextBlock { Text = $"{SaveBackups.Size(t.Size)} · {last}" + (t.ByHand ? Tr(" · المجلد محدد بإيدك") : ""), Style = (Style)FindResource("DimText"), Margin = new Thickness(0, 2, 0, 0) });
+        box.Children.Add(new TextBlock { Text = t.Folder, Style = (Style)FindResource("DimText"), FontSize = 11, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = NumSide, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 2, 0, 10) });
 
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
         var btns = new WrapPanel();
@@ -99,19 +99,19 @@ public partial class ControlPanel
             btns.Children.Add(b);
             return b;
         }
-        B("انسخ هلق", () =>
+        B(Tr("انسخ هلق"), () =>
         {
             status.Visibility = Visibility.Visible;
-            status.Text = "عم ينسخ…";
-            Task.Run(() => SaveBackups.Backup(t, "يدوي")).ContinueWith(r => Dispatcher.Invoke(() =>
+            status.Text = Tr("عم ينسخ…");
+            Task.Run(() => SaveBackups.Backup(t, Tr("يدوي"))).ContinueWith(r => Dispatcher.Invoke(() =>
             {
-                status.Text = r.IsCompletedSuccessfully ? "✓ انعملت نسخة" : "✗ ما زبط: " + r.Exception?.InnerException?.Message;
+                status.Text = r.IsCompletedSuccessfully ? Tr("✓ انعملت نسخة") : Tr("✗ ما زبط: ") + r.Exception?.InnerException?.Message;
                 if (r.IsCompletedSuccessfully) BuildSaves();
             }));
         }, true);
-        var restore = B("رجّع نسخة ▾", () => { });
+        var restore = B(Tr("رجّع نسخة ▾"), () => { });
         if (t.Backups.Count == 0) restore.IsEnabled = false;
-        var menu = new ContextMenu { FlowDirection = FlowDirection.RightToLeft };
+        var menu = new ContextMenu { FlowDirection = Dir };
         foreach (var bk in t.Backups)
         {
             var item = new MenuItem { Header = $"{bk.When:yyyy/MM/dd  HH:mm}  ·  {SaveBackups.Size(bk.Size)}" + (bk.Why != "" ? $"  ·  {bk.Why}" : "") };
@@ -121,8 +121,8 @@ public partial class ControlPanel
         }
         restore.ContextMenu = menu;
         restore.Click += (_, _) => { if (menu.Items.Count > 0) { menu.PlacementTarget = restore; menu.IsOpen = true; } };
-        B("افتح المجلد", () => Process.Start(new ProcessStartInfo("explorer.exe", "\"" + t.Folder + "\""))?.Dispose());
-        B("غيّر المجلد", () => PickSaveFolder(t));
+        B(Tr("افتح المجلد"), () => Process.Start(new ProcessStartInfo("explorer.exe", "\"" + t.Folder + "\""))?.Dispose());
+        B(Tr("غيّر المجلد"), () => PickSaveFolder(t));
         box.Children.Add(btns);
         box.Children.Add(status);
         return Card(box);
@@ -132,23 +132,23 @@ public partial class ControlPanel
     {
         if (GameLibrary.Running(new[] { t.Game }).Count > 0)
         {
-            MessageBox.Show(this, $"سكّر «{t.Game.Name}» أول، وبعدين رجّع النسخة.", "GameHUD");
+            MessageBox.Show(this, Tf($"سكّر «{t.Game.Name}» أول، وبعدين رجّع النسخة."), "GameHUD");
             return;
         }
-        if (MessageBox.Show(this, $"رح ترجع ملفات حفظ «{t.Game.Name}» متل ما كانت بـ {when:yyyy/MM/dd HH:mm}.\n\nقبلها بنعمل نسخة من الحفظ الحالي (اسمها «قبل الاسترجاع») إذا حبيت ترجع عنه.\n\nكمّل؟",
+        if (MessageBox.Show(this, Tf($"رح ترجع ملفات حفظ «{t.Game.Name}» متل ما كانت بـ {when:yyyy/MM/dd HH:mm}.\n\nقبلها بنعمل نسخة من الحفظ الحالي (اسمها «قبل الاسترجاع») إذا حبيت ترجع عنه.\n\nكمّل؟"),
                 "GameHUD", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         status.Visibility = Visibility.Visible;
-        status.Text = "عم يرجّع…";
+        status.Text = Tr("عم يرجّع…");
         Task.Run(() => SaveBackups.Restore(t, zip)).ContinueWith(r => Dispatcher.Invoke(() =>
         {
-            status.Text = r.IsCompletedSuccessfully ? "✓ رجعت النسخة. افتح اللعبة وتأكد." : "✗ ما زبط: " + r.Exception?.InnerException?.Message;
+            status.Text = r.IsCompletedSuccessfully ? Tr("✓ رجعت النسخة. افتح اللعبة وتأكد.") : Tr("✗ ما زبط: ") + r.Exception?.InnerException?.Message;
             if (r.IsCompletedSuccessfully) BuildSaves(true);
         }));
     }
 
     void PickSaveFolder(SaveTarget t)
     {
-        var dlg = new Microsoft.Win32.OpenFolderDialog { Title = $"وين بتحفظ «{t.Game.Name}»؟" };
+        var dlg = new Microsoft.Win32.OpenFolderDialog { Title = Tf($"وين بتحفظ «{t.Game.Name}»؟") };
         if (Directory.Exists(t.Folder)) dlg.InitialDirectory = t.Folder;
         if (dlg.ShowDialog(this) != true) return;
         S.SaveFolders[t.Key] = dlg.FolderName;

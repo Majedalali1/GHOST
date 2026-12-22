@@ -43,7 +43,7 @@ public sealed class DualNet : IDisposable
     System.Threading.Timer? _meter;
 
     /// <summary>Connections that had to go the normal way (counted, but not one of the lines).</summary>
-    public NetLine Fallback { get; } = new() { Name = "عادي" };
+    public NetLine Fallback { get; } = new() { Name = Tr("عادي") };
 
     public bool Running => _listener != null;
     public bool Paused { get; private set; }
@@ -83,7 +83,7 @@ public sealed class DualNet : IDisposable
         Lines = DetectLines();
         if (requireTwoLines && Lines.Count < 2)
         {
-            Error = Lines.Count == 0 ? "ما لقيت أي اتصال بالنت." : "لقيت خط نت واحد بس. وصّل الخط التاني (كبل، واي فاي تاني، أو موبايل بكيبل USB) وجرّب كمان مرة.";
+            Error = Lines.Count == 0 ? Tr("ما لقيت أي اتصال بالنت.") : Tr("لقيت خط نت واحد بس. وصّل الخط التاني (كبل، واي فاي تاني، أو موبايل بكيبل USB) وجرّب كمان مرة.");
             return false;
         }
         try
@@ -94,7 +94,7 @@ public sealed class DualNet : IDisposable
         catch (Exception ex)
         {
             _listener = null;
-            Error = "ما قدرت شغّل الموزّع: " + ex.Message;
+            Error = Tr("ما قدرت شغّل الموزّع: ") + ex.Message;
             return false;
         }
         _cts = new CancellationTokenSource();

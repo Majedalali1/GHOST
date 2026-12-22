@@ -16,10 +16,10 @@ public partial class ControlPanel
     {
         CleanPage.Children.Clear();
         var box = new StackPanel();
-        box.Children.Add(H2("شو في للتنظيف"));
+        box.Children.Add(H2(Tr("شو في للتنظيف")));
         if (_clean == null || rescan)
         {
-            box.Children.Add(new TextBlock { Text = "عم نفحص القرص…", Style = (Style)FindResource("DimText") });
+            box.Children.Add(new TextBlock { Text = Tr("عم نفحص القرص…"), Style = (Style)FindResource("DimText") });
             CleanPage.Children.Add(Card(box));
             if (_cleanBusy) return;
             _cleanBusy = true;
@@ -35,8 +35,8 @@ public partial class ControlPanel
         }
 
         var total = new TextBlock { FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) };
-        void UpdateTotal() => total.Text = $"المحدد: {SaveBackups.Size(_clean.Where(i => _cleanPicked.Contains(i.Id)).Sum(i => i.Size))} من {SaveBackups.Size(_clean.Sum(i => i.Size))}";
-        if (_clean.Count == 0) box.Children.Add(new TextBlock { Text = "✓ نضيف، ما في شي يستاهل.", Style = (Style)FindResource("DimText") });
+        void UpdateTotal() => total.Text = Tf($"المحدد: {SaveBackups.Size(_clean.Where(i => _cleanPicked.Contains(i.Id)).Sum(i => i.Size))} من {SaveBackups.Size(_clean.Sum(i => i.Size))}");
+        if (_clean.Count == 0) box.Children.Add(new TextBlock { Text = Tr("✓ نضيف، ما في شي يستاهل."), Style = (Style)FindResource("DimText") });
         else box.Children.Add(total);
         foreach (var it in _clean)
         {
@@ -59,8 +59,8 @@ public partial class ControlPanel
         UpdateTotal();
 
         var btns = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0) };
-        var go = new Button { Style = (Style)FindResource("Primary"), Content = "نظّف المحدد", Padding = new Thickness(16, 7, 16, 7) };
-        var again = new Button { Style = (Style)FindResource("Btn"), Content = "افحص من جديد", Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(12, 7, 12, 7) };
+        var go = new Button { Style = (Style)FindResource("Primary"), Content = Tr("نظّف المحدد"), Padding = new Thickness(16, 7, 16, 7) };
+        var again = new Button { Style = (Style)FindResource("Btn"), Content = Tr("افحص من جديد"), Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(12, 7, 12, 7) };
         again.Click += (_, _) => { _cleanReport = ""; BuildClean(true); };
         var result = new TextBlock { Text = _cleanReport, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0), Visibility = _cleanReport == "" ? Visibility.Collapsed : Visibility.Visible };
         go.Click += (_, _) =>
@@ -68,12 +68,12 @@ public partial class ControlPanel
             var chosen = _clean.Where(i => _cleanPicked.Contains(i.Id)).ToList();
             if (chosen.Count == 0) return;
             if (chosen.Any(i => i.Id == "bin") &&
-                MessageBox.Show(this, "سلة المحذوفات رح تنفضى نهائياً، واللي فيها ما بيرجع. كمّل؟", "GameHUD", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+                MessageBox.Show(this, Tr("سلة المحذوفات رح تنفضى نهائياً، واللي فيها ما بيرجع. كمّل؟"), "GameHUD", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             go.IsEnabled = again.IsEnabled = false;
-            go.Content = "عم ينظّف…";
+            go.Content = Tr("عم ينظّف…");
             Task.Run(() => Cleanup.Run(chosen)).ContinueWith(t => Dispatcher.Invoke(() =>
             {
-                _cleanReport = t.IsCompletedSuccessfully ? $"✓ فضي {SaveBackups.Size(t.Result.Freed)}\n" + string.Join("\n", t.Result.Report) : "✗ ما زبط: " + t.Exception?.InnerException?.Message;
+                _cleanReport = t.IsCompletedSuccessfully ? Tf($"✓ فضي {SaveBackups.Size(t.Result.Freed)}\n") + string.Join("\n", t.Result.Report) : Tr("✗ ما زبط: ") + t.Exception?.InnerException?.Message;
                 BuildClean(true);
             }));
         };

@@ -116,12 +116,12 @@ public sealed class PlayLog
 
             var buckets = new[]
             {
-                B("آخر ساعة", now.AddHours(-1)),
-                B("اليوم", now.Date),
-                B("آخر 7 أيام", now.AddDays(-7)),
-                B("آخر 30 يوم", now.AddDays(-30)),
-                B("آخر سنة", now.AddYears(-1)),
-                B("من أول التثبيت", DateTime.MinValue),
+                B(Tr("آخر ساعة"), now.AddHours(-1)),
+                B(Tr("اليوم"), now.Date),
+                B(Tr("آخر 7 أيام"), now.AddDays(-7)),
+                B(Tr("آخر 30 يوم"), now.AddDays(-30)),
+                B(Tr("آخر سنة"), now.AddYears(-1)),
+                B(Tr("من أول التثبيت"), DateTime.MinValue),
             };
             var last = _open ?? _entries.LastOrDefault();
             _cache = new Summary(buckets, Since, last == null ? 0 : (last.E - last.S).TotalMinutes, _open != null, last?.G);

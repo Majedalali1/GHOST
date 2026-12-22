@@ -33,18 +33,18 @@ public static class Themes
 
     public static readonly UserTheme[] Ready =
     {
-        new() { Name = "الأصلي" },
-        Family("زمرد", "#22C55E", "#15803D"),
-        Family("محيط", "#0EA5E9", "#0369A1"),
-        Family("جمر", "#F97316", "#C2410C"),
-        Family("ياقوت", "#E11D48", "#BE123C"),
-        Family("ذهب", "#EAB308", "#A16207"),
-        Family("ورد", "#EC4899", "#BE185D"),
-        Family("فحم", "#E5E7EB", "#27272A"),
+        new() { Name = Tr("الأصلي") },
+        Family(Tr("زمرد"), "#22C55E", "#15803D"),
+        Family(Tr("محيط"), "#0EA5E9", "#0369A1"),
+        Family(Tr("جمر"), "#F97316", "#C2410C"),
+        Family(Tr("ياقوت"), "#E11D48", "#BE123C"),
+        Family(Tr("ذهب"), "#EAB308", "#A16207"),
+        Family(Tr("ورد"), "#EC4899", "#BE185D"),
+        Family(Tr("فحم"), "#E5E7EB", "#27272A"),
         new()
         {
             // For OLED screens: black is off.
-            Name = "أسود كامل",
+            Name = Tr("أسود كامل"),
             Dark = new() { ["Bg"] = "#000000", ["Side"] = "#000000", ["Card"] = "#0B0C0E", ["Card2"] = "#16181C", ["Hover"] = "#202329", ["Stroke"] = "#1D2026" },
         },
     };
@@ -56,7 +56,7 @@ public static class Themes
         var chars = (name ?? "").Where(c => !char.IsControl(c) && char.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.Format);
         string s = Regex.Replace(new string(chars.ToArray()), @"\s+", " ").Trim();
         if (s.Length > 30) s = s[..(char.IsHighSurrogate(s[29]) ? 29 : 30)].Trim();
-        return s == "" ? "ثيم" : s;
+        return s == "" ? Tr("ثيم") : s;
     }
 
     /// <summary>The name, with a number behind it when it's taken.</summary>

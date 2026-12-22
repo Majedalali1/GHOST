@@ -47,6 +47,7 @@ public interface IHudHost
     StressTest Stress { get; }
     /// <summary>dark / light / auto: saves it, recolours the app and reopens the panel on the same page.</summary>
     void SetTheme(string theme);
+    void SetLanguage(string id);
     void SetThemeColor(string key, string? hex, bool save);
     void ResetThemeColors();
     void TintFromAccent();
@@ -241,12 +242,12 @@ public partial class ControlPanel : Window
         HwText.Text = $"{hw.GpuName}\n{hw.CpuName}";
         PawnIoCard.Visibility = _host.PawnIoInstalled ? Visibility.Collapsed : Visibility.Visible;
 
-        foreach (var (label, val) in new[] { ("فوق يمين", "TopRight"), ("فوق بالنص", "TopCenter"), ("فوق يسار", "TopLeft"), ("تحت يمين", "BottomRight"), ("تحت بالنص", "BottomCenter"), ("تحت يسار", "BottomLeft") })
+        foreach (var (label, val) in new[] { (Tr("فوق يمين"), "TopRight"), (Tr("فوق بالنص"), "TopCenter"), (Tr("فوق يسار"), "TopLeft"), (Tr("تحت يمين"), "BottomRight"), (Tr("تحت بالنص"), "BottomCenter"), (Tr("تحت يسار"), "BottomLeft") })
         {
             var rb = new RadioButton
             {
-                Style = (Style)FindResource("Seg"), GroupName = "corner", Content = label, Tag = val, Margin = new Thickness(2),
-                FlowDirection = FlowDirection.RightToLeft,
+                Style = (Style)FindResource("Seg"), GroupName = "corner", Content = label, Tag = val, Margin = new Thickness(2), Padding = new Thickness(4, 6, 4, 6),
+                FlowDirection = Dir,
             };
             rb.Checked += (_, _) => { if (_loading) return; S.Corner = val; _host.SettingsChanged(false); };
             CornerGrid.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = new CornerRadius(8), Margin = new Thickness(2), Child = rb });
@@ -276,7 +277,7 @@ public partial class ControlPanel : Window
             SwatchPanel.Children.Add(sw);
         }
 
-        BuildSegs(FpsWarnPanel, "fpswarn", new[] { 0, 30, 45, 50, 60, 90, 120, 144 }, v => v == 0 ? "مطفي" : v.ToString(),
+        BuildSegs(FpsWarnPanel, "fpswarn", new[] { 0, 30, 45, 50, 60, 90, 120, 144 }, v => v == 0 ? Tr("مطفي") : v.ToString(),
             () => S.FpsWarn, v => { S.FpsWarn = v; _host.SettingsChanged(false); });
         BuildSegs(PingWarnPanel, "pingwarn", new[] { 100, 150, 200, 300 }, v => $"{v} ms",
             () => S.PingWarnMs, v => { S.PingWarnMs = v; _host.SettingsChanged(false); });
@@ -290,14 +291,14 @@ public partial class ControlPanel : Window
 
         foreach (var (keys, desc) in new[]
         {
-            ("Ctrl + Shift + O", "تبديل: تلقائي / دايماً / مخفي"),
-            ("Ctrl + Shift + D", "تفاصيل أكتر"),
-            ("Ctrl + Shift + L", "تبديل الشكل: طولي / عرضي"),
-            ("Ctrl + Shift + G", "اعتبر التطبيق الحالي لعبة / لا تعتبره"),
-            ("Ctrl + Shift + H", "فتح هالنافذة"),
-            ("Ctrl + Shift + B", "مختبر الإعدادات: ابدأ تجربة A / B"),
-            ("Ctrl + Shift + F9", "الخلفية المتحركة: وقّفها / كمّل"),
-            ("Ctrl + Shift + F10", "الخلفية المتحركة: التالي"),
+            ("Ctrl + Shift + O", Tr("تبديل: تلقائي / دايماً / مخفي")),
+            ("Ctrl + Shift + D", Tr("تفاصيل أكتر")),
+            ("Ctrl + Shift + L", Tr("تبديل الشكل: طولي / عرضي")),
+            ("Ctrl + Shift + G", Tr("اعتبر التطبيق الحالي لعبة / لا تعتبره")),
+            ("Ctrl + Shift + H", Tr("فتح هالنافذة")),
+            ("Ctrl + Shift + B", Tr("مختبر الإعدادات: ابدأ تجربة A / B")),
+            ("Ctrl + Shift + F9", Tr("الخلفية المتحركة: وقّفها / كمّل")),
+            ("Ctrl + Shift + F10", Tr("الخلفية المتحركة: التالي")),
         })
         {
             var row = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
@@ -337,10 +338,10 @@ public partial class ControlPanel : Window
         var c = S.Colors;
         var items = new (string Label, Func<string> Get, Action<string> Set)[]
         {
-            ("الأرقام", () => c.Value, v => c.Value = v),
-            ("الوحدات (°C، %، W)", () => c.Unit, v => c.Unit = v),
-            ("أسماء القطع", () => c.Name, v => c.Name = v),
-            ("الخلفية", () => c.Background, v => c.Background = v),
+            (Tr("الأرقام"), () => c.Value, v => c.Value = v),
+            (Tr("الوحدات (°C، %، W)"), () => c.Unit, v => c.Unit = v),
+            (Tr("أسماء القطع"), () => c.Name, v => c.Name = v),
+            (Tr("الخلفية"), () => c.Background, v => c.Background = v),
             ("FPS", () => c.Fps, v => c.Fps = v),
             ("GPU", () => c.Gpu, v => c.Gpu = v),
             ("CPU", () => c.Cpu, v => c.Cpu = v),
@@ -507,18 +508,18 @@ public partial class ControlPanel : Window
         var n = _host.Net;
         string host = S.PingHost;
         if (S.PingMode == "Fixed")
-            GameServerText.Text = $"البينغ دايماً لـ {host}.";
+            GameServerText.Text = Tf($"البينغ دايماً لـ {host}.");
         else if (n.GameServer == null)
-            GameServerText.Text = $"ما في لعبة شغّالة هلق، فالبينغ لـ {host}. أول ما تفوت عاللعبة بيلقط سيرفرها لحاله.";
+            GameServerText.Text = Tf($"ما في لعبة شغّالة هلق، فالبينغ لـ {host}. أول ما تفوت عاللعبة بيلقط سيرفرها لحاله.");
         else if (n.GameUnreachable)
-            GameServerText.Text = $"🎮 سيرفر اللعبة: {n.GameServer} — ما بيرد عالبينغ ولا أي نقطة قبله، فعم نعرض بينغ {host} بداله.";
+            GameServerText.Text = Tf($"🎮 سيرفر اللعبة: {n.GameServer} — ما بيرد عالبينغ ولا أي نقطة قبله، فعم نعرض بينغ {host} بداله.");
         else if (n.GameMeasuring)
-            GameServerText.Text = $"🎮 سيرفر اللعبة: {n.GameServer} — عم نقيس…";
+            GameServerText.Text = Tf($"🎮 سيرفر اللعبة: {n.GameServer} — عم نقيس…");
         else
         {
             var v = n.Active(S);
-            GameServerText.Text = $"🎮 سيرفر اللعبة: {n.GameServer} — {(v.Ms is double ms ? $"{ms:0} ms" : "ما في رد")}"
-                + (n.GameApprox ? "  (≈ تقريبي: السيرفر ما بيرد عالبينغ، فعم نقيس لآخر نقطة قبله)" : "");
+            GameServerText.Text = Tf($"🎮 سيرفر اللعبة: {n.GameServer} — {(v.Ms is double ms ? $"{ms:0} ms" : Tr("ما في رد"))}")
+                + (n.GameApprox ? Tr("  (≈ تقريبي: السيرفر ما بيرد عالبينغ، فعم نقيس لآخر نقطة قبله)") : "");
         }
     }
 
@@ -554,13 +555,13 @@ public partial class ControlPanel : Window
         var entries = S.AlwaysShow.Select(g => (g, true)).Concat(S.NeverShow.Select(g => (g, false))).ToList();
         if (entries.Count == 0)
         {
-            GamesList.Children.Add(new TextBlock { Text = "ما في شي مضاف يدوياً.", Style = (Style)FindResource("DimText") });
+            GamesList.Children.Add(new TextBlock { Text = Tr("ما في شي مضاف يدوياً."), Style = (Style)FindResource("DimText") });
             return;
         }
         foreach (var (name, always) in entries)
         {
             var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
-            var remove = new Button { Style = (Style)FindResource("DangerBtn"), Content = "شيل", Padding = new Thickness(10, 3, 10, 3) };
+            var remove = new Button { Style = (Style)FindResource("DangerBtn"), Content = Tr("شيل"), Padding = new Thickness(10, 3, 10, 3) };
             remove.Click += (_, _) =>
             {
                 if (always) S.AlwaysShow.Remove(name); else S.NeverShow.Remove(name);
@@ -573,7 +574,7 @@ public partial class ControlPanel : Window
             {
                 Background = always ? OverlayWindow.B("#2234D399") : OverlayWindow.B("#22F43F5E"), CornerRadius = new CornerRadius(5),
                 Padding = new Thickness(7, 2, 7, 2), Margin = new Thickness(0, 0, 10, 0),
-                Child = new TextBlock { Text = always ? "يظهر دايماً" : "ما يظهر أبداً", FontSize = 11, Foreground = always ? OverlayWindow.B("#34D399") : OverlayWindow.B("#FF8FA3") },
+                Child = new TextBlock { Text = always ? Tr("يظهر دايماً") : Tr("ما يظهر أبداً"), FontSize = 11, Foreground = always ? OverlayWindow.B("#34D399") : OverlayWindow.B("#FF8FA3") },
             };
             row.Children.Add(tag);
             row.Children.Add(new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Left });
@@ -596,10 +597,10 @@ public partial class ControlPanel : Window
         var lab = _host.Lab;
         (LabStatus.Text, LabButton.Content) = lab.State switch
         {
-            SettingsLab.Phase.RecordingA => ($"🧪 عم نسجّل تجربة A ({lab.Game}) — باقي {lab.Remaining:0} ثانية", "الغي"),
-            SettingsLab.Phase.WaitingForB => ("✅ خلصت A. غيّر إعداد واحد باللعبة وابدأ B.", "ابدأ تجربة B"),
-            SettingsLab.Phase.RecordingB => ($"🧪 عم نسجّل تجربة B ({lab.Game}) — باقي {lab.Remaining:0} ثانية", "الغي"),
-            _ => ("جاهز. افتح اللعبة واضغط Ctrl+Shift+B، أو اضغط الزر وارجع للعبة.", "ابدأ تجربة A"),
+            SettingsLab.Phase.RecordingA => (Tf($"🧪 عم نسجّل تجربة A ({lab.Game}) — باقي {lab.Remaining:0} ثانية"), Tr("الغي")),
+            SettingsLab.Phase.WaitingForB => (Tr("✅ خلصت A. غيّر إعداد واحد باللعبة وابدأ B."), Tr("ابدأ تجربة B")),
+            SettingsLab.Phase.RecordingB => (Tf($"🧪 عم نسجّل تجربة B ({lab.Game}) — باقي {lab.Remaining:0} ثانية"), Tr("الغي")),
+            _ => (Tr("جاهز. افتح اللعبة واضغط Ctrl+Shift+B، أو اضغط الزر وارجع للعبة."), Tr("ابدأ تجربة A")),
         };
         if (PageLab.Visibility == Visibility.Visible && _labCount != lab.History.Count) BuildLabList();
     }
@@ -618,7 +619,7 @@ public partial class ControlPanel : Window
         LabList.Children.Clear();
         if (lab.History.Count == 0)
         {
-            LabList.Children.Add(new TextBlock { Text = "لسا ما عملت تجارب.", Style = (Style)FindResource("DimText") });
+            LabList.Children.Add(new TextBlock { Text = Tr("لسا ما عملت تجارب."), Style = (Style)FindResource("DimText") });
             return;
         }
         foreach (var r in lab.History.Take(40))
@@ -629,22 +630,22 @@ public partial class ControlPanel : Window
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             var left = new StackPanel();
-            var label = new TextBox { Text = r.Label, FontWeight = FontWeights.SemiBold, ToolTip = "شو غيّرت؟ اكتب هون (مثلاً: الظلال Ultra ← High)", HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 260 };
+            var label = new TextBox { Text = r.Label, FontWeight = FontWeights.SemiBold, ToolTip = Tr("شو غيّرت؟ اكتب هون (مثلاً: الظلال Ultra ← High)"), HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 260 };
             label.LostFocus += (_, _) => lab.Rename(res, label.Text.Trim());
             label.KeyDown += (_, e) => { if (e.Key == Key.Enter) Keyboard.ClearFocus(); };
             left.Children.Add(label);
             left.Children.Add(new TextBlock { Text = $"{r.Game} · {r.At:yyyy/MM/dd HH:mm}", Style = (Style)FindResource("DimText"), Margin = new Thickness(2, 4, 0, 6) });
             left.Children.Add(new TextBlock
             {
-                Text = $"A: {r.A.AvgFps:0} FPS · 1% low {r.A.Low1:0} · تقطيع {r.A.Stutters}      B: {r.B.AvgFps:0} FPS · 1% low {r.B.Low1:0} · تقطيع {r.B.Stutters}",
-                Style = (Style)FindResource("DimText"), FlowDirection = FlowDirection.RightToLeft,
+                Text = Tf($"A: {r.A.AvgFps:0} FPS · 1% low {r.A.Low1:0} · تقطيع {r.A.Stutters}      B: {r.B.AvgFps:0} FPS · 1% low {r.B.Low1:0} · تقطيع {r.B.Stutters}"),
+                Style = (Style)FindResource("DimText"), FlowDirection = Dir,
             });
             g.Children.Add(left);
 
             var right = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
             var verdictColor = Math.Abs(r.FpsPct) < 3 ? "#8E97A6" : r.FpsDelta > 0 ? "#34D399" : "#FF8FA3";
             right.Children.Add(new TextBlock { Text = r.Verdict, FontSize = 18, FontWeight = FontWeights.SemiBold, Foreground = OverlayWindow.B(verdictColor), HorizontalAlignment = HorizontalAlignment.Right, FlowDirection = UiExt.DirectionOf(r.Verdict) });
-            var del = new Button { Style = (Style)FindResource("DangerBtn"), Content = "امسح", HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0), Padding = new Thickness(10, 3, 10, 3) };
+            var del = new Button { Style = (Style)FindResource("DangerBtn"), Content = Tr("امسح"), HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0), Padding = new Thickness(10, 3, 10, 3) };
             del.Click += (_, _) => { lab.Delete(res); BuildLabList(); };
             right.Children.Add(del);
             Grid.SetColumn(right, 1);
@@ -669,16 +670,16 @@ public partial class ControlPanel : Window
         var w = Insights.LastWeek(_host.Sessions.History);
         if (w == null) return null;
         var sp = new StackPanel();
-        sp.Children.Add(H2("آخر 7 أيام"));
+        sp.Children.Add(H2(Tr("آخر 7 أيام")));
         var tiles = new UniformGrid { Columns = 4 };
-        double weekMinutes = _host.Play.Summarize().Buckets.First(b => b.Label == "آخر 7 أيام").Minutes; // same number as the play-time card
-        tiles.Children.Add(Stat2("وقت اللعب", Insights.Hours(weekMinutes),
-            w.PrevMinutes > 0 ? (weekMinutes >= w.PrevMinutes ? $"▲ أكتر من الأسبوع الماضي ({Insights.Hours(w.PrevMinutes)})" : $"▼ أقل من الأسبوع الماضي ({Insights.Hours(w.PrevMinutes)})") : $"{w.Sessions} جلسات"));
-        tiles.Children.Add(Stat2("أكتر لعبة", w.TopGame ?? "—", Insights.Hours(w.TopGameMinutes)));
-        tiles.Children.Add(Stat2("متوسط الفريمات", w.AvgFps is double f ? $"{f:0} FPS" : "—", $"تقطيع {w.Stutters} مرة"));
-        tiles.Children.Add(Stat2("أعلى حرارة", $"{w.MaxGpuTemp:0}° / {w.MaxCpuTemp:0}°", "GPU / CPU")); // both read left to right, so each label sits under its number
+        double weekMinutes = _host.Play.Summarize().Buckets.First(b => b.Label == Tr("آخر 7 أيام")).Minutes; // same number as the play-time card
+        tiles.Children.Add(Stat2(Tr("وقت اللعب"), Insights.Hours(weekMinutes),
+            w.PrevMinutes > 0 ? (weekMinutes >= w.PrevMinutes ? Tf($"▲ أكتر من الأسبوع الماضي ({Insights.Hours(w.PrevMinutes)})") : Tf($"▼ أقل من الأسبوع الماضي ({Insights.Hours(w.PrevMinutes)})")) : Tf($"{w.Sessions} جلسات")));
+        tiles.Children.Add(Stat2(Tr("أكتر لعبة"), w.TopGame ?? "—", Insights.Hours(w.TopGameMinutes)));
+        tiles.Children.Add(Stat2(Tr("متوسط الفريمات"), w.AvgFps is double f ? $"{f:0} FPS" : "—", Tf($"تقطيع {w.Stutters} مرة")));
+        tiles.Children.Add(Stat2(Tr("أعلى حرارة"), $"{w.MaxGpuTemp:0}° / {w.MaxCpuTemp:0}°", "GPU / CPU")); // both read left to right, so each label sits under its number
         sp.Children.Add(tiles);
-        if (w.PingSpikes > 0) sp.Children.Add(Dim($"البينغ عِلي {w.PingSpikes} مرات هالأسبوع.").WithMargin(0, 8, 0, 0));
+        if (w.PingSpikes > 0) sp.Children.Add(Dim(Tf($"البينغ عِلي {w.PingSpikes} مرات هالأسبوع.")).WithMargin(0, 8, 0, 0));
         return CardOf(sp, new Thickness(0, 0, 0, 12));
     }
 
@@ -690,11 +691,11 @@ public partial class ControlPanel : Window
         var p = _host.Play.Summarize();
         PlayBody.Children.Clear();
         var head = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
-        var since = Dim($"من {p.Since:yyyy/MM/dd}");
+        var since = Dim(Tf($"من {p.Since:yyyy/MM/dd}"));
         since.VerticalAlignment = VerticalAlignment.Center;
         DockPanel.SetDock(since, Dock.Right);
         head.Children.Add(since);
-        head.Children.Add(H2("⏱ ساعات اللعب").WithMargin(0, 0, 0, 0));
+        head.Children.Add(H2(Tr("⏱ ساعات اللعب")).WithMargin(0, 0, 0, 0));
         PlayBody.Children.Add(head);
         var tiles = new UniformGrid { Columns = 4 };
         void Add(string label, double minutes, string? game)
@@ -703,10 +704,10 @@ public partial class ControlPanel : Window
             el.Margin = new Thickness(0, 0, 12, 12);
             tiles.Children.Add(el);
         }
-        Add(p.SessionLive ? "🟢 الجلسة الحالية" : "آخر جلسة", p.SessionMinutes, p.SessionGame);
+        Add(p.SessionLive ? Tr("🟢 الجلسة الحالية") : Tr("آخر جلسة"), p.SessionMinutes, p.SessionGame);
         foreach (var b in p.Buckets) Add(b.Label, b.Minutes, b.TopGame);
         PlayBody.Children.Add(tiles);
-        PlayBody.Children.Add(Dim("بتنحسب كل دقيقة اللعبة فيها شغّالة، حتى الجلسات القصيرة. تحت كل رقم: أكتر لعبة لعبتها بهالفترة."));
+        PlayBody.Children.Add(Dim(Tr("بتنحسب كل دقيقة اللعبة فيها شغّالة، حتى الجلسات القصيرة. تحت كل رقم: أكتر لعبة لعبتها بهالفترة.")));
     }
 
     // ---------- Store downloads (Network page) ----------
@@ -720,7 +721,7 @@ public partial class ControlPanel : Window
         var list = _host.Downloads.Current;
         if (list.Length == 0)
         {
-            DlBody.Children.Add(Dim("ما في تحميل هلق. لما Steam أو Epic أو أي متجر تاني ينزّل لعبة أو تحديث، بيطلع هون قديش نزل والسرعة. وبستيم كمان النسبة والحجم والوقت الباقي."));
+            DlBody.Children.Add(Dim(Tr("ما في تحميل هلق. لما Steam أو Epic أو أي متجر تاني ينزّل لعبة أو تحديث، بيطلع هون قديش نزل والسرعة. وبستيم كمان النسبة والحجم والوقت الباقي.")));
             return;
         }
         foreach (var d in list)
@@ -739,7 +740,7 @@ public partial class ControlPanel : Window
             var parts = new List<string> { d.State, d.Store,
                 d.Total is long t ? $"{DownloadWatcher.Size(d.Done)} / {DownloadWatcher.Size(t)}" : $"{DownloadWatcher.Size(d.Done)}" };
             if (d.Bps > 0) parts.Add(DownloadWatcher.Speed(d.Bps));
-            if (d.Eta is TimeSpan e) parts.Add("باقي " + DownloadWatcher.Eta(e));
+            if (d.Eta is TimeSpan e) parts.Add(Tr("باقي ") + DownloadWatcher.Eta(e));
             var meta = new WrapPanel();
             for (int i = 0; i < parts.Count; i++)
             {
@@ -752,9 +753,9 @@ public partial class ControlPanel : Window
             var store = d.Store;
             var btn = new Button
             {
-                Content = d.Paused ? "▶ كمّل التحميل" : "⏸ وقّف مؤقتاً", Style = (Style)FindResource("Btn"),
+                Content = d.Paused ? Tr("▶ كمّل التحميل") : Tr("⏸ وقّف مؤقتاً"), Style = (Style)FindResource("Btn"),
                 HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0),
-                ToolTip = "بيجمّد برنامج المتجر لحتى تكمّل (نافذته ما بتستجيب بهالوقت)",
+                ToolTip = Tr("بيجمّد برنامج المتجر لحتى تكمّل (نافذته ما بتستجيب بهالوقت)"),
             };
             btn.Click += (_, _) =>
             {
@@ -791,7 +792,7 @@ public partial class ControlPanel : Window
             bool isNext = i == next.Index && times[i] == next.At;
             var sp = new StackPanel { Margin = new Thickness(0, 0, 6, 0) };
             sp.Children.Add(new TextBlock { Text = PrayerTimes.Names[i], FontSize = 12, Foreground = isNext ? (Brush)FindResource("Accent") : (Brush)FindResource("Dim") });
-            sp.Children.Add(new TextBlock { Text = times[i].ToString("h:mm"), FontSize = 17, FontWeight = isNext ? FontWeights.Bold : FontWeights.SemiBold, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Right, Foreground = isNext ? (Brush)FindResource("Accent") : (Brush)FindResource("Text") });
+            sp.Children.Add(new TextBlock { Text = times[i].ToString("h:mm"), FontSize = 17, FontWeight = isNext ? FontWeights.Bold : FontWeights.SemiBold, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = NumSide, Foreground = isNext ? (Brush)FindResource("Accent") : (Brush)FindResource("Text") });
             PrayerGrid.Children.Add(sp);
         }
     }
@@ -807,7 +808,7 @@ public partial class ControlPanel : Window
     async void WelcomeTest_Click(object sender, RoutedEventArgs e)
     {
         WelcomeTestButton.IsEnabled = false;
-        WelcomeStatus.Text = "⚡ تطلّع على الكيس…";
+        WelcomeStatus.Text = Tr("⚡ تطلّع على الكيس…");
         WelcomeStatus.Text = await Task.Run(() => WelcomeLight.Play(false));
         WelcomeTestButton.IsEnabled = true;
     }
@@ -827,7 +828,7 @@ public partial class ControlPanel : Window
         var list = _host.Batteries.Current;
         if (list.Length == 0)
         {
-            BatteryBody.Children.Add(Dim("ما لقيت جهاز لاسلكي بيقول قديش بطاريته. بيشتغل مع: فارات Attack Shark (X11 وأخواتها)، يدّات Xbox، GameSir Nova 2، وأي جهاز بلوتوث ويندوز بيعرف بطاريته."));
+            BatteryBody.Children.Add(Dim(Tr("ما لقيت جهاز لاسلكي بيقول قديش بطاريته. بيشتغل مع: فارات Attack Shark (X11 وأخواتها)، يدّات Xbox، GameSir Nova 2، وأي جهاز بلوتوث ويندوز بيعرف بطاريته.")));
             return;
         }
         foreach (var b in list)
@@ -842,8 +843,8 @@ public partial class ControlPanel : Window
             top.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, FontSize = 15, TextTrimming = TextTrimming.CharacterEllipsis, FlowDirection = UiExt.DirectionOf(b.Name), HorizontalAlignment = HorizontalAlignment.Left });
             sp.Children.Add(top);
             sp.Children.Add(new ProgressBar { Style = (Style)FindResource("Meter"), Maximum = 100, Value = b.Approx, Height = 6, Margin = new Thickness(0, 6, 0, 3), FlowDirection = FlowDirection.LeftToRight, Foreground = OverlayWindow.B(color) });
-            string kind = b.Kind switch { "mouse" => "فارة", "pad" => "يد تحكم", "keyboard" => "كيبورد", "headset" => "سماعة", _ => "جهاز" };
-            sp.Children.Add(Dim(kind + " · " + b.Source + (b.Asleep ? " · نايمة هلق (آخر قراءة)" : "") + (b.Pct == null && !b.Charging ? " · بتعطي مستوى تقريبي بس" : "")));
+            string kind = b.Kind switch { "mouse" => Tr("فارة"), "pad" => Tr("يد تحكم"), "keyboard" => Tr("كيبورد"), "headset" => Tr("سماعة"), _ => Tr("جهاز") };
+            sp.Children.Add(Dim(kind + " · " + b.Source + (b.Asleep ? Tr(" · نايمة هلق (آخر قراءة)") : "") + (b.Pct == null && !b.Charging ? Tr(" · بتعطي مستوى تقريبي بس") : "")));
             BatteryBody.Children.Add(sp);
         }
     }
@@ -857,15 +858,15 @@ public partial class ControlPanel : Window
     {
         HealthBody.Children.Clear();
         var history = _host.Sessions.History;
-        HealthBody.Children.Add(TrendCard("حرارة الكرت وهو شغّال عالآخر", Insights.TempTrend(history, s => s.GpuTempAtLoad), Insights.WeeklySeries(history, s => s.GpuTempAtLoad), 6, "نظّف الغبار من الكيس والكرت، وتأكد إنه المراوح شغّالة."));
-        HealthBody.Children.Add(TrendCard("حرارة المعالج وقت اللعب", Insights.TempTrend(history, s => s.CpuTempAvg), Insights.WeeklySeries(history, s => s.CpuTempAvg), 6, "نظّف المبرّد، وإذا صار له أكتر من سنتين جدّد المعجون الحراري."));
+        HealthBody.Children.Add(TrendCard(Tr("حرارة الكرت وهو شغّال عالآخر"), Insights.TempTrend(history, s => s.GpuTempAtLoad), Insights.WeeklySeries(history, s => s.GpuTempAtLoad), 6, Tr("نظّف الغبار من الكيس والكرت، وتأكد إنه المراوح شغّالة.")));
+        HealthBody.Children.Add(TrendCard(Tr("حرارة المعالج وقت اللعب"), Insights.TempTrend(history, s => s.CpuTempAvg), Insights.WeeklySeries(history, s => s.CpuTempAvg), 6, Tr("نظّف المبرّد، وإذا صار له أكتر من سنتين جدّد المعجون الحراري.")));
 
         // Disks
         var disks = new StackPanel();
-        disks.Children.Add(H2("الهاردات"));
+        disks.Children.Add(H2(Tr("الهاردات")));
         if (_disks == null)
         {
-            disks.Children.Add(Dim("عم نقرا صحة الهاردات…"));
+            disks.Children.Add(Dim(Tr("عم نقرا صحة الهاردات…")));
             if (!_disksLoading)
             {
                 _disksLoading = true;
@@ -877,19 +878,19 @@ public partial class ControlPanel : Window
                 }));
             }
         }
-        else if (_disks.Count == 0) disks.Children.Add(Dim("ما قدرنا نقرا معلومات الهاردات."));
+        else if (_disks.Count == 0) disks.Children.Add(Dim(Tr("ما قدرنا نقرا معلومات الهاردات.")));
         else
             foreach (var d in _disks)
             {
                 var row = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
-                string life = d.LifePct is double l ? $"صحته {l:0}%" : "الصحة غير معروفة";
+                string life = d.LifePct is double l ? Tf($"صحته {l:0}%") : Tr("الصحة غير معروفة");
                 string color = d.LifePct is double l2 ? (l2 < 50 ? "#FF5C5C" : l2 < 80 ? "#FFC857" : "#34D399") : "#8E97A6";
                 var right = new TextBlock { Text = life, Foreground = OverlayWindow.B(color), FontWeight = FontWeights.SemiBold };
                 DockPanel.SetDock(right, Dock.Right);
                 row.Children.Add(right);
                 var info = new StackPanel();
                 info.Children.Add(new TextBlock { Text = d.Name, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Left });
-                info.Children.Add(Dim(string.Join(" · ", new[] { d.TempC is double t ? $"{t:0}°C" : null, d.WrittenTB is double w ? $"انكتب عليه {w:0.0} TB" : null }.Where(x => x != null))));
+                info.Children.Add(Dim(string.Join(" · ", new[] { d.TempC is double t ? $"{t:0}°C" : null, d.WrittenTB is double w ? Tf($"انكتب عليه {w:0.0} TB") : null }.Where(x => x != null))));
                 row.Children.Add(info);
                 disks.Children.Add(row);
             }
@@ -897,19 +898,19 @@ public partial class ControlPanel : Window
 
         // Upgrade advisor
         var adv = new StackPanel();
-        adv.Children.Add(H2("مستشار الترقية"));
+        adv.Children.Add(H2(Tr("مستشار الترقية")));
         var a = Insights.Upgrade(history);
         if (a == null)
-            adv.Children.Add(Dim("محتاج تلعب شي 20 دقيقة على الأقل (من بعد هالتحديث) لحتى نعرف شو القطعة اللي حادّة أداءك."));
+            adv.Children.Add(Dim(Tr("محتاج تلعب شي 20 دقيقة على الأقل (من بعد هالتحديث) لحتى نعرف شو القطعة اللي حادّة أداءك.")));
         else
         {
             adv.Children.Add(new TextBlock { Text = a.Headline, FontSize = 17, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 4) });
             adv.Children.Add(new TextBlock { Text = a.Detail, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) });
-            adv.Children.Add(Bar("الكرت كان الحد", a.GpuPct, App.Hex("Accent")));
-            adv.Children.Add(Bar("المعالج / اللعبة كان الحد", a.CpuPct, App.Hex("Accent2")));
-            adv.Children.Add(Bar("واصل لحد الشاشة", a.CappedPct, "#34D399"));
+            adv.Children.Add(Bar(Tr("الكرت كان الحد"), a.GpuPct, App.Hex("Accent")));
+            adv.Children.Add(Bar(Tr("المعالج / اللعبة كان الحد"), a.CpuPct, App.Hex("Accent2")));
+            adv.Children.Add(Bar(Tr("واصل لحد الشاشة"), a.CappedPct, "#34D399"));
             foreach (var x in a.Extras) adv.Children.Add(Dim("• " + x).WithMargin(0, 6, 0, 0));
-            adv.Children.Add(Dim($"من {Insights.Hours(a.Minutes)} لعب بآخر شهرين.").WithMargin(0, 8, 0, 0));
+            adv.Children.Add(Dim(Tf($"من {Insights.Hours(a.Minutes)} لعب بآخر شهرين.")).WithMargin(0, 8, 0, 0));
         }
         HealthBody.Children.Add(CardOf(adv, new Thickness(0, 0, 0, 12)));
     }
@@ -920,7 +921,7 @@ public partial class ControlPanel : Window
         sp.Children.Add(H2(title));
         if (t.Recent == null)
         {
-            sp.Children.Add(Dim("لسا ما في جلسات كافية. كل ما تلعب أكتر، بتصير المقارنة أدق."));
+            sp.Children.Add(Dim(Tr("لسا ما في جلسات كافية. كل ما تلعب أكتر، بتصير المقارنة أدق.")));
             return CardOf(sp, new Thickness(0, 0, 0, 12));
         }
         var head = new DockPanel();
@@ -933,23 +934,23 @@ public partial class ControlPanel : Window
                 Width = 12, Margin = new Thickness(2, 0, 2, 0), CornerRadius = new CornerRadius(3), VerticalAlignment = VerticalAlignment.Bottom,
                 Height = w is double v ? Math.Max(4, (v - min) / Math.Max(1, max - min) * 44) : 4,
                 Background = w == null ? (Brush)FindResource("Hover") : (Brush)FindResource("Accent"),
-                ToolTip = w is double v2 ? $"{v2:0}°C" : "ما في لعب هالأسبوع",
+                ToolTip = w is double v2 ? $"{v2:0}°C" : Tr("ما في لعب هالأسبوع"),
             });
         DockPanel.SetDock(chart, Dock.Right);
         head.Children.Add(chart);
         var nums = new StackPanel();
         nums.Children.Add(new TextBlock { Text = $"{t.Recent:0}°C", FontSize = 26, FontWeight = FontWeights.SemiBold, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Right });
-        nums.Children.Add(Dim("متوسط آخر أسبوعين"));
+        nums.Children.Add(Dim(Tr("متوسط آخر أسبوعين")));
         head.Children.Add(nums);
         sp.Children.Add(head);
         if (t.Delta is double d)
         {
-            string text = d >= warnDelta ? $"⚠ صارت أسخن بـ{d:0} درجات من قبل. {tip}"
-                        : d <= -3 ? $"✅ صارت أبرد بـ{-d:0} درجات من قبل."
-                        : $"✅ ثابتة تقريباً متل قبل ({(d >= 0 ? "+" : "")}{d:0}°).";
+            string text = d >= warnDelta ? Tf($"⚠ صارت أسخن بـ{d:0} درجات من قبل. {tip}")
+                        : d <= -3 ? Tf($"✅ صارت أبرد بـ{-d:0} درجات من قبل.")
+                        : Tf($"✅ ثابتة تقريباً متل قبل ({(d >= 0 ? "+" : "")}{d:0}°).");
             sp.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0), Foreground = d >= warnDelta ? OverlayWindow.B("#FFC857") : (Brush)FindResource("Text") });
         }
-        else sp.Children.Add(Dim("بعد كم أسبوع لعب بنقارنلك مع اللي قبل.").WithMargin(0, 10, 0, 0));
+        else sp.Children.Add(Dim(Tr("بعد كم أسبوع لعب بنقارنلك مع اللي قبل.")).WithMargin(0, 10, 0, 0));
         return CardOf(sp, new Thickness(0, 0, 0, 12));
     }
 
@@ -979,9 +980,9 @@ public partial class ControlPanel : Window
         try
         {
             var r = await SpeedTest.Run(new Progress<string>(m => SpeedStatus.Text = m), _host.Dual.Running && !_host.Dual.Paused);
-            SpeedStatus.Text = "خلص ✅" + (r.ViaDualNet ? " (من خلال دمج الخطين)" : "");
+            SpeedStatus.Text = Tr("خلص ✅") + (r.ViaDualNet ? Tr(" (من خلال دمج الخطين)") : "");
         }
-        catch (Exception ex) { SpeedStatus.Text = "ما زبط الفحص: " + ex.Message; }
+        catch (Exception ex) { SpeedStatus.Text = Tr("ما زبط الفحص: ") + ex.Message; }
         finally { _speedRunning = false; SpeedButton.IsEnabled = true; BuildSpeed(); }
     }
 
@@ -991,13 +992,13 @@ public partial class ControlPanel : Window
         SpeedHistory.Children.Clear();
         var last = SpeedTest.History.FirstOrDefault();
         if (last == null) return;
-        SpeedTiles.Children.Add(Stat2("التنزيل", $"{last.DownMbps:0.0} Mbps", $"≈ {last.DownMbps / 8:0.0} MB/s"));
-        SpeedTiles.Children.Add(Stat2("الرفع", $"{last.UpMbps:0.0} Mbps", $"≈ {last.UpMbps / 8:0.0} MB/s"));
-        SpeedTiles.Children.Add(Stat2("البينغ", $"{last.PingMs:0} ms", null));
-        SpeedTiles.Children.Add(Stat2("التذبذب", $"{last.JitterMs:0} ms", null));
+        SpeedTiles.Children.Add(Stat2(Tr("التنزيل"), $"{last.DownMbps:0.0} Mbps", $"≈ {last.DownMbps / 8:0.0} MB/s"));
+        SpeedTiles.Children.Add(Stat2(Tr("الرفع"), $"{last.UpMbps:0.0} Mbps", $"≈ {last.UpMbps / 8:0.0} MB/s"));
+        SpeedTiles.Children.Add(Stat2(Tr("البينغ"), $"{last.PingMs:0} ms", null));
+        SpeedTiles.Children.Add(Stat2(Tr("التذبذب"), $"{last.JitterMs:0} ms", null));
         foreach (var r in SpeedTest.History.Skip(1).Take(5))
         {
-            var line = Dim($"{r.At:MM/dd HH:mm} · ↓ {r.DownMbps:0.0} · ↑ {r.UpMbps:0.0} Mbps · {r.PingMs:0} ms{(r.ViaDualNet ? " · دمج" : "")}");
+            var line = Dim($"{r.At:MM/dd HH:mm} · ↓ {r.DownMbps:0.0} · ↑ {r.UpMbps:0.0} Mbps · {r.PingMs:0} ms{(r.ViaDualNet ? Tr(" · دمج") : "")}");
             line.FlowDirection = FlowDirection.LeftToRight;
             line.HorizontalAlignment = HorizontalAlignment.Left;
             SpeedHistory.Children.Add(line);
@@ -1029,18 +1030,18 @@ public partial class ControlPanel : Window
         var d = _host.Dual;
         var lines = d.Running ? d.Lines : DualNet.DetectLines();
         if (DualNet.VpnActive())
-            DualBox.Children.Add(new TextBlock { Text = "⚠ الـVPN شغّال: بيمرّق كل النت من خطه، فالدمج ما رح يفرق وهو شغّال.", Foreground = OverlayWindow.B("#FFC857"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) });
+            DualBox.Children.Add(new TextBlock { Text = Tr("⚠ الـVPN شغّال: بيمرّق كل النت من خطه، فالدمج ما رح يفرق وهو شغّال."), Foreground = OverlayWindow.B("#FFC857"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) });
         if (_dualError != null && !d.Running)
             DualBox.Children.Add(new TextBlock { Text = _dualError, Foreground = OverlayWindow.B("#FF8FA3"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) });
         DualBox.Children.Add(new TextBlock
         {
-            Text = d.Running ? (d.Paused ? "⏸ واقف مؤقتاً وقت اللعب" : $"✅ شغّال على {d.Lines.Count} خطوط") : $"الخطوط اللي لقيناها: {lines.Count}",
+            Text = d.Running ? (d.Paused ? Tr("⏸ واقف مؤقتاً وقت اللعب") : Tf($"✅ شغّال على {d.Lines.Count} خطوط")) : Tf($"الخطوط اللي لقيناها: {lines.Count}"),
             FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 6),
         });
         foreach (var l in lines)
         {
             var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
-            var speed = new TextBlock { Text = d.Running ? $"{OverlayWindow.Rate(l.Bps).value}{OverlayWindow.Rate(l.Bps).unit} · {l.Active} اتصال" : "", FlowDirection = FlowDirection.LeftToRight, Foreground = (Brush)FindResource("Dim") };
+            var speed = new TextBlock { Text = d.Running ? Tf($"{OverlayWindow.Rate(l.Bps).value}{OverlayWindow.Rate(l.Bps).unit} · {l.Active} اتصال") : "", FlowDirection = FlowDirection.LeftToRight, Foreground = (Brush)FindResource("Dim") };
             DockPanel.SetDock(speed, Dock.Right);
             row.Children.Add(speed);
             row.Children.Add(new TextBlock { Text = $"{(l.Wifi ? "📶" : "🔌")} {l.Name} — {l.Local}", FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Left });
@@ -1050,7 +1051,7 @@ public partial class ControlPanel : Window
         {
             List<string> who;
             lock (d.Clients) who = d.Clients.OrderByDescending(kv => kv.Value).Take(6).Select(kv => $"{kv.Key} ×{kv.Value}").ToList();
-            if (who.Count > 0) DualBox.Children.Add(Dim("مين عم يستفيد: " + string.Join("، ", who)).WithMargin(0, 6, 0, 0));
+            if (who.Count > 0) DualBox.Children.Add(Dim(Tr("مين عم يستفيد: ") + string.Join(Tr("، "), who)).WithMargin(0, 6, 0, 0));
         }
     }
 
@@ -1059,18 +1060,18 @@ public partial class ControlPanel : Window
     void BuildStartup()
     {
         StartupList.Children.Clear();
-        StartupList.Children.Add(Dim("عم نجمع…"));
+        StartupList.Children.Add(Dim(Tr("عم نجمع…")));
         Task.Run(StartupApps.List).ContinueWith(t => Dispatcher.Invoke(() =>
         {
             StartupList.Children.Clear();
             var items = t.IsCompletedSuccessfully ? t.Result : new();
-            if (items.Count == 0) { StartupList.Children.Add(Dim("ما في برامج.")); return; }
+            if (items.Count == 0) { StartupList.Children.Add(Dim(Tr("ما في برامج."))); return; }
             var junk = items.Where(i => i.Broken).ToList();
             if (junk.Count > 0)
             {
                 var box = new Border { Background = (Brush)FindResource("DangerSoft"), CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 0, 0, 10) };
                 var d = new DockPanel();
-                var clean = new Button { Style = (Style)FindResource("DangerBtn"), Content = $"نظّف الزبالة ({junk.Count})", VerticalAlignment = VerticalAlignment.Center };
+                var clean = new Button { Style = (Style)FindResource("DangerBtn"), Content = Tf($"نظّف الزبالة ({junk.Count})"), VerticalAlignment = VerticalAlignment.Center };
                 clean.Click += (_, _) =>
                 {
                     var done = new List<string>();
@@ -1082,7 +1083,7 @@ public partial class ControlPanel : Window
                 };
                 DockPanel.SetDock(clean, Dock.Right);
                 d.Children.Add(clean);
-                d.Children.Add(new TextBlock { Text = $"🗑 {junk.Count} بتشتغل مع ويندوز وبرنامجها انمسح: " + string.Join("، ", junk.Select(j => j.Name)), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
+                d.Children.Add(new TextBlock { Text = Tf($"🗑 {junk.Count} بتشتغل مع ويندوز وبرنامجها انمسح: ") + string.Join(Tr("، "), junk.Select(j => j.Name)), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
                 box.Child = d;
                 StartupList.Children.Add(box);
             }
@@ -1092,15 +1093,15 @@ public partial class ControlPanel : Window
                 var sw = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = it.Enabled, Margin = new Thickness(0, 4, 0, 4) };
                 var label = new StackPanel();
                 label.Children.Add(new TextBlock { Text = it.Name, FontWeight = FontWeights.SemiBold });
-                var sub = Dim($"{it.Where}{(it.RamBytes > 0 ? $" · شغّال هلق وآكل {Gb(it.RamBytes)}" : "")}");
-                if (it.Broken) { sub.Text = it.Where + " · زبالة: برنامجه مو موجود"; sub.Foreground = (Brush)FindResource("Danger"); }
+                var sub = Dim($"{it.Where}{(it.RamBytes > 0 ? Tf($" · شغّال هلق وآكل {Gb(it.RamBytes)}") : "")}");
+                if (it.Broken) { sub.Text = it.Where + Tr(" · زبالة: برنامجه مو موجود"); sub.Foreground = (Brush)FindResource("Danger"); }
                 label.Children.Add(sub);
                 sw.Content = label;
                 sw.ToolTip = it.Command;
                 sw.Click += (_, _) =>
                 {
                     try { StartupApps.SetEnabled(item, sw.IsChecked == true); }
-                    catch (Exception ex) { sw.IsChecked = item.Enabled; MessageBox.Show(this, "ما زبط: " + ex.Message, "GameHUD"); }
+                    catch (Exception ex) { sw.IsChecked = item.Enabled; MessageBox.Show(this, Tr("ما زبط: ") + ex.Message, "GameHUD"); }
                 };
                 StartupList.Children.Add(sw);
             }
@@ -1109,23 +1110,23 @@ public partial class ControlPanel : Window
 
     void UpdateShaderInfo()
     {
-        ShaderStatus.Text = "عم نحسب الحجم…";
+        ShaderStatus.Text = Tr("عم نحسب الحجم…");
         Task.Run(ShaderCache.Size).ContinueWith(t => Dispatcher.Invoke(() =>
         {
             string size = Gb(t.IsCompletedSuccessfully ? t.Result : 0);
             var changed = S.GpuDriverChangedAt;
-            ShaderStatus.Text = $"حجم الكاش هلق: {size}" +
-                (changed != default && (DateTime.Now - changed).TotalDays < 30 ? $" · تعريف الكرت تحدّث قبل {(int)(DateTime.Now - changed).TotalDays} يوم، فهلق وقت مناسب للتنظيف." : "");
+            ShaderStatus.Text = Tf($"حجم الكاش هلق: {size}") +
+                (changed != default && (DateTime.Now - changed).TotalDays < 30 ? Tf($" · تعريف الكرت تحدّث قبل {(int)(DateTime.Now - changed).TotalDays} يوم، فهلق وقت مناسب للتنظيف.") : "");
         }));
     }
 
     async void Shader_Click(object sender, RoutedEventArgs e)
     {
-        if (_host.Boost.Active) { ShaderStatus.Text = "سكّر اللعبة أول، وبعدين نظّف."; return; }
+        if (_host.Boost.Active) { ShaderStatus.Text = Tr("سكّر اللعبة أول، وبعدين نظّف."); return; }
         ShaderButton.IsEnabled = false;
-        ShaderStatus.Text = "عم ننظّف…";
+        ShaderStatus.Text = Tr("عم ننظّف…");
         var (freed, skipped) = await Task.Run(ShaderCache.Clean);
-        ShaderStatus.Text = $"✅ نظّفنا {Gb(freed)}" + (skipped > 0 ? $" ({skipped} ملف مستعمل هلق، تركناه)" : "");
+        ShaderStatus.Text = Tf($"✅ نظّفنا {Gb(freed)}") + (skipped > 0 ? Tf($" ({skipped} ملف مستعمل هلق، تركناه)") : "");
         ShaderButton.IsEnabled = true;
     }
 
@@ -1191,19 +1192,19 @@ public partial class ControlPanel : Window
         RemoteStatus.Visibility = remote && tunnel.Status != "" ? Visibility.Visible : Visibility.Collapsed;
         RemoteStatus.Text = tunnel.Status;
         PhoneTips.Text = remote
-            ? "• هالرابط بيفتح من أي مكان: نت الموبايل أو أي واي فاي.\n• بيتغيّر كل ما يرجع البرنامج يشتغل (مثلاً بعد ما تطفي الجهاز)، فامسح الكود من جديد.\n• فيه رمز سري: لا تبعته لحدا. إذا وصل لحدا، اكبس «غيّر الرابط»."
-            : "• لازم الموبايل والكمبيوتر على نفس الشبكة.\n• إذا الـVPN شغّال، فعّل خيار «السماح بالشبكة المحلية» (Allow LAN) فيه، وإلا الموبايل ما رح يوصل.\n• الرابط فيه رمز خاص فيك، فما حدا غيرك على الشبكة بيعرفه.";
+            ? Tr("• هالرابط بيفتح من أي مكان: نت الموبايل أو أي واي فاي.\n• بيتغيّر كل ما يرجع البرنامج يشتغل (مثلاً بعد ما تطفي الجهاز)، فامسح الكود من جديد.\n• فيه رمز سري: لا تبعته لحدا. إذا وصل لحدا، اكبس «غيّر الرابط».")
+            : Tr("• لازم الموبايل والكمبيوتر على نفس الشبكة.\n• إذا الـVPN شغّال، فعّل خيار «السماح بالشبكة المحلية» (Allow LAN) فيه، وإلا الموبايل ما رح يوصل.\n• الرابط فيه رمز خاص فيك، فما حدا غيرك على الشبكة بيعرفه.");
         var url = remote ? tunnel.Url : phone.Url;
         if (url == null)
         {
-            PhoneUrl.Text = remote ? "عم جهّز الرابط…" : "ما لقيت عنوان الجهاز على الشبكة المحلية.";
+            PhoneUrl.Text = remote ? Tr("عم جهّز الرابط…") : Tr("ما لقيت عنوان الجهاز على الشبكة المحلية.");
             PhoneQr.Source = null;
             _qrFor = null;
             return;
         }
         PhoneUrl.Text = url;
         int viewers = phone.Viewers;
-        PhoneViewers.Text = viewers > 0 ? $"📱 في {viewers} جهاز فاتح الشاشة هلق" : "ما في موبايل فاتحها هلق.";
+        PhoneViewers.Text = viewers > 0 ? Tf($"📱 في {viewers} جهاز فاتح الشاشة هلق") : Tr("ما في موبايل فاتحها هلق.");
         if (_qrFor != url)
         {
             _qrFor = url;
@@ -1246,14 +1247,38 @@ public partial class ControlPanel : Window
         var u = _host.AvailableUpdate;
         if (u == null)
         {
-            UpdateText.Text = $"عندك آخر نسخة ({Updater.Current.ToString(3)}).";
-            UpdateButton.Content = "افحص هلق";
+            UpdateText.Text = Tf($"عندك آخر نسخة ({Updater.Current.ToString(3)}).");
+            UpdateButton.Content = Tr("افحص هلق");
+            UpdateNews.Visibility = Visibility.Collapsed;
         }
         else
         {
-            UpdateText.Text = $"🎉 في نسخة جديدة {u.Tag} (عندك {Updater.Current.ToString(3)}). اضغط وبيتحدّث لحاله ويرجع يفتح.";
-            UpdateButton.Content = "نزّل وحدّث";
+            UpdateText.Text = Tf($"🎉 في نسخة جديدة {u.Tag} (عندك {Updater.Current.ToString(3)}). شوف شو الجديد فيها، وما بينزل شي لتكبس «نزّل وحدّث». الحجم {u.Size / 1048576.0:0} ميغا، وبعدها البرنامج بيرجع يفتح لحاله.");
+            UpdateButton.Content = Tr("نزّل وحدّث");
+            ShowNews(u);
         }
+    }
+
+    /// <summary>What the update brings, to be read before anything is downloaded.</summary>
+    void ShowNews(ReleaseInfo u)
+    {
+        UpdateNews.Children.Clear();
+        foreach (var (version, lines) in u.News)
+        {
+            UpdateNews.Children.Add(new TextBlock { Text = Tf($"شو الجديد بنسخة {version}"), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 4) });
+            foreach (var l in lines)
+            {
+                var t = new TextBlock { TextWrapping = TextWrapping.Wrap, LineHeight = 20 };
+                if (l.Title != "") t.Inlines.Add(new System.Windows.Documents.Run(l.Title) { FontWeight = FontWeights.SemiBold });
+                t.Inlines.Add(new System.Windows.Documents.Run(l.Text) { Foreground = (Brush)FindResource("Dim") });
+                var row = new DockPanel { Margin = new Thickness(4, 2, 0, 2), FlowDirection = UiExt.DirectionOf(l.Title + l.Text) };
+                var dot = new TextBlock { Text = "•", Foreground = (Brush)FindResource("Accent"), Margin = new Thickness(0, 0, 8, 0), LineHeight = 20 };
+                DockPanel.SetDock(dot, Dock.Left);
+                row.Children.Add(dot); row.Children.Add(t);
+                UpdateNews.Children.Add(row);
+            }
+        }
+        UpdateNews.Visibility = u.News.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     async void Update_Click(object sender, RoutedEventArgs e)
@@ -1263,17 +1288,17 @@ public partial class ControlPanel : Window
         {
             if (_host.AvailableUpdate == null)
             {
-                UpdateText.Text = "عم نفحص…";
+                UpdateText.Text = Tr("عم نفحص…");
                 await _host.CheckForUpdate();
                 RefreshUpdate();
                 return;
             }
             UpdateProgress.Visibility = Visibility.Visible;
-            UpdateText.Text = "عم ننزّل التحديث…";
+            UpdateText.Text = Tr("عم ننزّل التحديث…");
             var err = await _host.InstallUpdate(new Progress<double>(p => UpdateProgress.Value = p));
             if (err != null) { UpdateText.Text = err; UpdateProgress.Visibility = Visibility.Collapsed; }
         }
-        catch (Exception ex) { UpdateText.Text = "ما زبط: " + ex.Message; }
+        catch (Exception ex) { UpdateText.Text = Tr("ما زبط: ") + ex.Message; }
         finally { UpdateButton.IsEnabled = true; }
     }
 
@@ -1323,7 +1348,7 @@ public partial class ControlPanel : Window
         FreezeList.Children.Clear();
         if (S.BoostFreezeApps.Count == 0)
         {
-            FreezeList.Children.Add(new TextBlock { Text = "ما في برامج مختارة. اختار من تحت (مثلاً المتصفح).", Style = (Style)FindResource("DimText") });
+            FreezeList.Children.Add(new TextBlock { Text = Tr("ما في برامج مختارة. اختار من تحت (مثلاً المتصفح)."), Style = (Style)FindResource("DimText") });
             return;
         }
         foreach (var name in S.BoostFreezeApps.ToList())
@@ -1333,7 +1358,7 @@ public partial class ControlPanel : Window
                 _host.SettingsChanged(false);
                 BuildFreezeList();
                 BuildFreezeCandidates();
-            }, "شيله من القائمة"));
+            }, Tr("شيله من القائمة")));
     }
 
     void BuildFreezeCandidates()
@@ -1344,7 +1369,7 @@ public partial class ControlPanel : Window
             .OrderByDescending(a => a.RamBytes).Take(14).ToList();
         if (candidates.Count == 0)
         {
-            FreezeCandidates.Children.Add(new TextBlock { Text = _apps.Count == 0 ? "عم نجمع البرامج…" : "ما في برامج تانية مفتوحة.", Style = (Style)FindResource("DimText") });
+            FreezeCandidates.Children.Add(new TextBlock { Text = _apps.Count == 0 ? Tr("عم نجمع البرامج…") : Tr("ما في برامج تانية مفتوحة."), Style = (Style)FindResource("DimText") });
             return;
         }
         foreach (var a in candidates)
@@ -1360,14 +1385,14 @@ public partial class ControlPanel : Window
     void UpdateBoostStatus()
     {
         if (BoostStatus == null) return;
-        if (!S.BoostEnabled) { BoostStatus.Text = "وضع اللعب مطفي."; return; }
+        if (!S.BoostEnabled) { BoostStatus.Text = Tr("وضع اللعب مطفي."); return; }
         var b = _host.Boost;
         if (b.Active)
         {
             var frozen = b.FrozenNames.ToList();
-            BoostStatus.Text = "⚡ شغّال هلق مع اللعبة" + (frozen.Count > 0 ? " · مجمّد: " + string.Join("، ", frozen) : "");
+            BoostStatus.Text = Tr("⚡ شغّال هلق مع اللعبة") + (frozen.Count > 0 ? Tr(" · مجمّد: ") + string.Join(Tr("، "), frozen) : "");
         }
-        else BoostStatus.Text = "⏳ جاهز — رح يشتغل لحاله أول ما تفتح لعبة.";
+        else BoostStatus.Text = Tr("⏳ جاهز — رح يشتغل لحاله أول ما تفتح لعبة.");
     }
 
     // ---------- System check ----------
@@ -1380,7 +1405,7 @@ public partial class ControlPanel : Window
     {
         _checkedOnce = true;
         RunCheckButton.IsEnabled = false;
-        CheckSummary.Text = "عم نفحص…";
+        CheckSummary.Text = Tr("عم نفحص…");
         CheckList.Children.Clear();
         try
         {
@@ -1389,11 +1414,11 @@ public partial class ControlPanel : Window
             int warn = results.Count(r => r.Level == CheckLevel.Warn);
             int info = results.Count(r => r.Level == CheckLevel.Info);
             CheckSummary.Text = warn == 0
-                ? $"✅ كلشي تمام — {ok} فحص ناجح" + (info > 0 ? $" و{info} ملاحظات" : "")
-                : (warn == 1 ? "⚠️ شغلة وحدة محتاجة انتباه" : $"⚠️ {warn} شغلات محتاجة انتباه") + $" · ✅ {ok} تمام" + (info > 0 ? $" · ℹ️ {info} ملاحظات" : "");
+                ? Tf($"✅ كلشي تمام — {ok} فحص ناجح") + (info > 0 ? Tf($" و{info} ملاحظات") : "")
+                : (warn == 1 ? Tr("⚠️ شغلة وحدة محتاجة انتباه") : Tf($"⚠️ {warn} شغلات محتاجة انتباه")) + Tf($" · ✅ {ok} تمام") + (info > 0 ? Tf($" · ℹ️ {info} ملاحظات") : "");
             foreach (var r in results) CheckList.Children.Add(BuildCheckRow(r));
         }
-        catch (Exception ex) { CheckSummary.Text = "ما زبط الفحص: " + ex.Message; }
+        catch (Exception ex) { CheckSummary.Text = Tr("ما زبط الفحص: ") + ex.Message; }
         finally { RunCheckButton.IsEnabled = true; }
     }
 
@@ -1433,7 +1458,7 @@ public partial class ControlPanel : Window
                 fix.IsEnabled = false;
                 string msg;
                 try { msg = await Task.Run(apply); }
-                catch (Exception ex) { msg = "ما زبط: " + ex.Message; }
+                catch (Exception ex) { msg = Tr("ما زبط: ") + ex.Message; }
                 fixHost.Children.Clear();
                 result.Text = msg;
                 fixHost.Children.Add(result);
@@ -1470,7 +1495,7 @@ public partial class ControlPanel : Window
         {
             SessionList.Children.Add(new TextBlock
             {
-                Text = "لسا ما في جلسات. العب أي لعبة أكتر من دقيقتين وبتطلع هون.",
+                Text = Tr("لسا ما في جلسات. العب أي لعبة أكتر من دقيقتين وبتطلع هون."),
                 Style = (Style)FindResource("DimText"), Margin = new Thickness(18, 12, 18, 12),
             });
             return;
@@ -1482,19 +1507,19 @@ public partial class ControlPanel : Window
                 g.ColumnDefinitions.Add(new ColumnDefinition { Width = w < 0 ? new GridLength(1, GridUnitType.Star) : new GridLength(w) });
             var name = new StackPanel();
             name.Children.Add(new TextBlock { Text = s.Game, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
-            name.Children.Add(new TextBlock { Text = $"{s.Start:yyyy/MM/dd · HH:mm} · {s.Minutes:0} دقيقة", Style = (Style)FindResource("DimText") });
+            name.Children.Add(new TextBlock { Text = Tf($"{s.Start:yyyy/MM/dd · HH:mm} · {s.Minutes:0} دقيقة"), Style = (Style)FindResource("DimText") });
             g.Children.Add(name);
             UIElement Stat(string v, string label, int col)
             {
                 var sp = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-                sp.Children.Add(new TextBlock { Text = v, FontWeight = FontWeights.SemiBold, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Right });
-                sp.Children.Add(new TextBlock { Text = label, Style = (Style)FindResource("DimText"), FlowDirection = UiExt.DirectionOf(label), HorizontalAlignment = HorizontalAlignment.Right });
+                sp.Children.Add(new TextBlock { Text = v, FontWeight = FontWeights.SemiBold, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = NumSide });
+                sp.Children.Add(new TextBlock { Text = label, Style = (Style)FindResource("DimText"), FlowDirection = UiExt.DirectionOf(label), HorizontalAlignment = NumSide });
                 Grid.SetColumn(sp, col);
                 return sp;
             }
-            g.Children.Add(Stat($"{s.AvgFps:0}", "متوسط FPS", 1));
+            g.Children.Add(Stat($"{s.AvgFps:0}", Tr("متوسط FPS"), 1));
             g.Children.Add(Stat($"{s.Low1:0}", "1% low", 2));
-            g.Children.Add(Stat($"{s.Stutters}", "تقطيع", 3));
+            g.Children.Add(Stat($"{s.Stutters}", Tr("تقطيع"), 3));
             var row = new Border { Child = g, Background = Brushes.Transparent, CornerRadius = new CornerRadius(8), Margin = new Thickness(6, 0, 6, 0), Cursor = Cursors.Hand };
             row.MouseEnter += (_, _) => row.Background = (Brush)FindResource("Card2");
             row.MouseLeave += (_, _) => row.Background = Brushes.Transparent;
@@ -1586,9 +1611,9 @@ public partial class ControlPanel : Window
         bool confirming = _confirm.TryGetValue(a.Key, out var until) && until > DateTime.UtcNow;
         var close = new Button
         {
-            Style = (Style)FindResource("DangerBtn"), Content = confirming ? "متأكد؟" : "سكّر", VerticalAlignment = VerticalAlignment.Center,
+            Style = (Style)FindResource("DangerBtn"), Content = confirming ? Tr("متأكد؟") : Tr("سكّر"), VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Right, Padding = new Thickness(12, 4, 12, 4),
-            ToolTip = "بيسكّر كل نسخ البرنامج. إذا في شغل مش محفوظ رح يروح.",
+            ToolTip = Tr("بيسكّر كل نسخ البرنامج. إذا في شغل مش محفوظ رح يروح."),
         };
         if (confirming) { close.Background = (Brush)FindResource("Danger"); close.Foreground = (Brush)FindResource("OnDanger"); }
         close.Click += async (_, _) =>
@@ -1596,14 +1621,14 @@ public partial class ControlPanel : Window
             if (!(_confirm.TryGetValue(a.Key, out var u) && u > DateTime.UtcNow))
             {
                 _confirm[a.Key] = DateTime.UtcNow.AddSeconds(3);
-                close.Content = "متأكد؟";
+                close.Content = Tr("متأكد؟");
                 close.Background = (Brush)FindResource("Danger");
                 close.Foreground = (Brush)FindResource("OnDanger");
                 return;
             }
             _confirm.Remove(a.Key);
             close.IsEnabled = false;
-            close.Content = "عم يسكّر…";
+            close.Content = Tr("عم يسكّر…");
             await ProcessMonitor.CloseAsync(a.Pids);
             _selected.Remove(a.Key);
             RefreshApps();
@@ -1622,13 +1647,13 @@ public partial class ControlPanel : Window
         CloseSelectedButton.IsEnabled = sel.Count > 0;
         if (sel.Count == 0)
         {
-            CloseSelectedText.Text = "سكّر المحدد";
-            BoostHint.Text = "علّم البرامج اللي بدك تسكّرها وبعدين اضغط الزر.";
+            CloseSelectedText.Text = Tr("سكّر المحدد");
+            BoostHint.Text = Tr("علّم البرامج اللي بدك تسكّرها وبعدين اضغط الزر.");
             return;
         }
         long ram = sel.Sum(a => a.RamBytes), vram = sel.Sum(a => a.VramBytes);
-        BoostHint.Text = $"رح توفّر تقريباً {Gb(ram)} رام" + (vram > 0 ? $" و{Gb(vram)} VRAM" : "");
-        CloseSelectedText.Text = _confirmAll > DateTime.UtcNow ? $"متأكد؟ رح يتسكّر {sel.Count}" : $"سكّر المحدد ({sel.Count})";
+        BoostHint.Text = Tf($"رح توفّر تقريباً {Gb(ram)} رام") + (vram > 0 ? Tf($" و{Gb(vram)} VRAM") : "");
+        CloseSelectedText.Text = _confirmAll > DateTime.UtcNow ? Tf($"متأكد؟ رح يتسكّر {sel.Count}") : Tf($"سكّر المحدد ({sel.Count})");
     }
 
     async void CloseSelected_Click(object sender, RoutedEventArgs e)
@@ -1642,7 +1667,7 @@ public partial class ControlPanel : Window
         _confirmAll = default;
         var pids = _apps.Where(a => _selected.Contains(a.Key)).SelectMany(a => a.Pids).ToList();
         CloseSelectedButton.IsEnabled = false;
-        CloseSelectedText.Text = "عم يسكّر…";
+        CloseSelectedText.Text = Tr("عم يسكّر…");
         await ProcessMonitor.CloseAsync(pids);
         _selected.Clear();
         RefreshApps();
@@ -1658,6 +1683,13 @@ static class UiExt
     /// The direction a piece of text reads in: decided by its first real letter ("1813 ms", "≈ 0.1 MB/s" → left to right;
     /// "12 جلسات", "باقي 5 دقيقة" → right to left). Numbers and symbols alone read left to right.
     /// </summary>
+    /// <summary>For a text that may be in another language than the program: right to left if Arabic is a good part of it.</summary>
+    public static FlowDirection SideOf(string text)
+    {
+        int arabic = text.Count(c => c is >= '\u0600' and <= '\u06FF' && char.IsLetter(c)), latin = text.Count(c => c is >= 'A' and <= 'Z' or >= 'a' and <= 'z');
+        return Lang.Rtl ? arabic == 0 && latin > 20 ? FlowDirection.LeftToRight : FlowDirection.RightToLeft : arabic * 3 > latin ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+    }
+
     public static FlowDirection DirectionOf(string text)
     {
         foreach (char c in text)

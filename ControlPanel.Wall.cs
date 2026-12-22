@@ -67,7 +67,7 @@ public partial class ControlPanel
             bool cards = Wl.Cards.Count == 0;
             if (cards) await Walls.ReadCards();
             int n = await Walls.Rescan();
-            if (n > 0) _wallSaid = n == 1 ? "انضافت خلفية جديدة من مجلداتك." : $"انضاف {n} خلفيات جديدة من مجلداتك.";
+            if (n > 0) _wallSaid = n == 1 ? Tr("انضافت خلفية جديدة من مجلداتك.") : Tf($"انضاف {n} خلفيات جديدة من مجلداتك.");
             if ((cards || n > 0) && NavWall.IsChecked == true) BuildWall();
         }
         catch (Exception ex) { App.Note(ex); }
@@ -108,7 +108,7 @@ public partial class ControlPanel
         return b;
     }
 
-    static string Fps(double f) => f <= 0 ? "صورة ثابتة" : $"{Math.Round(f, f % 1 is > 0.02 and < 0.98 ? 2 : 0)} إطار";
+    static string Fps(double f) => f <= 0 ? Tr("صورة ثابتة") : Tf($"{Math.Round(f, f % 1 is > 0.02 and < 0.98 ? 2 : 0)} إطار");
 
     static string SizeName(WallItem i) => Math.Max(i.W, i.H) switch { >= 7600 => "8K", >= 5000 => "5K", >= 3800 => "4K", >= 2500 => "2K", >= 1900 => "1080p", >= 1200 => "720p", _ => Dims(i.W, i.H) };
 
@@ -168,7 +168,7 @@ public partial class ControlPanel
     UIElement WallStatus()
     {
         var box = new StackPanel();
-        box.Children.Add(WallSwitch("خلفية متحركة على سطح المكتب", null, Wl.On, on =>
+        box.Children.Add(WallSwitch(Tr("خلفية متحركة على سطح المكتب"), null, Wl.On, on =>
         {
             Wl.On = on;
             if (on) Wl.Paused = false;
@@ -182,8 +182,8 @@ public partial class ControlPanel
         var row = new WrapPanel { Margin = new Thickness(0, 12, 0, -8) };
         _wallPause = WallButton("", () => { Wl.Paused = !Wl.Paused; WallSave(); UpdateWall(); }, "Primary");
         row.Children.Add(_wallPause);
-        if (Wl.Items.Count > 1) row.Children.Add(WallButton("التالي", () => { if (Walls.Turn(true)) { Walls.Apply(); _wallSel = WallNow?.Id; BuildWall(); } }));
-        _wallAnyway = WallButton("شغّلها مع اللعبة", () => Walls.ShowAnyway());
+        if (Wl.Items.Count > 1) row.Children.Add(WallButton(Tr("التالي"), () => { if (Walls.Turn(true)) { Walls.Apply(); _wallSel = WallNow?.Id; BuildWall(); } }));
+        _wallAnyway = WallButton(Tr("شغّلها مع اللعبة"), () => Walls.ShowAnyway());
         row.Children.Add(_wallAnyway);
         if (Wl.On && Wl.Items.Count > 0) box.Children.Add(row);
         _wallNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0), Foreground = (Brush)FindResource("Warn"), Visibility = Visibility.Collapsed };
@@ -199,22 +199,22 @@ public partial class ControlPanel
         LivePlay();
         if (_wallNow == null || NavWall.IsChecked != true) return;
         var state = Walls.State;
-        if (!Wl.On) (_wallNow.Text, _wallNumbers!.Text) = ("مطفية", "ما في شي شغّال بالخلفية.");
-        else if (Wl.Items.Count == 0) (_wallNow.Text, _wallNumbers!.Text) = ("ما في خلفيات بعد", "استورد فيديو أو صورة من تحت.");
+        if (!Wl.On) (_wallNow.Text, _wallNumbers!.Text) = (Tr("مطفية"), Tr("ما في شي شغّال بالخلفية."));
+        else if (Wl.Items.Count == 0) (_wallNow.Text, _wallNumbers!.Text) = (Tr("ما في خلفيات بعد"), Tr("استورد فيديو أو صورة من تحت."));
         else
         {
             string why = Walls.Why, name = WallNow?.Name ?? "";
             bool playing = state.Any(s => !s.Paused && s.Error == null);
-            _wallNow.Text = playing ? "شغّالة: " + name : state.FirstOrDefault(s => s.Error != null) is { } bad ? "ما اشتغلت: " + bad.Error : why != "" ? "موقفة: " + why : "عم تشتغل…";
+            _wallNow.Text = playing ? Tr("شغّالة: ") + name : state.FirstOrDefault(s => s.Error != null) is { } bad ? Tr("ما اشتغلت: ") + bad.Error : why != "" ? Tr("موقفة: ") + why : Tr("عم تشتغل…");
             _wallNumbers!.Text = playing
-                ? string.Join("\n", state.Where(s => !s.Paused && s.Error == null).Select(s => s.Want <= 0 ? "صورة ثابتة، ما بتاخد شي من الكرت." : $"عم تعرض {s.Shown:0} إطار من {s.Want:0} بالثانية" + (s.Card ? "، والفك عالكرت." : "، والفك عالمعالج لأن الكرت ما بيدعم هالنوع.") + (Walls.Slow(s.Id) ? " الكرت مو ملحّق." : "")))
-                : Walls.HeldByGame ? "بترجع لحالها لما تسكّر اللعبة." : why != "" ? "بترجع لحالها." : "";
+                ? string.Join("\n", state.Where(s => !s.Paused && s.Error == null).Select(s => s.Want <= 0 ? Tr("صورة ثابتة، ما بتاخد شي من الكرت.") : Tf($"عم تعرض {s.Shown:0} إطار من {s.Want:0} بالثانية") + (s.Card ? Tr("، والفك عالكرت.") : Tr("، والفك عالمعالج لأن الكرت ما بيدعم هالنوع.")) + (Walls.Slow(s.Id) ? Tr(" الكرت مو ملحّق.") : "")))
+                : Walls.HeldByGame ? Tr("بترجع لحالها لما تسكّر اللعبة.") : why != "" ? Tr("بترجع لحالها.") : "";
         }
-        if (_wallPause != null) { _wallPause.Content = Wl.Paused ? "كمّل" : "وقّفها مؤقتاً"; }
+        if (_wallPause != null) { _wallPause.Content = Wl.Paused ? Tr("كمّل") : Tr("وقّفها مؤقتاً"); }
         if (_wallAnyway != null) _wallAnyway.Visibility = Walls.HeldByGame ? Visibility.Visible : Visibility.Collapsed;
         if (_wallNote != null && _wallTicks++ % 5 == 0)
         {
-            string note = Wl.On && !Walls.Quiet && Wallpapers.EngineRunning() ? "Wallpaper Engine شغّال كمان. الاثنين سوا بياخدوا من الكرت مرتين، وبتشوف واحد منهم بس: سكّر اللي ما بدك ياه." : "";
+            string note = Wl.On && !Walls.Quiet && Wallpapers.EngineRunning() ? Tr("Wallpaper Engine شغّال كمان. الاثنين سوا بياخدوا من الكرت مرتين، وبتشوف واحد منهم بس: سكّر اللي ما بدك ياه.") : "";
             _wallNote.Text = note;
             _wallNote.Visibility = note == "" ? Visibility.Collapsed : Visibility.Visible;
         }
@@ -225,14 +225,14 @@ public partial class ControlPanel
     UIElement WallList(List<WallView> screens)
     {
         var box = new StackPanel();
-        box.Children.Add(H2("خلفياتك"));
+        box.Children.Add(H2(Tr("خلفياتك")));
 
         if (screens.Count > 1)
         {
-            box.Children.Add(WallSegs("walllay", new[] { ("same", "نفسها على كل الشاشات"), ("each", "كل شاشة لحالها"), ("span", "وحدة ممدودة على الكل") }, Wl.Layout, v => { Wl.Layout = v; WallSave(); BuildWall(); }));
+            box.Children.Add(WallSegs("walllay", new[] { ("same", Tr("نفسها على كل الشاشات")), ("each", Tr("كل شاشة لحالها")), ("span", Tr("وحدة ممدودة على الكل")) }, Wl.Layout, v => { Wl.Layout = v; WallSave(); BuildWall(); }));
             if (Wl.Layout == "each")
             {
-                var pick = WallSegs("wallscr", screens.Select((s, i) => (s.Id, $"شاشة {i + 1}{(s.Main ? " (الأساسية)" : "")}  {Dims(s.Rect.Width, s.Rect.Height)}")), _wallScreen, v => { _wallScreen = v; _wallSel = WallNow?.Id; BuildWall(); }, true);
+                var pick = WallSegs("wallscr", screens.Select((s, i) => (s.Id, Tf($"شاشة {i + 1}{(s.Main ? Tr(" (الأساسية)") : "")}  {Dims(s.Rect.Width, s.Rect.Height)}"))), _wallScreen, v => { _wallScreen = v; _wallSel = WallNow?.Id; BuildWall(); }, true);
                 pick.Margin = new Thickness(0, 8, 0, 0);
                 box.Children.Add(pick);
             }
@@ -240,13 +240,13 @@ public partial class ControlPanel
 
         var row = new WrapPanel { Margin = new Thickness(0, screens.Count > 1 ? 14 : 0, 0, 4) };
         bool free = !_wallBusy;
-        row.Children.Add(WallButton("استورد ملفات", () => _ = WallFilesPick(), "Primary", free));
-        row.Children.Add(WallButton("اربط مجلد", () => _ = WallFolderPick(), "Btn", free));
-        row.Children.Add(WallButton("من Wallpaper Engine", () => _ = WallEngine(), "Btn", free));
-        row.Children.Add(WallButton("الصق ملفات أو رابط", () => _ = WallPaste(), "Btn", free));
-        if (_wallBusy && _wallStop != null && _sceneNow == null) row.Children.Add(WallButton("إلغاء", () => _wallStop?.Cancel()));
+        row.Children.Add(WallButton(Tr("استورد ملفات"), () => _ = WallFilesPick(), "Primary", free));
+        row.Children.Add(WallButton(Tr("اربط مجلد"), () => _ = WallFolderPick(), "Btn", free));
+        row.Children.Add(WallButton(Tr("من Wallpaper Engine"), () => _ = WallEngine(), "Btn", free));
+        row.Children.Add(WallButton(Tr("الصق ملفات أو رابط"), () => _ = WallPaste(), "Btn", free));
+        if (_wallBusy && _wallStop != null && _sceneNow == null) row.Children.Add(WallButton(Tr("إلغاء"), () => _wallStop?.Cancel()));
         box.Children.Add(row);
-        box.Children.Add(WallDim("أو اسحب الملفات وارميها هون. بتزبط فيديوهات mp4 وwebm وmkv وmov وavi وwmv، وGIF، والصور. الملف بيضل مكانه وما بينتسخ.", 0, 12));
+        box.Children.Add(WallDim(Tr("أو اسحب الملفات وارميها هون. بتزبط فيديوهات mp4 وwebm وmkv وmov وavi وwmv، وGIF، والصور. الملف بيضل مكانه وما بينتسخ."), 0, 12));
         var said = new TextBlock { Text = _wallSaid, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12), Visibility = _wallSaid == "" ? Visibility.Collapsed : Visibility.Visible };
         _wallSayBox = said;
         box.Children.Add(said);
@@ -258,7 +258,7 @@ public partial class ControlPanel
         foreach (var i in Wl.Items)
         {
             bool gone = !File.Exists(i.File);
-            tiles.Children.Add(WallTile(WallPicture(Wallpapers.Thumb(i), 300), i.Name, gone ? "الملف مو موجود" : $"{Fps(i.Fps)}{(i.Fps > 0 ? " · " + i.Codec : "")}{(i.Sound ? " · صوت" : "")}", i.Id == now, SizeName(i) + (i.Hdr ? " HDR" : ""), () =>
+            tiles.Children.Add(WallTile(WallPicture(Wallpapers.Thumb(i), 300), Scenes.Shown(i.Name), gone ? Tr("الملف مو موجود") : $"{Fps(i.Fps)}{(i.Fps > 0 ? " · " + i.Codec : "")}{(i.Sound ? Tr(" · صوت") : "")}", i.Id == now, SizeName(i) + (i.Hdr ? " HDR" : ""), () =>
             {
                 _wallSel = i.Id;
                 if (!gone)
@@ -274,11 +274,11 @@ public partial class ControlPanel
 
         if (Wl.Folders.Count > 0)
         {
-            box.Children.Add(WallDim("المجلدات المربوطة (أي ملف جديد فيها بينضاف لحاله):", 6, 4));
+            box.Children.Add(WallDim(Tr("المجلدات المربوطة (أي ملف جديد فيها بينضاف لحاله):"), 6, 4));
             foreach (var f in Wl.Folders.ToList())
             {
                 var line = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
-                var off = WallButton("فك الربط", () => { Wl.Folders.Remove(f); S.Save(); BuildWall(); });
+                var off = WallButton(Tr("فك الربط"), () => { Wl.Folders.Remove(f); S.Save(); BuildWall(); });
                 off.Margin = new Thickness(0); off.Padding = new Thickness(10, 3, 10, 3);
                 DockPanel.SetDock(off, Dock.Right);
                 line.Children.Add(off);
@@ -303,16 +303,16 @@ public partial class ControlPanel
         _wallBusy = true;
         try
         {
-            var (added, bad, had) = await Walls.Import(files, (n, of) => WallSay($"عم اقرا {n} من {of}…"));
+            var (added, bad, had) = await Walls.Import(files, (n, of) => WallSay(Tf($"عم اقرا {n} من {of}…")));
             var t = new StringBuilder();
-            if (added.Count > 0) t.Append(added.Count == 1 ? $"انضافت «{added[0].Name}». كبسة عليها بتحطها." : $"انضاف {added.Count}. كبسة على أي وحدة بتحطها.");
-            if (had > 0) t.Append(t.Length > 0 ? " " : "").Append(added.Count == 0 && bad.Count == 0 ? "موجودة عندك من قبل." : $"{had} كانوا موجودين.");
+            if (added.Count > 0) t.Append(added.Count == 1 ? Tf($"انضافت «{Scenes.Shown(added[0].Name)}». كبسة عليها بتحطها.") : Tf($"انضاف {added.Count}. كبسة على أي وحدة بتحطها."));
+            if (had > 0) t.Append(t.Length > 0 ? " " : "").Append(added.Count == 0 && bad.Count == 0 ? Tr("موجودة عندك من قبل.") : Tf($"{had} كانوا موجودين."));
             foreach (var b in bad.Take(4)) t.Append(t.Length > 0 ? "\n" : "").Append(b);
-            if (bad.Count > 4) t.Append($"\nو{bad.Count - 4} غيرهم ما انقروا.");
+            if (bad.Count > 4) t.Append(Tf($"\nو{bad.Count - 4} غيرهم ما انقروا."));
             _wallSaid = t.ToString();
             if (added.Count > 0) _wallSel = added[0].Id;
         }
-        catch (Exception ex) { _wallSaid = "ما زبط: " + ex.Message; }
+        catch (Exception ex) { _wallSaid = Tr("ما زبط: ") + ex.Message; }
         finally { _wallBusy = false; }
         if (NavWall.IsChecked == true) BuildWall();
     }
@@ -322,22 +322,22 @@ public partial class ControlPanel
         string Star(string[] ext) => string.Join(";", ext.Select(x => "*" + x));
         var dlg = new Microsoft.Win32.OpenFileDialog
         {
-            Title = "اختار الخلفيات", Multiselect = true, InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),
-            Filter = $"فيديوهات وصور|{Star(WallFiles.Videos)};*.gif;{Star(WallFiles.Pictures)}|كل الملفات|*.*",
+            Title = Tr("اختار الخلفيات"), Multiselect = true, InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),
+            Filter = Tf($"فيديوهات وصور|{Star(WallFiles.Videos)};*.gif;{Star(WallFiles.Pictures)}|كل الملفات|*.*"),
         };
         return dlg.ShowDialog(this) == true ? WallImport(dlg.FileNames.Select(f => (f, (string?)null)).ToList(), "") : Task.CompletedTask;
     }
 
     async Task WallFolderPick()
     {
-        var dlg = new Microsoft.Win32.OpenFolderDialog { Title = "اختار مجلد الخلفيات", InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos) };
+        var dlg = new Microsoft.Win32.OpenFolderDialog { Title = Tr("اختار مجلد الخلفيات"), InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos) };
         if (dlg.ShowDialog(this) != true) return;
         string dir = dlg.FolderName;
-        WallSay("عم دوّر بالمجلد…");
+        WallSay(Tr("عم دوّر بالمجلد…"));
         var files = await Task.Run(() => Wallpapers.Expand(new[] { dir }));
         if (!Wl.Folders.Contains(dir, StringComparer.OrdinalIgnoreCase)) Wl.Folders.Add(dir);
         S.Save();
-        await WallImport(files.Select(f => (f, (string?)null)).ToList(), "المجلد انربط، بس ما فيه فيديوهات ولا صور هلق.");
+        await WallImport(files.Select(f => (f, (string?)null)).ToList(), Tr("المجلد انربط، بس ما فيه فيديوهات ولا صور هلق."));
     }
 
     async Task WallPaste()
@@ -349,20 +349,20 @@ public partial class ControlPanel
             if (Clipboard.ContainsFileDropList()) files = Clipboard.GetFileDropList().Cast<string>().ToList();
             else if (Clipboard.ContainsText()) text = Clipboard.GetText().Trim().Trim('"');
         }
-        catch (COMException) { WallSay("الحافظة مشغولة، جرّب مرة تانية."); return; }
+        catch (COMException) { WallSay(Tr("الحافظة مشغولة، جرّب مرة تانية.")); return; }
         if (files.Count == 0 && text != "" && !text.Contains('\n') && (File.Exists(text) || Directory.Exists(text))) files.Add(text);
-        if (files.Count > 0) { await WallImport((await Task.Run(() => Wallpapers.Expand(files))).Select(f => (f, (string?)null)).ToList(), "ما لقيت فيديو ولا صورة بيلي نسخته."); return; }
-        if (!text.StartsWith("http", StringComparison.OrdinalIgnoreCase)) { WallSay("انسخ ملفات من المستكشف، أو رابط مباشر لفيديو، وبعدها اكبس هون."); return; }
+        if (files.Count > 0) { await WallImport((await Task.Run(() => Wallpapers.Expand(files))).Select(f => (f, (string?)null)).ToList(), Tr("ما لقيت فيديو ولا صورة بيلي نسخته.")); return; }
+        if (!text.StartsWith("http", StringComparison.OrdinalIgnoreCase)) { WallSay(Tr("انسخ ملفات من المستكشف، أو رابط مباشر لفيديو، وبعدها اكبس هون.")); return; }
 
         if (_wallBusy) return;
         _wallBusy = true;
         _wallStop = new();
-        _wallSaid = "عم نزّل…";
+        _wallSaid = Tr("عم نزّل…");
         BuildWall();
         string? file = null;
-        try { file = await Wallpapers.Fetch(text, p => Dispatcher.BeginInvoke(() => WallSay($"عم نزّل… {p * 100:0}%")), _wallStop.Token); }
-        catch (OperationCanceledException) { _wallSaid = "وقف التنزيل."; }
-        catch (Exception ex) { _wallSaid = "ما زبط: " + ex.Message; }
+        try { file = await Wallpapers.Fetch(text, p => Dispatcher.BeginInvoke(() => WallSay(Tf($"عم نزّل… {p * 100:0}%"))), _wallStop.Token); }
+        catch (OperationCanceledException) { _wallSaid = Tr("وقف التنزيل."); }
+        catch (Exception ex) { _wallSaid = Tr("ما زبط: ") + ex.Message; }
         _wallBusy = false;
         _wallStop = null;
         if (file != null) await WallImport(new[] { (file, (string?)null) }, "");
@@ -374,9 +374,9 @@ public partial class ControlPanel
     async Task WallEngine()
     {
         if (_engine != null) { _engine = null; BuildWall(); return; }
-        WallSay("عم دوّر على خلفيات Wallpaper Engine…");
+        WallSay(Tr("عم دوّر على خلفيات Wallpaper Engine…"));
         var found = await Task.Run(Wallpapers.FromEngine);
-        if (found.Videos.Count == 0) { WallSay(found.Others > 0 ? $"لقيت {found.Others} خلفية، بس ولا وحدة منها فيديو. باقي الأنواع ما بتشتغل إلا جوا Wallpaper Engine." : "ما لقيت Wallpaper Engine على هالجهاز."); return; }
+        if (found.Videos.Count == 0) { WallSay(found.Others > 0 ? Tf($"لقيت {found.Others} خلفية، بس ولا وحدة منها فيديو. باقي الأنواع ما بتشتغل إلا جوا Wallpaper Engine.") : Tr("ما لقيت Wallpaper Engine على هالجهاز.")); return; }
         _wallSaid = "";
         _engine = found;
         BuildWall();
@@ -388,11 +388,11 @@ public partial class ControlPanel
         var box = new StackPanel();
         var head = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal };
-        if (fresh.Count > 0) buttons.Children.Add(WallButton($"ضيف الكل ({fresh.Count})", () => _ = WallImport(fresh.Select(v => (v.File, (string?)v.Name)).ToList(), ""), "Primary", !_wallBusy));
-        buttons.Children.Add(WallButton("سكّر", () => { _engine = null; BuildWall(); }));
+        if (fresh.Count > 0) buttons.Children.Add(WallButton(Tf($"ضيف الكل ({fresh.Count})"), () => _ = WallImport(fresh.Select(v => (v.File, (string?)v.Name)).ToList(), ""), "Primary", !_wallBusy));
+        buttons.Children.Add(WallButton(Tr("سكّر"), () => { _engine = null; BuildWall(); }));
         DockPanel.SetDock(buttons, Dock.Right);
         head.Children.Add(buttons);
-        head.Children.Add(WallDim((fresh.Count == 0 ? "كل فيديوهاتك من Wallpaper Engine صارت هون." : "كبسة على أي وحدة بتضيفها. بتنقرا من مكانها.") + (e.Others > 0 ? $" وعندك {e.Others} من أنواع تانية (Scene وWeb) ما بتشتغل إلا جواه." : "")));
+        head.Children.Add(WallDim((fresh.Count == 0 ? Tr("كل فيديوهاتك من Wallpaper Engine صارت هون.") : Tr("كبسة على أي وحدة بتضيفها. بتنقرا من مكانها.")) + (e.Others > 0 ? Tf($" وعندك {e.Others} من أنواع تانية (Scene وWeb) ما بتشتغل إلا جواه.") : "")));
         box.Children.Add(head);
         var tiles = new WrapPanel();
         foreach (var v in fresh)
@@ -419,7 +419,7 @@ public partial class ControlPanel
     UIElement WallScenes(List<WallView> screens)
     {
         var box = new StackPanel();
-        box.Children.Add(H2("خلفيات جاهزة"));
+        box.Children.Add(H2(Tr("خلفيات جاهزة")));
         if (_sceneLines == 0)
         {
             // What the screen can show is what suits it.
@@ -431,7 +431,7 @@ public partial class ControlPanel
         }
         var (w, h) = Wallpapers.SceneSize(_sceneLines, Wl.Layout, screens);
 
-        box.Children.Add(WallSegs("wskind", new[] { ("", "الكل") }.Concat(Scenes.Kinds), _sceneKind, v => { _sceneKind = v; BuildWall(); }));
+        box.Children.Add(WallSegs("wskind", new[] { ("", Tr("الكل")) }.Concat(Scenes.Kinds), _sceneKind, v => { _sceneKind = v; BuildWall(); }));
         var how = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
         void Pick(string label, FrameworkElement segs)
         {
@@ -440,10 +440,10 @@ public partial class ControlPanel
             p.Children.Add(segs);
             how.Children.Add(p);
         }
-        Pick("الدقة:", WallSegs("wslines", Scenes.Heights.Select(x => (x, LinesName(x))), _sceneLines, v => { _sceneLines = v; BuildWall(); }));
-        Pick("إطار بالثانية:", WallSegs("wsfps", Scenes.Speeds.Select(x => (x, x.ToString())), _sceneFps, v => { _sceneFps = v; BuildWall(); }));
+        Pick(Tr("الدقة:"), WallSegs("wslines", Scenes.Heights.Select(x => (x, LinesName(x))), _sceneLines, v => { _sceneLines = v; BuildWall(); }));
+        Pick(Tr("إطار بالثانية:"), WallSegs("wsfps", Scenes.Speeds.Select(x => (x, x.ToString())), _sceneFps, v => { _sceneFps = v; BuildWall(); }));
         box.Children.Add(how);
-        box.Children.Add(WallDim($"اختار وحدة: البرنامج بيرسمها على كرتك مرة وحدة بمقاس {Dims(w, h)}، بيحفظها فيديو، وبيحطها لحاله. بعدها بتشتغل متل أي فيديو.", 0, 12));
+        box.Children.Add(WallDim(Tf($"اختار وحدة: البرنامج بيرسمها على كرتك مرة وحدة بمقاس {Dims(w, h)}، بيحفظها فيديو، وبيحطها لحاله. بعدها بتشتغل متل أي فيديو."), 0, 12));
 
         WallPlace(box);
         SceneProgress(box, !_sceneForLive);
@@ -453,8 +453,8 @@ public partial class ControlPanel
         foreach (var s in Scenes.All.Where(s => _sceneKind == "" || s.Kind == _sceneKind))
         {
             var made = Walls.MadeBefore(s, w, h, _sceneFps);
-            string size = $"{Scenes.Size(s, w, h, _sceneFps) / 1e6:0} ميغا";
-            var tile = WallTile(ScenePicture(s), s.Name, _sceneNow == s.Id ? "عم تنرسم…" : made != null ? "✓ جاهزة عندك" : size, made != null && now == made.Made, Scenes.Kinds.First(k => k.Id == s.Kind).Name, () => _ = WallMake(s));
+            string size = Tf($"{Scenes.Size(s, w, h, _sceneFps) / 1e6:0} ميغا");
+            var tile = WallTile(ScenePicture(s), Tr(s.Name), _sceneNow == s.Id ? Tr("عم تنرسم…") : made != null ? Tr("✓ جاهزة عندك") : size, made != null && now == made.Made, Scenes.Kinds.First(k => k.Id == s.Kind).Name, () => _ = WallMake(s));
             if (_wallBusy && _sceneNow != s.Id) tile.Opacity = 0.5;
             tiles.Children.Add(tile);
         }
@@ -470,25 +470,25 @@ public partial class ControlPanel
         string own = Wallpapers.Own;
         long room = Room(own);
         var line = new WrapPanel { Margin = new Thickness(0, 0, 0, 12) };
-        line.Children.Add(new TextBlock { Text = "بتنحفظ بـ", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
+        line.Children.Add(new TextBlock { Text = Tr("بتنحفظ بـ"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
         line.Children.Add(new TextBlock { Text = own, FlowDirection = FlowDirection.LeftToRight, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 380, ToolTip = own });
-        line.Children.Add(new TextBlock { Text = $"(فاضي {room / Giga:0} غيغا)", Style = (Style)FindResource("DimText"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 12, 0) });
+        line.Children.Add(new TextBlock { Text = Tf($"(فاضي {room / Giga:0} غيغا)"), Style = (Style)FindResource("DimText"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 12, 0) });
         void Go(string dir)
         {
             _sceneForLive = false;
             _sceneSaid = Walls.Settle(dir) ?? "";
             BuildWall();
         }
-        var change = WallButton("غيّر المكان", () =>
+        var change = WallButton(Tr("غيّر المكان"), () =>
         {
-            var dlg = new Microsoft.Win32.OpenFolderDialog { Title = "وين بدك تنحفظ الخلفيات؟", InitialDirectory = Directory.Exists(own) ? own : Path.GetPathRoot(own) };
+            var dlg = new Microsoft.Win32.OpenFolderDialog { Title = Tr("وين بدك تنحفظ الخلفيات؟"), InitialDirectory = Directory.Exists(own) ? own : Path.GetPathRoot(own) };
             if (dlg.ShowDialog(this) == true) Go(dlg.FolderName);
         }, enabled: !_wallBusy);
         (change.Padding, change.Margin) = (new Thickness(10, 3, 10, 3), new Thickness(0, 0, 8, 0));
         line.Children.Add(change);
         if (Wl.Place != "")
         {
-            var back = WallButton("رجّعه للأصلي", () => Go(""), enabled: !_wallBusy);
+            var back = WallButton(Tr("رجّعه للأصلي"), () => Go(""), enabled: !_wallBusy);
             (back.Padding, back.Margin) = (new Thickness(10, 3, 10, 3), new Thickness(0, 0, 8, 0));
             line.Children.Add(back);
         }
@@ -501,8 +501,8 @@ public partial class ControlPanel
             if (other != null)
             {
                 var tip = new WrapPanel { Margin = new Thickness(0, 0, 0, 12) };
-                tip.Children.Add(new TextBlock { Text = $"القرص {own[..1]} ما ضل فيه كتير، والقرص {other.Name[..1]} فاضي فيه {other.AvailableFreeSpace / Giga:0} غيغا.", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) });
-                var there = WallButton($"احفظهن عالقرص {other.Name[..1]}", () => Go(other.RootDirectory.FullName), enabled: !_wallBusy);
+                tip.Children.Add(new TextBlock { Text = Tf($"القرص {own[..1]} ما ضل فيه كتير، والقرص {other.Name[..1]} فاضي فيه {other.AvailableFreeSpace / Giga:0} غيغا."), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) });
+                var there = WallButton(Tf($"احفظهن عالقرص {other.Name[..1]}"), () => Go(other.RootDirectory.FullName), enabled: !_wallBusy);
                 (there.Padding, there.Margin) = (new Thickness(10, 3, 10, 3), new Thickness(0, 0, 8, 0));
                 tip.Children.Add(there);
                 box.Children.Add(tip);
@@ -513,8 +513,8 @@ public partial class ControlPanel
         if (left.Count == 0) return;
         long size = left.Sum(i => { try { return new FileInfo(i.File).Length; } catch (Exception) { return 0; } });
         var bring = new WrapPanel { Margin = new Thickness(0, 0, 0, 12) };
-        bring.Children.Add(new TextBlock { Text = (left.Count == 1 ? "في خلفية وحدة لسا" : $"عدد الخلفيات اللي لسا بالمكان القديم: {left.Count}") + (left.Count == 1 ? " بالمكان القديم" : "") + $" ({size / 1048576.0:0} ميغا).", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) });
-        var move = WallButton("انقلهن لهون", () => _ = WallGather(), enabled: !_wallBusy);
+        bring.Children.Add(new TextBlock { Text = (left.Count == 1 ? Tr("في خلفية وحدة لسا") : Tf($"عدد الخلفيات اللي لسا بالمكان القديم: {left.Count}")) + (left.Count == 1 ? Tr(" بالمكان القديم") : "") + Tf($" ({size / 1048576.0:0} ميغا)."), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) });
+        var move = WallButton(Tr("انقلهن لهون"), () => _ = WallGather(), enabled: !_wallBusy);
         (move.Padding, move.Margin) = (new Thickness(10, 3, 10, 3), new Thickness(0, 0, 8, 0));
         bring.Children.Add(move);
         box.Children.Add(bring);
@@ -523,19 +523,19 @@ public partial class ControlPanel
     async Task WallGather()
     {
         if (_wallBusy) return;
-        (_wallBusy, _wallStop, _sceneNow, _sceneForLive, _sceneSaid) = (true, new(), "move", false, "عم انقل الخلفيات…");
+        (_wallBusy, _wallStop, _sceneNow, _sceneForLive, _sceneSaid) = (true, new(), "move", false, Tr("عم انقل الخلفيات…"));
         BuildWall();
         try
         {
             var (moved, error) = await Walls.Gather((n, of, p) => Dispatcher.BeginInvoke(() =>
             {
                 if (_sceneNow != "move") return;
-                if (_sceneSay != null) _sceneSay.Text = $"عم انقل {n} من {of}…";
+                if (_sceneSay != null) _sceneSay.Text = Tf($"عم انقل {n} من {of}…");
                 if (_sceneBar != null) _sceneBar.Value = (n - 1 + p) / of;
             }), _wallStop.Token);
-            _sceneSaid = (moved > 0 ? $"✓ انتقل {moved}. " : "") + (error ?? "");
+            _sceneSaid = (moved > 0 ? Tf($"✓ انتقل {moved}. ") : "") + (error ?? "");
         }
-        catch (Exception ex) { _sceneSaid = "ما زبط: " + ex.Message; }
+        catch (Exception ex) { _sceneSaid = Tr("ما زبط: ") + ex.Message; }
         finally { _wallBusy = false; _sceneNow = null; }
         if (NavWall.IsChecked == true) BuildWall();
     }
@@ -549,7 +549,7 @@ public partial class ControlPanel
         if (_sceneNow != null)
         {
             var row = new DockPanel { Margin = new Thickness(0, 0, 0, 14) };
-            var no = WallButton("إلغاء", () => _wallStop?.Cancel());
+            var no = WallButton(Tr("إلغاء"), () => _wallStop?.Cancel());
             no.Margin = new Thickness(0);
             DockPanel.SetDock(no, Dock.Right);
             row.Children.Add(no);
@@ -580,7 +580,7 @@ public partial class ControlPanel
         return _scenePictures[s.Id] = b;
     }
 
-    Task WallMake(Scene s) => WallDraw(s.Id, s.Name, (step, stop) => Walls.Make(s, _sceneLines, _sceneFps, step, stop));
+    Task WallMake(Scene s) => WallDraw(s.Id, Tr(s.Name), (step, stop) => Walls.Make(s, _sceneLines, _sceneFps, step, stop));
 
     async Task WallDraw(string id, string name, Func<Action<double>, CancellationToken, Task<(WallItem? Item, string? Error)>> make)
     {
@@ -589,7 +589,7 @@ public partial class ControlPanel
         _wallStop = new();
         _sceneNow = id;
         _sceneForLive = id == LiveArt.Scene.Id;
-        _sceneSaid = $"عم ارسم «{name}»…";
+        _sceneSaid = Tf($"عم ارسم «{name}»…");
         string key = WallKey; // where it goes, even if another screen is picked meanwhile
         BuildWall();
         var watch = Stopwatch.StartNew();
@@ -599,21 +599,21 @@ public partial class ControlPanel
             {
                 if (_sceneNow != id) return;
                 double left = p > 0.03 ? watch.Elapsed.TotalSeconds * (1 - p) / p : 0;
-                _sceneSaid = $"عم ارسم «{name}»… {p * 100:0}%" + (left <= 0 ? "" : left < 50 ? " · باقي أقل من دقيقة" : $" · باقي تقريباً {Math.Max(1, Math.Round(left / 60)):0} دقيقة");
+                _sceneSaid = Tf($"عم ارسم «{name}»… {p * 100:0}%") + (left <= 0 ? "" : left < 50 ? Tr(" · باقي أقل من دقيقة") : Tf($" · باقي تقريباً {Math.Max(1, Math.Round(left / 60)):0} دقيقة"));
                 if (_sceneSay != null) _sceneSay.Text = _sceneSaid;
                 if (_sceneBar != null) _sceneBar.Value = p;
             }), _wallStop.Token);
-            if (item == null) _sceneSaid = error ?? "ما زبط.";
+            if (item == null) _sceneSaid = error ?? Tr("ما زبط.");
             else
             {
-                _sceneSaid = $"✓ «{name}» صارت خلفيتك.";
+                _sceneSaid = Tf($"✓ «{name}» صارت خلفيتك.");
                 _wallSel = item.Id;
                 Wl.Screens[key] = item.Id;
                 Wl.On = true;
                 WallSave();
             }
         }
-        catch (Exception ex) { _sceneSaid = "ما زبط: " + ex.Message; }
+        catch (Exception ex) { _sceneSaid = Tr("ما زبط: ") + ex.Message; }
         _sceneNow = null;
         _wallBusy = false;
         _wallStop = null;
@@ -635,22 +635,22 @@ public partial class ControlPanel
     UIElement WallEditor(WallItem i)
     {
         var box = new StackPanel();
-        box.Children.Add(H2("إعدادات «" + i.Name + "»"));
-        box.Children.Add(WallDim($"{Dims(i.W, i.H)} · {Fps(i.Fps)}{(i.Fps > 0 ? " بالثانية · " + i.Codec + " · " + TimeSpan.FromSeconds(i.Seconds).ToString(i.Seconds >= 3600 ? @"h\:mm\:ss" : @"m\:ss") : "")}{(i.Hdr ? " · HDR" : "")}", -6, 12));
+        box.Children.Add(H2(Tf($"إعدادات «{Scenes.Shown(i.Name)}»")));
+        box.Children.Add(WallDim($"{Dims(i.W, i.H)} · {Fps(i.Fps)}{(i.Fps > 0 ? Tr(" بالثانية · ") + i.Codec + " · " + TimeSpan.FromSeconds(i.Seconds).ToString(i.Seconds >= 3600 ? @"h\:mm\:ss" : @"m\:ss") : "")}{(i.Hdr ? " · HDR" : "")}", -6, 12));
 
-        box.Children.Add(WallSegs("wallfit", new[] { (WallFit.Fill, "عبّي الشاشة"), (WallFit.Fit, "بيّنها كلها"), (WallFit.Stretch, "مدّها") }, i.Fit, v => { i.Fit = v; WallSave(); }));
+        box.Children.Add(WallSegs("wallfit", new[] { (WallFit.Fill, Tr("عبّي الشاشة")), (WallFit.Fit, Tr("بيّنها كلها")), (WallFit.Stretch, Tr("مدّها")) }, i.Fit, v => { i.Fit = v; WallSave(); }));
         var grid = new UniformGrid { Columns = 2, Margin = new Thickness(0, 16, 0, 0) };
         void Slide(string label, double min, double max, double step, double now, Func<double, string> text, Action<double> set, string? hint = null) =>
             grid.Children.Add(GpuSlider(label, min, max, step, now, text, v => { set(v); Walls.Apply(); }, hint));
-        string Signed(double v) => v == 0 ? "عادي" : $"{v:+0;-0}";
-        Slide("السطوع", -100, 100, 5, i.Brightness, Signed, v => i.Brightness = (int)v, "غمّقها شوي إذا الأيقونات مو مبينة");
-        Slide("التباين", -100, 100, 5, i.Contrast, Signed, v => i.Contrast = (int)v);
-        Slide("قوة الألوان", -100, 100, 5, i.Saturation, Signed, v => i.Saturation = (int)v);
-        if (i.Fps > 0) Slide("السرعة", 0.25, 2, 0.05, i.Speed, v => $"×{v:0.##}", v => i.Speed = Math.Round(v, 2));
-        if (i.Sound) Slide("صوتها", 0, 100, 5, i.Volume, v => $"{v:0}%", v => i.Volume = (int)v, Wl.Sound ? null : "الصوت مطفي للكل من تحت");
+        string Signed(double v) => v == 0 ? Tr("عادي") : $"{v:+0;-0}";
+        Slide(Tr("السطوع"), -100, 100, 5, i.Brightness, Signed, v => i.Brightness = (int)v, Tr("غمّقها شوي إذا الأيقونات مو مبينة"));
+        Slide(Tr("التباين"), -100, 100, 5, i.Contrast, Signed, v => i.Contrast = (int)v);
+        Slide(Tr("قوة الألوان"), -100, 100, 5, i.Saturation, Signed, v => i.Saturation = (int)v);
+        if (i.Fps > 0) Slide(Tr("السرعة"), 0.25, 2, 0.05, i.Speed, v => $"×{v:0.##}", v => i.Speed = Math.Round(v, 2));
+        if (i.Sound) Slide(Tr("صوتها"), 0, 100, 5, i.Volume, v => $"{v:0}%", v => i.Volume = (int)v, Wl.Sound ? null : Tr("الصوت مطفي للكل من تحت"));
         box.Children.Add(grid);
 
-        if (Wl.Items.Count > 1 && Wl.Every > 0) box.Children.Add(WallSwitch("خليها ضمن التبديل التلقائي", null, i.Turn, v => { i.Turn = v; WallSave(); }, 2));
+        if (Wl.Items.Count > 1 && Wl.Every > 0) box.Children.Add(WallSwitch(Tr("خليها ضمن التبديل التلقائي"), null, i.Turn, v => { i.Turn = v; WallSave(); }, 2));
 
         if (i.Fps > 0)
         {
@@ -659,13 +659,13 @@ public partial class ControlPanel
         }
         var row = new WrapPanel { Margin = new Thickness(0, 10, 0, -8) };
         if (i.Fps > 0)
-            row.Children.Add(WallButton(i.Cards.Count == 0 ? "افحص إذا كرتك بيلحّقها" : "افحص مرة تانية", async () =>
+            row.Children.Add(WallButton(i.Cards.Count == 0 ? Tr("افحص إذا كرتك بيلحّقها") : Tr("افحص مرة تانية"), async () =>
             {
                 if (_wallBusy) return;
                 _wallBusy = true;
-                WallSay("عم قيس على كروتك… ثانيتين.");
+                WallSay(Tr("عم قيس على كروتك… ثانيتين."));
                 try { string? e = await Walls.Measure(i); _wallSaid = e ?? ""; }
-                catch (Exception ex) { _wallSaid = "ما زبط: " + ex.Message; }
+                catch (Exception ex) { _wallSaid = Tr("ما زبط: ") + ex.Message; }
                 finally { _wallBusy = false; }
                 if (NavWall.IsChecked == true) BuildWall();
             }, "Btn", !_wallBusy));
@@ -677,12 +677,12 @@ public partial class ControlPanel
             foreach (double fps in new[] { Math.Max(60, big.Hz * 1.05), 60 })
             {
                 var p = WallConvert.Plan(info, big.Rect.Width, big.Rect.Height, fps);
-                if (seen.Add((p.W, p.H, p.Fps))) row.Children.Add(WallButton($"اعمل نسخة أخف ({p.H}p · {Math.Round(p.Fps)})", () => _ = WallLighter(i, fps), "Btn", !_wallBusy));
+                if (seen.Add((p.W, p.H, p.Fps))) row.Children.Add(WallButton(Tf($"اعمل نسخة أخف ({p.H}p · {Math.Round(p.Fps)})"), () => _ = WallLighter(i, fps), "Btn", !_wallBusy));
             }
         }
-        row.Children.Add(WallButton("رجّعها متل الأصل", () => { (i.Brightness, i.Contrast, i.Saturation, i.Speed, i.Fit, i.Volume) = (0, 0, 0, 1, WallFit.Fill, 100); WallSave(); BuildWall(); }));
-        row.Children.Add(WallButton("مكان الملف", () => { try { Process.Start("explorer.exe", $"/select,\"{i.File}\"")?.Dispose(); } catch (Exception) { } }));
-        row.Children.Add(WallButton("شيلها من القائمة", () => { Walls.Remove(i); _wallSel = null; WallSay(""); BuildWall(); }));
+        row.Children.Add(WallButton(Tr("رجّعها متل الأصل"), () => { (i.Brightness, i.Contrast, i.Saturation, i.Speed, i.Fit, i.Volume) = (0, 0, 0, 1, WallFit.Fill, 100); WallSave(); BuildWall(); }));
+        row.Children.Add(WallButton(Tr("مكان الملف"), () => { try { Process.Start("explorer.exe", $"/select,\"{i.File}\"")?.Dispose(); } catch (Exception) { } }));
+        row.Children.Add(WallButton(Tr("شيلها من القائمة"), () => { Walls.Remove(i); _wallSel = null; WallSay(""); BuildWall(); }));
         box.Children.Add(row);
         return box;
     }
@@ -692,15 +692,15 @@ public partial class ControlPanel
         if (_wallBusy) return;
         _wallBusy = true;
         _wallStop = new();
-        _wallSaid = "عم اعمل النسخة…";
+        _wallSaid = Tr("عم اعمل النسخة…");
         BuildWall();
         try
         {
-            var (copy, error) = await Walls.Lighter(i, fps, p => Dispatcher.BeginInvoke(() => WallSay($"عم اعمل النسخة… {p * 100:0}%")), _wallStop.Token);
-            _wallSaid = copy == null ? error ?? "ما زبط." : $"✓ جاهزة: «{copy.Name}». الأصل بمكانه، والنسخة بمكان حفظ الخلفيات.";
+            var (copy, error) = await Walls.Lighter(i, fps, p => Dispatcher.BeginInvoke(() => WallSay(Tf($"عم اعمل النسخة… {p * 100:0}%"))), _wallStop.Token);
+            _wallSaid = copy == null ? error ?? Tr("ما زبط.") : Tf($"✓ جاهزة: «{Scenes.Shown(copy.Name)}». الأصل بمكانه، والنسخة بمكان حفظ الخلفيات.");
             if (copy != null) _wallSel = copy.Id;
         }
-        catch (Exception ex) { _wallSaid = "ما زبط: " + ex.Message; }
+        catch (Exception ex) { _wallSaid = Tr("ما زبط: ") + ex.Message; }
         _wallBusy = false;
         _wallStop = null;
         if (NavWall.IsChecked == true) BuildWall();
@@ -714,24 +714,24 @@ public partial class ControlPanel
         var lines = i.Cards.OrderByDescending(c => c.Value).Select(c =>
         {
             bool small = Wl.Cards.FirstOrDefault(x => x.Name == c.Key)?.Integrated == true;
-            string who = c.Key + (small ? " (المدمج)" : "");
-            return c.Value >= i.Need * 1.5 ? $"✓ {who}: بيلحّقها براحته ({c.Value:0} إطار بالثانية، وهي بدها {i.Need:0})."
-                : c.Value >= i.Need * 1.05 ? $"✓ {who}: بيلحّقها، بس قريب من حدّه ({c.Value:0} من {i.Need:0})."
-                : $"✗ {who}: ما بيلحّقها ({c.Value:0} إطار، وهي بدها {i.Need:0}). بتطلع أبطأ من الأصل.";
+            string who = c.Key + (small ? Tr(" (المدمج)") : "");
+            return c.Value >= i.Need * 1.5 ? Tf($"✓ {who}: بيلحّقها براحته ({c.Value:0} إطار بالثانية، وهي بدها {i.Need:0}).")
+                : c.Value >= i.Need * 1.05 ? Tf($"✓ {who}: بيلحّقها، بس قريب من حدّه ({c.Value:0} من {i.Need:0}).")
+                : Tf($"✗ {who}: ما بيلحّقها ({c.Value:0} إطار، وهي بدها {i.Need:0}). بتطلع أبطأ من الأصل.");
         }).ToList();
-        if (i.Fps > hz * 1.05) lines.Add($"شاشتك {hz:0} هرتز، فبتشوف {hz:0} إطار من أصل {i.Fps:0}.");
+        if (i.Fps > hz * 1.05) lines.Add(Tf($"شاشتك {hz:0} هرتز، فبتشوف {hz:0} إطار من أصل {i.Fps:0}."));
         return string.Join("\n", lines);
     }
 
     // ---------- when it stops ----------
 
-    static readonly (WallDo, string)[] WallDos = { (WallDo.Keep, "خليها"), (WallDo.Mute, "اكتم الصوت"), (WallDo.Pause, "وقّفها"), (WallDo.Stop, "طفيها") };
+    static readonly (WallDo, string)[] WallDos = { (WallDo.Keep, Tr("خليها")), (WallDo.Mute, Tr("اكتم الصوت")), (WallDo.Pause, Tr("وقّفها")), (WallDo.Stop, Tr("طفيها")) };
 
     UIElement WallWhen(bool many)
     {
         var box = new StackPanel();
-        box.Children.Add(H2("إيمتى توقف"));
-        box.Children.Add(WallDim("«وقّفها» بتجمّدها على آخر صورة وبتسكّت صوتها. «طفيها» بتسكّرها كلها وبتفضّي ذاكرة الكرت والرام. بترجع لحالها لما يخلص السبب. البرنامج المصغّر ما بينحسب مفتوح.", -4, 10));
+        box.Children.Add(H2(Tr("إيمتى توقف")));
+        box.Children.Add(WallDim(Tr("«وقّفها» بتجمّدها على آخر صورة وبتسكّت صوتها. «طفيها» بتسكّرها كلها وبتفضّي ذاكرة الكرت والرام. بترجع لحالها لما يخلص السبب. البرنامج المصغّر ما بينحسب مفتوح."), -4, 10));
         void Row(string label, string group, WallDo now, Action<WallDo> set)
         {
             var d = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
@@ -741,35 +741,35 @@ public partial class ControlPanel
             d.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
             box.Children.Add(d);
         }
-        Row("لعبة شغّالة", "wgame", Wl.Game, v => Wl.Game = v);
-        Row("أي برنامج مفتوح", "wopen", Wl.Open, v => Wl.Open = v);
-        Row("برنامج ملء الشاشة", "wfull", Wl.Full, v => Wl.Full = v);
-        Row("النوافذ مغطيتها كلها", "wcov", Wl.Covered, v => Wl.Covered = v);
-        Row("في صوت من برنامج تاني", "wsnd", Wl.OtherSound, v => Wl.OtherSound = v);
-        Row("اللابتوب عالبطارية", "wbat", Wl.Battery, v => Wl.Battery = v);
-        if (many) box.Children.Add(WallSwitch("وقّف كل الشاشات سوا", "إذا تغطت وحدة منهن، بيوقفوا الكل.", Wl.Together, v => { Wl.Together = v; WallSave(); }, 4));
+        Row(Tr("لعبة شغّالة"), "wgame", Wl.Game, v => Wl.Game = v);
+        Row(Tr("أي برنامج مفتوح"), "wopen", Wl.Open, v => Wl.Open = v);
+        Row(Tr("برنامج ملء الشاشة"), "wfull", Wl.Full, v => Wl.Full = v);
+        Row(Tr("النوافذ مغطيتها كلها"), "wcov", Wl.Covered, v => Wl.Covered = v);
+        Row(Tr("في صوت من برنامج تاني"), "wsnd", Wl.OtherSound, v => Wl.OtherSound = v);
+        Row(Tr("اللابتوب عالبطارية"), "wbat", Wl.Battery, v => Wl.Battery = v);
+        if (many) box.Children.Add(WallSwitch(Tr("وقّف كل الشاشات سوا"), Tr("إذا تغطت وحدة منهن، بيوقفوا الكل."), Wl.Together, v => { Wl.Together = v; WallSave(); }, 4));
 
-        box.Children.Add(H2("برامج معينة", 16));
+        box.Children.Add(H2(Tr("برامج معينة"), 16));
         foreach (var r in Wl.Rules.ToList())
         {
             var d = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
             d.Children.Add(new TextBlock { Text = r.App, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Width = 150, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = r.App });
             string g = "wr" + Wl.Rules.IndexOf(r);
-            d.Children.Add(WallSegs(g + "w", new[] { (false, "لما يكون مفتوح"), (true, "لما يكون قدامي") }, r.Front, v => { r.Front = v; WallSave(); }));
+            d.Children.Add(WallSegs(g + "w", new[] { (false, Tr("لما يكون مفتوح")), (true, Tr("لما يكون قدامي")) }, r.Front, v => { r.Front = v; WallSave(); }));
             var what = WallSegs(g + "d", WallDos, r.Do, v => { r.Do = v; WallSave(); });
             what.Margin = new Thickness(8, 0, 8, 0);
             d.Children.Add(what);
-            var x = WallButton("شيل", () => { Wl.Rules.Remove(r); WallSave(); BuildWall(); });
+            var x = WallButton(Tr("شيل"), () => { Wl.Rules.Remove(r); WallSave(); BuildWall(); });
             x.Margin = new Thickness(0); x.Padding = new Thickness(10, 5, 10, 5);
             d.Children.Add(x);
             box.Children.Add(d);
         }
-        var add = WallButton(_wallAddRule ? "سكّر القائمة" : "ضيف برنامج", () => { _wallAddRule = !_wallAddRule; BuildWall(); });
+        var add = WallButton(_wallAddRule ? Tr("سكّر القائمة") : Tr("ضيف برنامج"), () => { _wallAddRule = !_wallAddRule; BuildWall(); });
         add.HorizontalAlignment = HorizontalAlignment.Left;
         box.Children.Add(add);
         if (_wallAddRule)
         {
-            box.Children.Add(WallDim("البرامج المفتوحة هلق:", 2, 6));
+            box.Children.Add(WallDim(Tr("البرامج المفتوحة هلق:"), 2, 6));
             var apps = new WrapPanel();
             foreach (var name in OpenApps().Where(a => Wl.Rules.All(r => !r.App.Equals(a, StringComparison.OrdinalIgnoreCase))))
                 apps.Children.Add(WallButton(name, () => { Wl.Rules.Add(new() { App = name }); _wallAddRule = false; WallSave(); BuildWall(); }));
@@ -792,11 +792,11 @@ public partial class ControlPanel
     UIElement WallSoundCard()
     {
         var box = new StackPanel();
-        box.Children.Add(H2("الصوت"));
-        box.Children.Add(WallSwitch("شغّل صوت الخلفية", "للفيديوهات اللي فيها صوت. إذا عندك أكتر من شاشة، بتسمع وحدة بس.", Wl.Sound, v => { Wl.Sound = v; WallSave(); BuildWall(); }, 0));
+        box.Children.Add(H2(Tr("الصوت")));
+        box.Children.Add(WallSwitch(Tr("شغّل صوت الخلفية"), Tr("للفيديوهات اللي فيها صوت. إذا عندك أكتر من شاشة، بتسمع وحدة بس."), Wl.Sound, v => { Wl.Sound = v; WallSave(); BuildWall(); }, 0));
         if (Wl.Sound)
         {
-            var s = GpuSlider("قوة الصوت", 0, 100, 5, Wl.Volume, v => $"{v:0}%", v => { Wl.Volume = (int)v; Walls.Apply(); }, null);
+            var s = GpuSlider(Tr("قوة الصوت"), 0, 100, 5, Wl.Volume, v => $"{v:0}%", v => { Wl.Volume = (int)v; Walls.Apply(); }, null);
             s.Width = 320; s.HorizontalAlignment = HorizontalAlignment.Left; s.Margin = new Thickness(0, 14, 0, 0);
             box.Children.Add(s);
         }
@@ -806,30 +806,30 @@ public partial class ControlPanel
     UIElement WallTurns()
     {
         var box = new StackPanel();
-        box.Children.Add(H2("التبديل التلقائي"));
-        box.Children.Add(WallSegs("wevery", new[] { (0, "مطفي"), (5, "كل 5 دقايق"), (15, "كل ربع ساعة"), (30, "كل نص ساعة"), (60, "كل ساعة"), (1440, "كل يوم") }, Wl.Every, v => { Wl.Every = v; WallSave(); BuildWall(); }, true));
-        box.Children.Add(WallSwitch("بدّلها كل ما يشتغل الجهاز", null, Wl.AtStart, v => { Wl.AtStart = v; WallSave(); }));
-        if (Wl.Every > 0 || Wl.AtStart) box.Children.Add(WallSwitch("بترتيب عشوائي", null, Wl.Shuffle, v => { Wl.Shuffle = v; WallSave(); }));
-        if (Wl.Every > 0) box.Children.Add(WallDim("الوقت بينحسب وهي شغّالة بس، مو وهي موقفة.", 8));
+        box.Children.Add(H2(Tr("التبديل التلقائي")));
+        box.Children.Add(WallSegs("wevery", new[] { (0, Tr("مطفي")), (5, Tr("كل 5 دقايق")), (15, Tr("كل ربع ساعة")), (30, Tr("كل نص ساعة")), (60, Tr("كل ساعة")), (1440, Tr("كل يوم")) }, Wl.Every, v => { Wl.Every = v; WallSave(); BuildWall(); }, true));
+        box.Children.Add(WallSwitch(Tr("بدّلها كل ما يشتغل الجهاز"), null, Wl.AtStart, v => { Wl.AtStart = v; WallSave(); }));
+        if (Wl.Every > 0 || Wl.AtStart) box.Children.Add(WallSwitch(Tr("بترتيب عشوائي"), null, Wl.Shuffle, v => { Wl.Shuffle = v; WallSave(); }));
+        if (Wl.Every > 0) box.Children.Add(WallDim(Tr("الوقت بينحسب وهي شغّالة بس، مو وهي موقفة."), 8));
         return box;
     }
 
     UIElement WallSpeed()
     {
         var box = new StackPanel();
-        box.Children.Add(H2("الأداء"));
-        box.Children.Add(new TextBlock { Text = "على أي كرت تشتغل:", Margin = new Thickness(0, 0, 0, 6) });
-        var cards = new List<(string, string)> { ("auto", "تلقائي") };
-        if (Wl.Cards.FirstOrDefault(c => c.Integrated) is { } small) cards.Add(("integrated", $"المدمج ({small.Name})"));
+        box.Children.Add(H2(Tr("الأداء")));
+        box.Children.Add(new TextBlock { Text = Tr("على أي كرت تشتغل:"), Margin = new Thickness(0, 0, 0, 6) });
+        var cards = new List<(string, string)> { ("auto", Tr("تلقائي")) };
+        if (Wl.Cards.FirstOrDefault(c => c.Integrated) is { } small) cards.Add(("integrated", Tf($"المدمج ({small.Name})")));
         cards.AddRange(Wl.Cards.Where(c => !c.Integrated).Select(c => (c.Name, c.Name)));
-        if (cards.All(c => c.Item1 != Wl.Card)) cards.Add((Wl.Card, Wl.Card == "integrated" ? "المدمج (مو موجود هلق)" : Wl.Card + " (مو موجود هلق)"));
+        if (cards.All(c => c.Item1 != Wl.Card)) cards.Add((Wl.Card, Wl.Card == "integrated" ? Tr("المدمج (مو موجود هلق)") : Wl.Card + Tr(" (مو موجود هلق)")));
         box.Children.Add(WallSegs("wcard", cards, Wl.Card, v => { Wl.Card = v; WallSave(); }, true));
-        box.Children.Add(WallDim("تلقائي: الكرت الموصولة عليه الشاشة، وإذا ما لحّق بيحوّل لحاله على التاني. على اللابتوب هاد بيكون المدمج، فالكرت الكبير بيضل نايم والبطارية بتطول.", 6, 14));
-        box.Children.Add(new TextBlock { Text = "أكتر شي كم إطار بالثانية:", Margin = new Thickness(0, 0, 0, 6) });
-        box.Children.Add(WallSegs("wlimit", new[] { (0, "قد الشاشة"), (120, "120"), (60, "60"), (30, "30") }, Wl.Limit is 0 or 30 or 60 or 120 ? Wl.Limit : 0, v => { Wl.Limit = v; WallSave(); }));
-        box.Children.Add(new TextBlock { Text = "دقة الرسم:", Margin = new Thickness(0, 14, 0, 6) });
-        box.Children.Add(WallSegs("wqual", new[] { (100, "كاملة"), (75, "75%"), (50, "نص") }, Wl.Quality is 100 or 75 or 50 ? Wl.Quality : 100, v => { Wl.Quality = v; WallSave(); }));
-        box.Children.Add(WallDim("الخلفية بتشتغل ببرنامج صغير منفصل. لما تفتح لعبة بيتسكّر كله، فما بيضل منها شي لا عالكرت ولا بالرام.", 14));
+        box.Children.Add(WallDim(Tr("تلقائي: الكرت الموصولة عليه الشاشة، وإذا ما لحّق بيحوّل لحاله على التاني. على اللابتوب هاد بيكون المدمج، فالكرت الكبير بيضل نايم والبطارية بتطول."), 6, 14));
+        box.Children.Add(new TextBlock { Text = Tr("أكتر شي كم إطار بالثانية:"), Margin = new Thickness(0, 0, 0, 6) });
+        box.Children.Add(WallSegs("wlimit", new[] { (0, Tr("قد الشاشة")), (120, "120"), (60, "60"), (30, "30") }, Wl.Limit is 0 or 30 or 60 or 120 ? Wl.Limit : 0, v => { Wl.Limit = v; WallSave(); }));
+        box.Children.Add(new TextBlock { Text = Tr("دقة الرسم:"), Margin = new Thickness(0, 14, 0, 6) });
+        box.Children.Add(WallSegs("wqual", new[] { (100, Tr("كاملة")), (75, "75%"), (50, Tr("نص")) }, Wl.Quality is 100 or 75 or 50 ? Wl.Quality : 100, v => { Wl.Quality = v; WallSave(); }));
+        box.Children.Add(WallDim(Tr("الخلفية بتشتغل ببرنامج صغير منفصل. لما تفتح لعبة بيتسكّر كله، فما بيضل منها شي لا عالكرت ولا بالرام."), 14));
         return box;
     }
 
@@ -865,7 +865,7 @@ public partial class ControlPanel
             Dispatcher.BeginInvoke(async () =>
             {
                 if (NavWall.IsChecked != true) return;
-                await WallImport((await Task.Run(() => Wallpapers.Expand(files))).Select(f => (f, (string?)null)).ToList(), "ما لقيت فيديو ولا صورة بيلي رميته.");
+                await WallImport((await Task.Run(() => Wallpapers.Expand(files))).Select(f => (f, (string?)null)).ToList(), Tr("ما لقيت فيديو ولا صورة بيلي رميته."));
             });
             return 0;
         });

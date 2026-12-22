@@ -28,7 +28,7 @@ public static class SpeedTest
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
 
         // Ping: time to first byte of an empty response (first one warms up the connection).
-        progress.Report("عم نقيس البينغ…");
+        progress.Report(Tr("عم نقيس البينغ…"));
         var pings = new List<double>();
         for (int i = 0; i < 11; i++)
         {
@@ -42,7 +42,7 @@ public static class SpeedTest
         for (int i = 1; i < pings.Count; i++) jitter += Math.Abs(pings[i] - pings[i - 1]);
         jitter /= Math.Max(1, pings.Count - 1);
 
-        progress.Report("عم نقيس سرعة التنزيل…");
+        progress.Report(Tr("عم نقيس سرعة التنزيل…"));
         double down = await Measure(TimeSpan.FromSeconds(8), 6, async (token, add) =>
         {
             using var resp = await http.GetAsync(Base + "__down?bytes=25000000", HttpCompletionOption.ResponseHeadersRead, token);
@@ -52,7 +52,7 @@ public static class SpeedTest
             while ((n = await s.ReadAsync(buf, token)) > 0) add(n);
         }, ct);
 
-        progress.Report("عم نقيس سرعة الرفع…");
+        progress.Report(Tr("عم نقيس سرعة الرفع…"));
         var payload = new byte[4 * 1024 * 1024];
         Random.Shared.NextBytes(payload);
         double up = await Measure(TimeSpan.FromSeconds(6), 4, async (token, add) =>

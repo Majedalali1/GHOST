@@ -91,18 +91,18 @@ public static class Backup
         try
         {
             using var zip = ZipFile.OpenRead(file);
-            if (Parse(zip, About) is not JsonObject about || (string?)about["App"] != "GameHUD") return (null, "هالملف مو نسخة احتياطية من GameHUD.");
-            if ((int)about["Format"]! > Format) return (null, "هالنسخة معمولة بإصدار أجدد من GameHUD. حدّث البرنامج أول.");
-            if (Parse(zip, Settings_) is not JsonObject settings || settings.Deserialize<Settings>() == null) return (null, "الإعدادات اللي بالملف خربانة.");
+            if (Parse(zip, About) is not JsonObject about || (string?)about["App"] != "GameHUD") return (null, Tr("هالملف مو نسخة احتياطية من GameHUD."));
+            if ((int)about["Format"]! > Format) return (null, Tr("هالنسخة معمولة بإصدار أجدد من GameHUD. حدّث البرنامج أول."));
+            if (Parse(zip, Settings_) is not JsonObject settings || settings.Deserialize<Settings>() == null) return (null, Tr("الإعدادات اللي بالملف خربانة."));
             foreach (var name in History)
-                if (zip.GetEntry(name) != null && Parse(zip, name) is not JsonArray) return (null, $"الملف خربان ({name}).");
+                if (zip.GetEntry(name) != null && Parse(zip, name) is not JsonArray) return (null, Tf($"الملف خربان ({name})."));
             foreach (var e in zip.Entries) Read(e);
             return (new((DateTime)about["When"]!, (string?)about["Version"] ?? "", (string?)about["Board"] ?? "", (string?)about["Gpu"] ?? "",
                 (int?)about["Chats"] ?? 0, (int?)about["Plays"] ?? 0, (int?)about["Themes"] ?? 0), null);
         }
-        catch (FileNotFoundException) { return (null, "الملف مو موجود."); }
-        catch (UnauthorizedAccessException) { return (null, "ما قدرت أقرأ الملف."); }
-        catch (Exception) { return (null, "الملف خربان أو ناقص، أو مو نسخة احتياطية."); }
+        catch (FileNotFoundException) { return (null, Tr("الملف مو موجود.")); }
+        catch (UnauthorizedAccessException) { return (null, Tr("ما قدرت أقرأ الملف.")); }
+        catch (Exception) { return (null, Tr("الملف خربان أو ناقص، أو مو نسخة احتياطية.")); }
     }
 
     static JsonNode? Parse(ZipArchive zip, string name) => zip.GetEntry(name) is { } e ? JsonNode.Parse(Read(e)) : null;
@@ -151,11 +151,11 @@ public static class Backup
         if (!File.Exists(file) || !File.Exists(note)) return null;
         try
         {
-            if (Check(file).Error is { } error) return "ما رجّعت شي: " + error;
+            if (Check(file).Error is { } error) return Tr("ما رجّعت شي: ") + error;
             bool same = (bool?)JsonNode.Parse(File.ReadAllText(note))?["SameHardware"] ?? false;
             return Apply(file, dir, same);
         }
-        catch (Exception ex) { return "ما كملت الترجيع: " + ex.Message + " إعداداتك متل ما كانت."; }
+        catch (Exception ex) { return Tr("ما كملت الترجيع: ") + ex.Message + Tr(" إعداداتك متل ما كانت."); }
         finally
         {
             // Once, whatever came of it: never again at every start.
@@ -204,10 +204,10 @@ public static class Backup
         if (now.Deserialize<Settings>() == null) throw new InvalidDataException("settings");
         Write(mineFile, now.ToJsonString(Json));
 
-        var said = new List<string> { "✓ رجعت إعداداتك." };
-        if (turns > 0) said.Add($"انضاف {turns} رسالة من محادثات المساعد.");
-        if (added > 0) said.Add($"انضاف {added} من سجل اللعب.");
-        if (skipped) said.Add("إعدادات الكرت والمراوح ما رجّعتها، لأن القطع مو نفسها.");
+        var said = new List<string> { Tr("✓ رجعت إعداداتك.") };
+        if (turns > 0) said.Add(Tf($"انضاف {turns} رسالة من محادثات المساعد."));
+        if (added > 0) said.Add(Tf($"انضاف {added} من سجل اللعب."));
+        if (skipped) said.Add(Tr("إعدادات الكرت والمراوح ما رجّعتها، لأن القطع مو نفسها."));
         return string.Join(" ", said);
     }
 

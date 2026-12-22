@@ -34,7 +34,7 @@ public static class GameAssistant
 
     static GameAssistant()
     {
-        Wiki.DefaultRequestHeaders.UserAgent.ParseAdd("GameHUD/2.2 (game helper)");
+        Wiki.DefaultRequestHeaders.UserAgent.ParseAdd("GameHUD/2.3 (game helper)");
     }
 
     // ---------- the key, kept encrypted for this Windows user ----------
@@ -163,11 +163,18 @@ public static class GameAssistant
         _ => "اشرح باختصار ووضوح ما الذي يجب فعله، بخطوات قليلة.",
     };
 
+    static string Speak => Code switch
+    {
+        English => "Answer in plain English only, including the short names after MARK, whatever language these instructions are in.",
+        Formal => "جاوب بالعربية الفصحى البسيطة، بلا أي لهجة، وأسماء الأشياء داخل اللعبة اكتبها كما هي بالإنجليزي.",
+        _ => "جاوب بالعربي البسيط (لهجة شامية خفيفة مقبولة)، وأسماء الأشياء داخل اللعبة اكتبها كما هي بالإنجليزي.",
+    };
+
     static string SystemPrompt(string game, string spoiler, bool searched, bool image, bool history) =>
         $"""
         أنت مساعد ألعاب فيديو داخل برنامج GameHUD. اللاعب يلعب الآن: «{game}».
         معك لقطة شاشة من اللعبة وسؤال اللاعب. اعتمد على ما تراه في الصورة وعلى معرفتك باللعبة.
-        جاوب بالعربي البسيط (لهجة شامية خفيفة مقبولة)، وأسماء الأشياء داخل اللعبة اكتبها كما هي بالإنجليزي.
+        {Speak}
         {SpoilerRule(spoiler)}
         خلي الجواب قصير ويناسب شخص بنص اللعب: أسطر قصيرة، ونقاط إذا لزم. لا تكتب مقدمات ولا خاتمة.
         إذا ما كنت متأكد لا تخترع؛ قل إنك مو متأكد.
@@ -201,7 +208,7 @@ public static class GameAssistant
     public static async Task<string> Ask(Settings s, string game, string exeName, List<AiTurn> chat, string spoiler,
         Action<string> onText, Action<string> onStatus, CancellationToken ct)
     {
-        string key = Key(s) ?? throw new InvalidOperationException("ما في مفتاح جيميناي. حطه من الإعدادات ← المساعد.");
+        string key = Key(s) ?? throw new InvalidOperationException(Tr("ما في مفتاح جيميناي. حطه من الإعدادات ← المساعد."));
 
         string question = chat.LastOrDefault(t => t.User)?.Text ?? "";
         chat = Prepare(chat);
@@ -231,10 +238,10 @@ public static class GameAssistant
         }
 
         string query = answer.Trim().Split('\n')[0]["SEARCH:".Length..].Trim();
-        onStatus($"🔎 عم دوّر بويكي اللعبة: {query}");
+        onStatus(Tf($"🔎 عم دوّر بويكي اللعبة: {query}"));
         string? wiki = null;
         try { wiki = await LookUp(s, game, exeName, query, ct); } catch (OperationCanceledException) { throw; } catch { }
-        onStatus(wiki != null ? "📖 لقيت بالويكي، عم يكتب الجواب…" : "ما لقيت شي بالويكي، رح يجاوب من معرفته…");
+        onStatus(wiki != null ? Tr("📖 لقيت بالويكي، عم يكتب الجواب…") : Tr("ما لقيت شي بالويكي، رح يجاوب من معرفته…"));
 
         var withWiki = new List<AiTurn>(chat)
         {
@@ -247,7 +254,7 @@ public static class GameAssistant
     }
 
     /// <summary>Questions worth a look in the wiki: bosses, puzzles, items, secrets, or asking for it.</summary>
-    static readonly Regex WikiWords = new(@"بوس|زعيم|boss|[أا]?لغ[اأ]?ز|[أا]حجي[ةه]|puzzle|ضعف|weak|غرض|[أا]غراض|سلاح|[أا]سلح[ةه]|item|weapon|build|بيلد|كنز|\b(ال)?سر\b|[أا]سرار|secret|نهاي[ةه]|ending|ويكي|wiki|دو+ّ?ر|[إا]بحث|search", RegexOptions.IgnoreCase);
+    static readonly Regex WikiWords = new(@"بوس|زعيم|boss|[أا]?لغ[اأ]?ز|[أا]حجي[ةه]|puzzle|ضعف|weak|غرض|[أا]غراض|سلاح|[أا]سلح[ةه]|item|weapon|build|بيلد|كنز|\b(ال)?سر\b|[أا]سرار|secret|نهاي[ةه]|ending|treasure|collectible|ويكي|wiki|دو+ّ?ر|[إا]بحث|search", RegexOptions.IgnoreCase);
 
     const int MaxHistory = 60000, MaxImages = 3;
 
@@ -315,10 +322,10 @@ public static class GameAssistant
     /// <summary>Just checks the key and the model with a tiny text request.</summary>
     public static async Task<string> Test(Settings s, CancellationToken ct)
     {
-        string key = Key(s) ?? throw new InvalidOperationException("ما في مفتاح.");
+        string key = Key(s) ?? throw new InvalidOperationException(Tr("ما في مفتاح."));
         var chat = new List<AiTurn> { new() { User = true, Text = "قل «تمام» فقط." } };
         string a = await Generate(s, key, "جاوب بكلمة واحدة.", chat, _ => { }, _ => { }, ct);
-        return $"✓ شغّال ({ModelInUse ?? s.AiModel}): {a.Trim()}";
+        return Tf($"✓ شغّال ({ModelInUse ?? s.AiModel}): {a.Trim()}");
     }
 
     /// <summary>The model that answered last (after any fallback).</summary>
@@ -444,7 +451,7 @@ public static class GameAssistant
                     Trace?.Invoke($"  {model} failed: {e.Status} {Short(e.Message)}");
                     if (winner == model)
                     {
-                        if (startedOver) throw new InvalidOperationException("انقطع الجواب بالنص. " + Friendly(e));
+                        if (startedOver) throw new InvalidOperationException(Tr("انقطع الجواب بالنص. ") + Friendly(e));
                         // Broke off halfway: once, begin again with another model instead of leaving half an answer.
                         startedOver = true;
                         lock (gate)
@@ -459,7 +466,7 @@ public static class GameAssistant
                             winner = null;
                             onText(StartOver);
                         }
-                        onStatus("انقطع الجواب، عم يعيده من موديل تاني…");
+                        onStatus(Tr("انقطع الجواب، عم يعيده من موديل تاني…"));
                     }
                     if (winner != null) continue;
                     if (e.Status == 404) last ??= e;
@@ -467,7 +474,7 @@ public static class GameAssistant
                     {
                         last = e;
                         _resting[model] = DateTime.UtcNow.AddMinutes(10);
-                        if (queue.Count > 0 && !auto) onStatus("اللي اخترته مشغول، عم جرّب غيره…");
+                        if (queue.Count > 0 && !auto) onStatus(Tr("اللي اخترته مشغول، عم جرّب غيره…"));
                     }
                     else throw new InvalidOperationException(Friendly(e));
                     if (queue.Count > 0) Start();
@@ -475,7 +482,7 @@ public static class GameAssistant
                 catch (Exception e) when (e is HttpRequestException or IOException)
                 {
                     if (winner != null && winner != model) continue;
-                    throw new InvalidOperationException("انقطع الاتصال مع Google. تأكد من النت وجرّب كمان مرة.");
+                    throw new InvalidOperationException(Tr("انقطع الاتصال مع Google. تأكد من النت وجرّب كمان مرة."));
                 }
             }
         }
@@ -487,7 +494,7 @@ public static class GameAssistant
                 _ = task.ContinueWith(t => { _ = t.Exception; r.Cts.Dispose(); }, TaskScheduler.Default);
             }
         }
-        if (last == null || last.Status != 404) throw new InvalidOperationException(last == null ? "ما وصل جواب." : Friendly(last));
+        if (last == null || last.Status != 404) throw new InvalidOperationException(last == null ? Tr("ما وصل جواب.") : Friendly(last));
         // generateContent didn't know any model: try the newer Interactions endpoint once.
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(TimeSpan.FromSeconds(40));
@@ -513,13 +520,13 @@ public static class GameAssistant
     static string Friendly(GeminiError e) => e.Status switch
     {
         400 when e.Message.Contains("API_KEY", StringComparison.OrdinalIgnoreCase) || e.Message.Contains("API key", StringComparison.OrdinalIgnoreCase)
-            => "المفتاح غلط أو انمسح. اعمل واحد جديد من aistudio.google.com وحطه بالإعدادات.",
-        401 or 403 => "جيميناي رفض المفتاح (ما إله صلاحية أو المنطقة مو مدعومة): " + Short(e.Message),
-        429 => "خلص الحد المجاني لهلق. استنى شوي (أو لبكرا) وجرّب، أو اختار موديل تاني بالإعدادات.",
-        404 => "الموديل مو موجود: " + Short(e.Message),
-        TimedOut => "جيميناي ما عم يرد هلق (جرّبت كذا موديل). جرّب كمان شوي.",
-        >= 500 => "سيرفرات جيميناي معلّقة هلق، جرّب كمان شوي.",
-        _ => $"جيميناي رجّع خطأ {e.Status}: " + Short(e.Message),
+            => Tr("المفتاح غلط أو انمسح. اعمل واحد جديد من aistudio.google.com وحطه بالإعدادات."),
+        401 or 403 => Tr("جيميناي رفض المفتاح (ما إله صلاحية أو المنطقة مو مدعومة): ") + Short(e.Message),
+        429 => Tr("خلص الحد المجاني لهلق. استنى شوي (أو لبكرا) وجرّب، أو اختار موديل تاني بالإعدادات."),
+        404 => Tr("الموديل مو موجود: ") + Short(e.Message),
+        TimedOut => Tr("جيميناي ما عم يرد هلق (جرّبت كذا موديل). جرّب كمان شوي."),
+        >= 500 => Tr("سيرفرات جيميناي معلّقة هلق، جرّب كمان شوي."),
+        _ => Tf($"جيميناي رجّع خطأ {e.Status}: ") + Short(e.Message),
     };
 
     static string Short(string m) => m.Length > 200 ? m[..200] + "…" : m;
@@ -581,7 +588,7 @@ public static class GameAssistant
             try { node = JsonNode.Parse(line[5..].Trim()); } catch { continue; }
             if (node?["error"] is JsonNode err) throw new GeminiError(err["code"]?.GetValue<int>() ?? 500, err["message"]?.GetValue<string>() ?? "");
             if (node?["promptFeedback"]?["blockReason"] is JsonNode block && all.Length == 0)
-                throw new GeminiError(400, "جيميناي رفض يجاوب على هالسؤال (" + block + ")");
+                throw new GeminiError(400, Tr("جيميناي رفض يجاوب على هالسؤال (") + block + ")");
             var parts = node?["candidates"]?[0]?["content"]?["parts"] as JsonArray;
             if (parts == null) continue;
             foreach (var p in parts)
@@ -614,7 +621,7 @@ public static class GameAssistant
         var sb = new StringBuilder();
         foreach (var arr in new[] { root?["outputs"], root?["steps"], root?["output"] })
             if (arr is JsonArray a) CollectText(a, sb);
-        return sb.Length > 0 ? sb.ToString() : throw new GeminiError(500, "جواب فاضي");
+        return sb.Length > 0 ? sb.ToString() : throw new GeminiError(500, Tr("جواب فاضي"));
     }
 
     static void CollectText(JsonNode? n, StringBuilder sb)

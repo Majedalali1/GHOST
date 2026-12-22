@@ -13,7 +13,7 @@ public static class PrayerTimes
     // Daraa sits ~435 m up, so the sun clears the horizon a little earlier and sets a little later.
     static readonly double RiseSetAngle = 0.833 + 0.0347 * Math.Sqrt(435);
 
-    public static readonly string[] Names = { "الفجر", "الشروق", "الظهر", "العصر", "المغرب", "العشاء" };
+    public static readonly string[] Names = { Tr("الفجر"), Tr("الشروق"), Tr("الظهر"), Tr("العصر"), Tr("المغرب"), Tr("العشاء") };
     /// <summary>The five prayers (index 1 is sunrise, not a prayer).</summary>
     public static readonly int[] Prayers = { 0, 2, 3, 4, 5 };
 

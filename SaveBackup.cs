@@ -151,7 +151,7 @@ public static class SaveBackups
     /// <summary>Zips the save folder. Returns the zip's path.</summary>
     public static string Backup(SaveTarget t, string why)
     {
-        if (!Directory.Exists(t.Folder)) throw new DirectoryNotFoundException("مجلد الحفظ مو موجود");
+        if (!Directory.Exists(t.Folder)) throw new DirectoryNotFoundException(Tr("مجلد الحفظ مو موجود"));
         string dir = GameDir(t.Game);
         Directory.CreateDirectory(dir);
         string zip = Path.Combine(dir, $"{DateTime.Now:yyyy-MM-dd_HHmmss} {why}.zip".Replace("  ", " "));
@@ -187,9 +187,9 @@ public static class SaveBackups
     /// </summary>
     public static void Restore(SaveTarget t, string zip)
     {
-        if (!File.Exists(zip)) throw new FileNotFoundException("النسخة مو موجودة");
+        if (!File.Exists(zip)) throw new FileNotFoundException(Tr("النسخة مو موجودة"));
         Directory.CreateDirectory(t.Folder);
-        if (SaveFiles(t.Folder).Any()) Backup(t, "قبل الاسترجاع");
+        if (SaveFiles(t.Folder).Any()) Backup(t, Tr("قبل الاسترجاع"));
         foreach (var f in SaveFiles(t.Folder).ToList()) File.Delete(f);
         ZipFile.ExtractToDirectory(zip, t.Folder, true);
         t.Size = DirSize(t.Folder);
