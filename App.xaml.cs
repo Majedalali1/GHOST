@@ -584,14 +584,24 @@ public partial class App : Application, IHudHost
                 var log = new StringBuilder($"current {Updater.Current}" + Environment.NewLine);
                 try
                 {
+                    if (ut + 3 < e.Args.Length) // a file from any address, to see a broken download go on
+                    {
+                        string got = Path.Combine(e.Args[ut + 1], "fetched.bin");
+                        log.AppendLine("fetched, breaks: " + await Updater.Fetch(e.Args[ut + 2], long.Parse(e.Args[ut + 3]), got, new Progress<double>()));
+                        log.AppendLine("sha256 " + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(got))).ToLowerInvariant());
+                        return;
+                    }
                     var r = await Updater.Check(evenIfNotNewer: true);
                     log.AppendLine(r == null ? "no exe in latest release" : $"latest {r.Tag} size {r.Size} sha256 {r.Sha256 ?? "(none)"} {r.AssetUrl}");
                     log.AppendLine("newer than this copy: " + (await Updater.Check() != null));
                     if (r != null) log.AppendLine("download+verify: " + (await Updater.Install(r, new Progress<double>(), downloadOnly: true) ?? "OK"));
                 }
                 catch (Exception ex) { log.AppendLine("error: " + ex.Message); }
-                File.WriteAllText(outFile, log.ToString());
-                await Dispatcher.InvokeAsync(ExitApp);
+                finally
+                {
+                    File.WriteAllText(outFile, log.ToString());
+                    await Dispatcher.InvokeAsync(ExitApp);
+                }
             });
             return;
         }

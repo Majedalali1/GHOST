@@ -92,6 +92,42 @@ public static class Updater
 
     static Version Normalize(Version v) => new(v.Major, v.Minor, Math.Max(0, v.Build), Math.Max(0, v.Revision));
 
+    /// <summary>Downloads a file. When the line breaks it goes on from where it stopped, and gives up only after a few breaks in a row that brought nothing.</summary>
+    internal static async Task<int> Fetch(string url, long size, string file, IProgress<double> progress)
+    {
+        using var http = NewClient();
+        await using var dst = File.Create(file);
+        var buf = new byte[128 * 1024];
+        int breaks = 0;
+        for (int empty = 0; ;)
+        {
+            long before = dst.Position;
+            try
+            {
+                using var ask = new HttpRequestMessage(HttpMethod.Get, url);
+                if (before > 0) ask.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(before, null);
+                using var resp = await http.SendAsync(ask, HttpCompletionOption.ResponseHeadersRead);
+                resp.EnsureSuccessStatusCode();
+                if (before > 0 && resp.StatusCode != System.Net.HttpStatusCode.PartialContent) { dst.SetLength(0); before = 0; } // sent whole again
+                await using var src = await resp.Content.ReadAsStreamAsync();
+                while (true)
+                {
+                    using var quiet = new CancellationTokenSource(TimeSpan.FromSeconds(45)); // a line that went silent is a broken one
+                    int n = await src.ReadAsync(buf, quiet.Token);
+                    if (n == 0) break;
+                    await dst.WriteAsync(buf.AsMemory(0, n));
+                    progress.Report(size > 0 ? (double)dst.Position / size : 0);
+                }
+                if (size <= 0 || dst.Position >= size) return breaks;
+            }
+            catch (Exception ex) when (empty < 5 && (ex is IOException or OperationCanceledException || ex is HttpRequestException { StatusCode: null or >= System.Net.HttpStatusCode.InternalServerError })) { }
+            breaks++;
+            empty = dst.Position > before ? 0 : empty + 1;
+            if (empty > 5) return breaks; // the size check says the rest
+            await Task.Delay(TimeSpan.FromSeconds(1 + 2 * empty));
+        }
+    }
+
     /// <summary>Downloads, verifies and installs the update, then starts the new version. Returns an error, or null on success.</summary>
     public static async Task<string?> Install(ReleaseInfo r, IProgress<double> progress, bool downloadOnly = false)
     {
@@ -101,22 +137,7 @@ public static class Updater
         Directory.CreateDirectory(dir);
         string tmp = Path.Combine(dir, "GameHUD.exe");
 
-        using (var http = NewClient())
-        using (var resp = await http.GetAsync(r.AssetUrl, HttpCompletionOption.ResponseHeadersRead))
-        {
-            resp.EnsureSuccessStatusCode();
-            await using var src = await resp.Content.ReadAsStreamAsync();
-            await using var dst = File.Create(tmp);
-            var buf = new byte[128 * 1024];
-            long done = 0;
-            int n;
-            while ((n = await src.ReadAsync(buf)) > 0)
-            {
-                await dst.WriteAsync(buf.AsMemory(0, n));
-                done += n;
-                progress.Report(r.Size > 0 ? (double)done / r.Size : 0);
-            }
-        }
+        await Fetch(r.AssetUrl, r.Size, tmp, progress);
 
         // Make sure we got exactly what was published.
         if (new FileInfo(tmp).Length != r.Size) return Tr("الملف ما نزل كامل، جرّب كمان مرة.");
