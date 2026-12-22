@@ -34,7 +34,7 @@ public static class GameAssistant
 
     static GameAssistant()
     {
-        Wiki.DefaultRequestHeaders.UserAgent.ParseAdd("GameHUD/2.1 (game helper)");
+        Wiki.DefaultRequestHeaders.UserAgent.ParseAdd("GameHUD/2.2 (game helper)");
     }
 
     // ---------- the key, kept encrypted for this Windows user ----------

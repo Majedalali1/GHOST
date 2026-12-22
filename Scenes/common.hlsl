@@ -6,9 +6,12 @@
 // and read with early(which, p).
 cbuffer Numbers : register(b0) { float2 Res; float2 Texel; float Phase; float Seconds; float Frame; float Samples; float Gain; float Wide; float PicWide; float Lod; float4 Fx0, Fx1, Fx2, Fx3, Fx4; };
 
+static int Look; static float2 Spot; // which look at which pixel this is
+
 Texture2D A : register(t0);
 Texture2D B : register(t1);
 SamplerState Soft : register(s0);
+SamplerState Round : register(s1); // goes on from the other side
 static const float Margin = 1.1;
 float3 early(int which, float2 p) { p = float2(p.x / Wide, -p.y) / Margin * 0.5 + 0.5; return which == 0 ? A.SampleLevel(Soft, p, 0).rgb : B.SampleLevel(Soft, p, 0).rgb; }
 

@@ -9,7 +9,8 @@ float4 draw(float4 at : SV_Position) : SV_Target
     int n = (int)Samples;
     [loop] for (int i = 0; i < n; i++)
     {
-        float2 q = at.xy + (n == 1 ? 0 : n == 2 ? (i ? 0.25 : -0.25) : Spots[i]);
+        float2 q = at.xy + (n == 1 ? 0 : n == 2 ? (i ? 0.25 : -0.25) : n > 4 ? frac(0.5 + (i + 1) * float2(0.7548777, 0.5698403)) - 0.5 : Spots[i]);
+        Look = i; Spot = at.xy;
         float3 c = max(0, scene(float2(2 * q.x - Res.x, Res.y - 2 * q.y) / Res.y, frac(Phase + Frame * 0.5 * i / n)));
         float w = 1 / (1 + max(c.r, max(c.g, c.b)));   // so that one very bright look doesn't leave a jagged edge
         sum += c * w;

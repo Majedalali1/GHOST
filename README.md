@@ -31,6 +31,15 @@
 - **الشكل:** طولي أو عرضي، ألوان قابلة للتعديل وثيمات جاهزة (نيون، أحمر غيمنغ، ماتريكس، ذهبي…).
 - بيكتشف اللعبة لحاله وبيطلع وقت تلعب بس (أو دايماً، أو مطفي).
 
+#### الجديد بنسخة 2.2
+- **خلفيات متحركة**: فيديو أو GIF أو صورة لحد 8K و240 إطار، لكل شاشة لحالها. بتتجمد بس تفتح أي برنامج، وبتوقف كلياً وقت اللعب، فما بتاخد شي من أداء اللعبة.
+- **15 خلفية جاهزة** مرسومة 3D على كرتك، من 720p لـ 4K ومن 60 لـ 240 إطار: مدينة فوق الغيوم، غابة، محيط، عاصفة، شارع مطر، شفق، وغيرهم. بترسمها مرة وبتضل عندك فيديو.
+- **حرّك صورتك**: حط أي صورة، وبيلاقي لحاله السما والنار والشجر وبيحركهم.
+- **ألوان البرنامج على كيفك**: دائرة ألوان وثيمات جاهزة، ورمز بتبعته لصاحبك ليصير عنده نفس الشكل.
+- **ترحيب باللعبة**: بس تفتح لعبة بينزل من فوق شريط باسمها وصورتها وبألوانها. ما بياخد الماوس ولا الكيبورد، وفيك تطفيه.
+- **المساعد**: بتختار الموديل، وبيرسم دواير على الصورة ليدلّك وين، ومحادثاتك بتنحفظ لكل لعبة وما بتنحذف إلا إذا حذفتها انت.
+- **نسخة احتياطية من كل إعداداتك** بملف واحد، وبترجّعها بكبسة.
+
 #### الجديد بنسخة 2.1
 - **مساعد اللعب (جيميناي، مجاني)**: اكبس Ctrl+Shift+A وانت عم تلعب، بياخد صورة للعبة وبيطلعلك شات على جنب الشاشة بيشرحلك اللغز، نقطة ضعف البوس، أو وين تروح. بيدوّر بويكي اللعبة لحاله إذا احتاج، وفيك تختار تلميح أو شرح أو الحل كامل. كل واحد بيحط مفتاحه المجاني من AI Studio. ما بيشتغل شي بالخلفية.
 
@@ -105,6 +114,15 @@
 - **RAM/VRAM app manager:** see which apps use memory and close them right from the panel.
 - **Looks:** vertical or horizontal layout, custom colors and presets.
 - Auto-detects games and shows only while you play (or always, or off).
+
+#### New in 2.2
+- **Live wallpapers**: video, GIF or picture, up to 8K and 240 fps, per screen. They freeze while any program is open and stop completely during a game, so games lose nothing.
+- **15 ready-made wallpapers** drawn in 3D on your own card, 720p to 4K and 60 to 240 fps: a city above the clouds, a forest, an ocean, a storm, a rainy street, northern lights and more. Drawn once, then kept as a video.
+- **Bring your picture to life**: drop any picture in; it finds the sky, fire and plants by itself and moves them.
+- **Your own colours**: a colour wheel, ready themes, and a code that gives a friend the same look.
+- **Game welcome**: when a game starts, a panel with its name, cover and colours drops in from the top. It never takes the mouse or keyboard, and can be switched off.
+- **Assistant**: pick the model, circles on the screenshot show you where, and chats are kept per game until you delete them yourself.
+- **One-file backup** of all your settings, restored in one click.
 
 #### New in 2.1
 - **Game assistant (Gemini, free)**: press Ctrl+Shift+A in a game; it takes a screenshot of the game and opens a chat on the side of the screen that explains the puzzle, the boss's weak points, or where to go. It looks things up in the game's Fandom wiki when it needs to, and you choose hint / explain / full solution. Everyone uses their own free AI Studio key. Nothing runs in the background.
@@ -187,6 +205,7 @@ For UI work without UAC (no CPU temps / FPS), build with `-p:NoAdmin=true`; `Gam
 - [Microsoft.Diagnostics.Tracing.TraceEvent](https://github.com/microsoft/perfview) — MIT
 - [PawnIO](https://pawnio.eu) — CPU sensor driver (installed separately)
 - [QRCoder](https://github.com/codebude/QRCoder) — MIT
+- The wallpaper "City above the clouds" is drawn from scratch by GameHUD's own code, after the look of a clip shared by @toggleops
 - Speed test uses Cloudflare's public endpoints (speed.cloudflare.com)
 - Remote phone link uses [cloudflared](https://github.com/cloudflare/cloudflared) (Apache-2.0), downloaded from Cloudflare's GitHub releases and checked against its published SHA-256 the first time you switch it on
 

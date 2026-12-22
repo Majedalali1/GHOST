@@ -17,7 +17,7 @@ public static unsafe class WallConvert
         Matrix = new("3e23d450-2c75-4d25-a00e-b91670d12327"), Range = new("c21b8ee5-b956-4071-8daf-325edf5cab11"),
         Hz = new("5faeeae7-0290-4c31-9e8a-c534f68d9dba"), Channels = new("37e48bf5-645e-4c5b-89de-ada9e29b696a"), Bits = new("f2deb57f-40fa-4764-aa33-ed4f2d1ff669"), BytesPerSecond = new("1aab75c8-cfef-451c-ab95-ac034b8e1731"),
         Video = new("73646976-0000-0010-8000-00aa00389b71"), Audio = new("73647561-0000-0010-8000-00aa00389b71"), Nv12 = new("3231564e-0000-0010-8000-00aa00389b71"), H264 = new("34363248-0000-0010-8000-00aa00389b71"), Hevc = new("43564548-0000-0010-8000-00aa00389b71"),
-        Aac = new("00001610-0000-0010-8000-00aa00389b71"), Pcm = new("00000001-0000-0010-8000-00aa00389b71"), Texture2D = new("6f15aaf2-d208-4e89-9ab4-489535d34f9c");
+        Aac = new("00001610-0000-0010-8000-00aa00389b71"), Pcm = new("00000001-0000-0010-8000-00aa00389b71"), Whole = new("95f31b26-95a4-41aa-9303-246a7fc6eef1"), Texture2D = new("6f15aaf2-d208-4e89-9ab4-489535d34f9c");
 
     const uint FirstAudio = 0xFFFFFFFD, All = 0xFFFFFFFE;
 
@@ -35,18 +35,19 @@ public static unsafe class WallConvert
         var info = VideoFile.Read(from);
         var (w, h, fps, skip) = Plan(info, maxW, maxH, maxFps);
         using var src = new VideoFile(from, gpu, w, h, new(WallFit.Stretch), video: true);
-        Write(gpu, src, to, w, h, fps, skip, Math.Clamp(w * (double)h * Math.Pow(fps, 0.75) * 0.42, 3e6, 160e6), info.Seconds, info.Sound ? from : null, step, stop);
+        Write(gpu, src, to, w, h, fps, skip, Math.Clamp(w * (double)h * Math.Pow(fps, 0.75) * 0.42, 3e6, 160e6), info.Seconds, 4, info.Sound ? from : null, step, stop);
     }
 
     /// <summary>One of the HUD's own scenes, drawn frame by frame into a video.</summary>
     public static void Make(Scene scene, LiveArt? art, string to, long luid, int w, int h, double fps, Action<double> step, CancellationToken stop)
     {
         using var gpu = new VideoGpu(luid);
-        using var src = new SceneFrames(scene, gpu, w, h, fps, video: true, art: art);
-        Write(gpu, src, to, w, h, fps, 1, Scenes.Rate(scene, w, h, fps), scene.Seconds, null, step, stop);
+        SceneFrames Ready() { using var alive = new Timer(_ => step(0), null, 5000, 5000); return new SceneFrames(scene, gpu, w, h, fps, video: true, art: art); } // nothing to show yet, but not stuck
+        using var src = Ready();
+        Write(gpu, src, to, w, h, fps, 1, Scenes.Rate(scene, w, h, fps), scene.Seconds, scene.Seconds, null, step, stop);
     }
 
-    static void Write(VideoGpu gpu, IFrames src, string to, int w, int h, double fps, int skip, double bits, double seconds, string? soundOf, Action<double> step, CancellationToken stop)
+    static void Write(VideoGpu gpu, IFrames src, string to, int w, int h, double fps, int skip, double bits, double seconds, double whole, string? soundOf, Action<double> step, CancellationToken stop)
     {
         // The encoder turns down more than its standard allows (4K above 60, 2K above 144). Every frame carries its own time anyway,
         // so it's told a slower speed, with the bits to match.
@@ -54,7 +55,7 @@ public static unsafe class WallConvert
         nint polite = Dx.Query(gpu.Device, new Guid("54ec77fa-1377-44e6-8c32-88fd5f44c84c")); // IDXGIDevice: everything else on the card goes first
         if (polite != 0) ((delegate* unmanaged<nint, int, int>)Dx.V(polite)[10])(polite, -7);
         Dx.Release(ref polite);
-        nint attributes = 0, writer = 0, type = 0, sound = 0;
+        nint attributes = 0, writer = 0, type = 0, sound = 0, how = 0;
         bool done = false;
         try
         {
@@ -84,7 +85,12 @@ public static unsafe class WallConvert
             Dx.Ok(((delegate* unmanaged<nint, nint, uint*, int>)o[3])(writer, type, &picture), "encoder");
             Dx.Release(ref type);
             type = Type(Nv12);
-            Dx.Ok(((delegate* unmanaged<nint, uint, nint, nint, int>)o[4])(writer, picture, type, 0), "encoder");
+            // A picture written whole looks a touch different from the ones before it, which only say what changed. Left alone the encoder
+            // does it every 60 frames: a faint flicker twice a second in a calm wallpaper. An encoder that won't be told keeps its own way.
+            Dx.Ok(Dx.MFCreateAttributes(out how, 1), "encoder");
+            Dx.SetInt(how, Whole, (uint)Math.Max(60, Math.Ceiling(whole * fps)));
+            if (((delegate* unmanaged<nint, uint, nint, nint, int>)o[4])(writer, picture, type, how) < 0)
+                Dx.Ok(((delegate* unmanaged<nint, uint, nint, nint, int>)o[4])(writer, picture, type, 0), "encoder");
             Dx.Release(ref type);
             if (soundOf != null) sound = Sound(soundOf, writer, out voice);
             Dx.Ok(((delegate* unmanaged<nint, int>)o[5])(writer), "write");
@@ -122,7 +128,7 @@ public static unsafe class WallConvert
         }
         finally
         {
-            Dx.Release(ref type); Dx.Release(ref sound); Dx.Release(ref attributes); Dx.Release(ref writer);
+            Dx.Release(ref type); Dx.Release(ref how); Dx.Release(ref sound); Dx.Release(ref attributes); Dx.Release(ref writer);
             if (!done) try { File.Delete(to); } catch (Exception) { }
         }
     }
