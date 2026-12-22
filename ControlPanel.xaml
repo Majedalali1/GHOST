@@ -274,6 +274,13 @@
                     <Border Style="{StaticResource CardBox}">
                         <StackPanel>
                             <TextBlock Text="بعد وخلال اللعب" Style="{StaticResource H2}"/>
+                            <CheckBox x:Name="GreetSwitch" Style="{StaticResource Switch}" Click="BoostSwitch_Click">
+                                <StackPanel>
+                                    <TextBlock Text="رحّب فيي لما افتح لعبة"/>
+                                    <TextBlock Text="لوحة صغيرة بتنزل من فوق باسم اللعبة وصورتها وكلمتين، وبتروح لحالها. للألعاب بس." Style="{StaticResource DimText}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </CheckBox>
+                            <Button x:Name="GreetTry" Content="جرّبها" Style="{StaticResource Btn}" HorizontalAlignment="Left" Margin="0,0,0,12" Click="GreetTry_Click"/>
                             <CheckBox x:Name="StutterSwitch" Style="{StaticResource Switch}" Click="BoostSwitch_Click">
                                 <StackPanel>
                                     <TextBlock Text="نبّهني وقت يصير تقطيع، وقلّي السبب"/>

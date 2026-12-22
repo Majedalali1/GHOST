@@ -160,6 +160,10 @@ public sealed class Settings
     // ---- Stutter detector & session report ----
     public bool StutterAlerts { get; set; } = true;
     public bool ShowSessionReport { get; set; } = true;
+    /// <summary>A few words over the game when it starts.</summary>
+    public bool GreetGame { get; set; } = true;
+    /// <summary>What was said the last times, so that it isn't said again soon.</summary>
+    public List<string> GreetSaid { get; set; } = new();
     /// <summary>Exe paths of games seen recently (the system check looks at which drive they're on).</summary>
     public List<string> RecentGames { get; set; } = new();
 

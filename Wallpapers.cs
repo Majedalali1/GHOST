@@ -81,7 +81,8 @@ public sealed class WallSettings
     public WallDo Game { get; set; } = WallDo.Stop;
     public WallDo Full { get; set; } = WallDo.Pause;
     public WallDo Covered { get; set; } = WallDo.Pause;
-    public WallDo Focus { get; set; } = WallDo.Keep;
+    /// <summary>Any program's window on the screen, unless it's minimized.</summary>
+    public WallDo Open { get; set; } = WallDo.Pause;
     public WallDo OtherSound { get; set; } = WallDo.Mute;
     public WallDo Battery { get; set; } = WallDo.Pause;
     /// <summary>What hides one screen's wallpaper stops them all.</summary>
@@ -122,7 +123,7 @@ public sealed class WallSettings
 }
 
 /// <summary>A screen, and what's going on in front of its wallpaper.</summary>
-public sealed record WallView(string Id, string Name, nint Monitor, Native.RECT Rect, Native.RECT Work, double Hz, bool Main, bool Full = false, bool Covered = false);
+public sealed record WallView(string Id, string Name, nint Monitor, Native.RECT Rect, Native.RECT Work, double Hz, bool Main, bool Full = false, bool Covered = false, string Open = "");
 
 /// <summary>What's going on in the PC.</summary>
 public sealed record WallFacts(string? Game = null, bool Away = false, bool OtherSound = false, bool Battery = false, string Front = "", IReadOnlySet<string>? Running = null);
@@ -227,7 +228,7 @@ public sealed class Wallpapers : IDisposable
         If(f.Game != null, w.Game, "لعبة شغّالة: " + f.Game);
         If(v.Full, w.Full, "في برنامج ملء الشاشة");
         If(v.Covered, w.Covered, "النوافذ مغطيتها");
-        If(f.Front != "", w.Focus, "عم تستعمل برنامج تاني");
+        If(v.Open != "", w.Open, "في برنامج مفتوح: " + v.Open);
         If(f.OtherSound, w.OtherSound, "في صوت من برنامج تاني");
         If(f.Battery, w.Battery, "عالبطارية");
         foreach (var r in w.Rules)
@@ -276,7 +277,7 @@ public sealed class Wallpapers : IDisposable
         {
             var all = new Native.RECT { Left = views.Min(v => v.Rect.Left), Top = views.Min(v => v.Rect.Top), Right = views.Max(v => v.Rect.Right), Bottom = views.Max(v => v.Rect.Bottom) };
             var main = views.First(v => v.Main);
-            views = new() { main with { Id = "*", Rect = all, Full = views.All(v => v.Full || v.Covered) && views.Any(v => v.Full), Covered = views.All(v => v.Full || v.Covered) } };
+            views = new() { main with { Id = "*", Rect = all, Full = views.All(v => v.Full || v.Covered) && views.Any(v => v.Full), Covered = views.All(v => v.Full || v.Covered), Open = views.Select(v => v.Open).FirstOrDefault(o => o != "") ?? "" } };
         }
 
         var screens = new List<WallScreen>();
@@ -485,11 +486,16 @@ public sealed class Wallpapers : IDisposable
 
     static readonly HashSet<string> Shell = new() { "Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "XamlExplorerHostIslandWindow", "Windows.UI.Core.CoreWindow" };
 
+    /// <summary>The programs that count as open now, for the checks.</summary>
+    public static List<string> OpenAll() { var l = new List<string>(); Look(false, out _, l); return l; }
+
+    public static string OpenNow() => Look(false, out _).Select(v => v.Open).FirstOrDefault(o => o != "") ?? "";
+
     /// <summary>What's in front of every screen's wallpaper. front = the program being used ("" = the desktop, or us).</summary>
-    static List<WallView> Look(bool together, out string front)
+    static List<WallView> Look(bool together, out string front, List<string>? counted = null)
     {
         var screens = Screens();
-        var windows = new List<(nint Hwnd, Native.RECT R, bool Max)>();
+        var windows = new List<(nint Hwnd, Native.RECT R, bool Max, uint Pid, bool App)>();
         uint me = (uint)Environment.ProcessId;
         EnumWindows((h, _) =>
         {
@@ -500,7 +506,8 @@ public sealed class Wallpapers : IDisposable
             if (DwmGetWindowAttribute(h, 14, out int cloaked, 4) == 0 && cloaked != 0) return true; // on another desktop, or a sleeping app
             Native.GetWindowThreadProcessId(h, out uint pid);
             if (pid == me || Shell.Contains(Native.ClassName(h))) return true;
-            windows.Add((h, r, IsZoomed(h)));
+            windows.Add((h, r, IsZoomed(h), pid, IsApp(ex, Native.WindowText(h))));
+            counted?.Add($"{ProcessNames.Name((int)pid)} {r.Width}×{r.Height}{(windows[^1].App ? "" : " (not a program's)")} {ex:X}");
             return true;
         }, 0);
 
@@ -508,10 +515,13 @@ public sealed class Wallpapers : IDisposable
         {
             var s = screens[i];
             bool full = windows.Any(x => !x.Max && Covers(x.R, s.Rect));
-            screens[i] = s with { Full = full, Covered = full || Hidden(s.Work, windows.Select(x => x.R).ToList()) };
+            uint open = windows.FirstOrDefault(x => x.App && On(x.R, s.Rect)).Pid;
+            screens[i] = s with { Full = full, Covered = full || Hidden(s.Work, windows.Select(x => x.R).ToList()), Open = open == 0 ? "" : ProcessNames.Name((int)open) };
         }
         if (together && screens.Any(s => s.Covered))
             for (int i = 0; i < screens.Count; i++) screens[i] = screens[i] with { Covered = true, Full = screens.Any(s => s.Full) };
+        if (together && screens.FirstOrDefault(s => s.Open != "") is { } busy)
+            for (int i = 0; i < screens.Count; i++) screens[i] = screens[i] with { Open = busy.Open };
 
         front = "";
         nint f = Native.GetForegroundWindow();
@@ -522,6 +532,12 @@ public sealed class Wallpapers : IDisposable
         }
         return screens;
     }
+
+    /// <summary>A program the user opened, and not something that merely floats around: it would be in Alt+Tab.</summary>
+    public static bool IsApp(long ex, string title) => title != "" && ((ex & Native.WS_EX_NOACTIVATE) == 0 || (ex & 0x40000 /* APPWINDOW */) != 0);
+
+    /// <summary>Enough of it is on this screen to say that it's open there.</summary>
+    public static bool On(Native.RECT w, Native.RECT s) => Math.Min(w.Right, s.Right) - Math.Max(w.Left, s.Left) >= 60 && Math.Min(w.Bottom, s.Bottom) - Math.Max(w.Top, s.Top) >= 60;
 
     static bool Covers(Native.RECT w, Native.RECT s) => w.Left <= s.Left && w.Top <= s.Top && w.Right >= s.Right && w.Bottom >= s.Bottom;
 

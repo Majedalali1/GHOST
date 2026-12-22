@@ -94,6 +94,54 @@ public static class GameLibrary
     /// Starts a game as the signed-in user (not as admin like GameHUD itself): through explorer, which also
     /// hands store links (steam://…) to the store's own app.
     /// </summary>
+    /// <summary>The game this program belongs to.</summary>
+    public static LibraryGame? Of(IEnumerable<LibraryGame> games, string exe) =>
+        games.Where(g => g.Dir.Length > 3 && exe.StartsWith(g.Dir.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)).MaxBy(g => g.Dir.Length)
+        ?? games.FirstOrDefault(g => exe.Equals(g.Exe, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>What the play log knows about it: minutes, and when it was last played.</summary>
+    public static (double Minutes, DateTime? Last) Played(Dictionary<string, (double Minutes, DateTime Last)> log, string name, string title)
+    {
+        string a = Norm(name), b = Norm(title);
+        var mine = log.Where(kv => Norm(kv.Key) is { Length: >= 3 } t && (t == a || t == b)).Select(kv => kv.Value).ToList();
+        return mine.Count == 0 ? (0, null) : (mine.Sum(m => m.Minutes), mine.Max(m => m.Last));
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern uint PrivateExtractIconsW(string file, int index, int w, int h, nint[] icons, uint[]? ids, uint count, uint flags);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool DestroyIcon(nint icon);
+
+    /// <summary>Its cover, or else its program's icon, big. Can be called from any thread.</summary>
+    public static System.Windows.Media.Imaging.BitmapSource? Picture(LibraryGame? g, string? exe)
+    {
+        try
+        {
+            if (g?.Cover is { } cover && File.Exists(cover))
+            {
+                var b = new System.Windows.Media.Imaging.BitmapImage();
+                b.BeginInit();
+                b.UriSource = new Uri(cover);
+                b.DecodePixelWidth = 300;
+                b.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                b.EndInit();
+                b.Freeze();
+                return b;
+            }
+        }
+        catch (Exception) { } // a damaged picture: the icon will do
+        string? from = exe ?? g?.Exe ?? (g?.Icon?.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) == true ? g.Icon : null);
+        if (from == null || !File.Exists(from)) return null;
+        var icons = new nint[1];
+        try
+        {
+            if (PrivateExtractIconsW(from, 0, 256, 256, icons, null, 1, 0) is 0 or uint.MaxValue || icons[0] == 0) return null;
+            var src = System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(icons[0], System.Windows.Int32Rect.Empty, System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
+            src.Freeze();
+            return src;
+        }
+        catch (Exception) { return null; }
+        finally { if (icons[0] != 0) DestroyIcon(icons[0]); }
+    }
+
     public static void Launch(LibraryGame g)
     {
         string target = g.Launch ?? g.Exe ?? g.Dir;

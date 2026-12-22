@@ -731,7 +731,7 @@ public partial class ControlPanel
     {
         var box = new StackPanel();
         box.Children.Add(H2("إيمتى توقف"));
-        box.Children.Add(WallDim("«وقّفها» بتجمّدها على آخر صورة. «طفيها» بتسكّرها كلها وبتفضّي ذاكرة الكرت والرام. بترجع لحالها لما يخلص السبب.", -4, 10));
+        box.Children.Add(WallDim("«وقّفها» بتجمّدها على آخر صورة وبتسكّت صوتها. «طفيها» بتسكّرها كلها وبتفضّي ذاكرة الكرت والرام. بترجع لحالها لما يخلص السبب. البرنامج المصغّر ما بينحسب مفتوح.", -4, 10));
         void Row(string label, string group, WallDo now, Action<WallDo> set)
         {
             var d = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
@@ -742,9 +742,9 @@ public partial class ControlPanel
             box.Children.Add(d);
         }
         Row("لعبة شغّالة", "wgame", Wl.Game, v => Wl.Game = v);
+        Row("أي برنامج مفتوح", "wopen", Wl.Open, v => Wl.Open = v);
         Row("برنامج ملء الشاشة", "wfull", Wl.Full, v => Wl.Full = v);
         Row("النوافذ مغطيتها كلها", "wcov", Wl.Covered, v => Wl.Covered = v);
-        Row("عم تستعمل أي برنامج تاني", "wfoc", Wl.Focus, v => Wl.Focus = v);
         Row("في صوت من برنامج تاني", "wsnd", Wl.OtherSound, v => Wl.OtherSound = v);
         Row("اللابتوب عالبطارية", "wbat", Wl.Battery, v => Wl.Battery = v);
         if (many) box.Children.Add(WallSwitch("وقّف كل الشاشات سوا", "إذا تغطت وحدة منهن، بيوقفوا الكل.", Wl.Together, v => { Wl.Together = v; WallSave(); }, 4));

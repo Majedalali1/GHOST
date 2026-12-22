@@ -72,6 +72,7 @@ public interface IHudHost
     Task<string?> InstallUpdate(IProgress<double> progress);
     /// <summary>Saves settings and refreshes the HUD; rebuildLook = colors/layout/size changed.</summary>
     void SettingsChanged(bool rebuildLook);
+    Task TryGreeting(Native.RECT monitor);
     /// <summary>Saves settings and redraws the desktop widgets.</summary>
     void WidgetsChanged();
     bool StartupEnabled();
@@ -434,6 +435,7 @@ public partial class ControlPanel : Window
         BoostPrioritySwitch.IsEnabled = BoostDownloadsSwitch.IsEnabled = S.BoostEnabled;
         StutterSwitch.IsChecked = S.StutterAlerts;
         ReportSwitch.IsChecked = S.ShowSessionReport;
+        GreetSwitch.IsChecked = S.GreetGame;
         AlertsOffSwitch.IsChecked = S.AlertsOff;
         CaptureSwitch.IsChecked = S.HideFromCapture;
         UpdateSwitch.IsChecked = S.CheckUpdates;
@@ -1278,6 +1280,13 @@ public partial class ControlPanel : Window
 
     // ---------- Game mode ----------
 
+    async void GreetTry_Click(object sender, RoutedEventArgs e)
+    {
+        GreetTry.IsEnabled = false;
+        try { await _host.TryGreeting(Native.MonitorRect(Native.MonitorFromWindow(new System.Windows.Interop.WindowInteropHelper(this).Handle, Native.MONITOR_DEFAULTTONEAREST))); await Task.Delay((int)(Greeting.Seconds * 1000)); }
+        finally { GreetTry.IsEnabled = true; }
+    }
+
     void BoostSwitch_Click(object sender, RoutedEventArgs e)
     {
         S.BoostEnabled = BoostEnabledSwitch.IsChecked == true;
@@ -1285,6 +1294,7 @@ public partial class ControlPanel : Window
         S.BoostFreezeDownloaders = BoostDownloadsSwitch.IsChecked == true;
         S.StutterAlerts = StutterSwitch.IsChecked == true;
         S.ShowSessionReport = ReportSwitch.IsChecked == true;
+        S.GreetGame = GreetSwitch.IsChecked == true;
         BoostPrioritySwitch.IsEnabled = BoostDownloadsSwitch.IsEnabled = S.BoostEnabled;
         _host.SettingsChanged(false);
         UpdateBoostStatus();

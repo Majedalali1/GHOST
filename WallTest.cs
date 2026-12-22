@@ -19,7 +19,7 @@ public partial class App
         try
         {
             string F(string n) => Path.Combine(clips, n);
-            var w = _settings.Wall = new WallSettings { On = true, Full = WallDo.Keep, Covered = WallDo.Keep, Sound = true, Volume = 1, OtherSound = WallDo.Keep };
+            var w = _settings.Wall = new WallSettings { On = true, Full = WallDo.Keep, Covered = WallDo.Keep, Open = WallDo.Keep, Sound = true, Volume = 1, OtherSound = WallDo.Keep };
             w.Items.AddRange(new[] { "h264_1440.mp4", "t_sound.mp4", "t_20.gif", "h264_2160.mp4" }.Select((n, k) => new WallItem { Id = "i" + k, Name = n, File = F(n), Sound = n == "t_sound.mp4" }));
             w.Screens["*"] = "i0";
             WallState? S() => walls.State.FirstOrDefault();
@@ -43,6 +43,10 @@ public partial class App
             int loud = 0;
             w.Volume = 12; walls.Apply(); // just loud enough for the meter
             Is("its sound is heard", others || await Till(() => S() is { Shown: > 50 }, 3) && (loud = await Heard(0)) > 10, others ? "not checked: something else is playing" : $"{loud} of 14 looks");
+            w.Paused = true; walls.Apply();
+            Is("frozen: silent too", others || await Till(() => !Loudness.Others(0), 4) && (loud = await Heard(0)) == 0, $"{loud} of 14 looks");
+            w.Paused = false; walls.Apply();
+            Is("and heard again after it", others || await Till(() => S() is { Shown: > 50 }, 4) && (loud = await Heard(0)) > 10, $"{loud} of 14 looks");
             w.Sound = false; walls.Apply();
             Is("and can be turned off", others || await Till(() => !Loudness.Others(0), 4) && (loud = await Heard(0)) == 0, $"{loud} of 14 looks");
 
@@ -75,6 +79,14 @@ public partial class App
             Is("screen locked: off", await Till(() => Mine() == 0, 4), walls.Why);
             walls.Locked(false);
             Is("unlocked: back", await Till(() => Mine() == 1, 6));
+            // Frozen while any program is open. What's open now is the user's own business: it only has to agree with that.
+            w.Open = WallDo.Pause; w.Limit = 0; walls.Apply();
+            await Task.Delay(1500);
+            string open = Wallpapers.OpenNow();
+            Is("any program open: frozen, else playing", await Till(() => S() is { } s && s.Paused == ((open = Wallpapers.OpenNow()) != "") && (s.Paused ? s.Shown == 0 : s.Shown > 50), 5), open == "" ? "nothing open, playing" : "something is open, frozen");
+            w.Open = WallDo.Keep; walls.Apply();
+            Is("and goes on after it", await Till(() => S() is { Paused: false, Shown: > 50 }, 5), S()?.Shown);
+
             // Moved to another folder while it's playing.
             string from = Path.Combine(Wallpapers.Thumbs, "a", "GameHUD"), into = Path.Combine(Wallpapers.Thumbs, "b");
             Directory.CreateDirectory(from); Directory.CreateDirectory(into);
@@ -297,13 +309,16 @@ public partial class App
         Is("game says which", Wallpapers.Decide(w, calm with { Game = "Phantom" }, v).Why.Contains("Phantom"));
         Is("full screen: pause", Do(w, calm, v with { Full = true, Covered = true }) == WallDo.Pause);
         Is("covered: pause", Do(w, calm, v with { Covered = true }) == WallDo.Pause);
-        Is("another program in front: goes on", Do(w, calm with { Front = "chrome" }, v) == WallDo.Keep);
+        Is("any program open: frozen", Do(w, calm, v with { Open = "chrome" }) == WallDo.Pause);
+        Is("and says which", Wallpapers.Decide(w, calm, v with { Open = "chrome" }).Why.Contains("chrome"));
+        Is("set to go on: goes on", Do(new WallSettings { Open = WallDo.Keep }, calm with { Front = "chrome" }, v with { Open = "chrome" }) == WallDo.Keep);
+        Is("a program's window counts, floating things don't", Wallpapers.IsApp(0x100, "Notes") && !Wallpapers.IsApp(Native.WS_EX_NOACTIVATE, "overlay") && Wallpapers.IsApp(Native.WS_EX_NOACTIVATE | 0x40000, "x") && !Wallpapers.IsApp(0, ""));
         Is("other sound: only silent", Do(w, calm with { OtherSound = true }, v) == WallDo.Mute);
         Is("battery: pause", Do(w, calm with { Battery = true }, v) == WallDo.Pause);
         Is("screen off or locked: off", Do(w, calm with { Away = true }, v) == WallDo.Stop);
         Is("strongest wins", Do(w, calm with { Battery = true, OtherSound = true, Game = "X" }, v) == WallDo.Stop);
         Is("paused by hand", Do(new WallSettings { Paused = true }, calm, v) == WallDo.Pause);
-        Is("game set to go on: goes on", Do(new WallSettings { Game = WallDo.Keep, Full = WallDo.Keep, Covered = WallDo.Keep }, calm with { Game = "X" }, v with { Full = true, Covered = true }) == WallDo.Keep);
+        Is("game set to go on: goes on", Do(new WallSettings { Game = WallDo.Keep, Full = WallDo.Keep, Covered = WallDo.Keep, Open = WallDo.Keep }, calm with { Game = "X" }, v with { Full = true, Covered = true, Open = "X" }) == WallDo.Keep);
         var rules = new WallSettings { Rules = { new() { App = "blender", Do = WallDo.Stop }, new() { App = "vlc", Front = true, Do = WallDo.Mute } } };
         Is("rule: open", Do(rules, calm with { Running = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Blender" } }, v) == WallDo.Stop);
         Is("rule: not open", Do(rules, calm with { Running = new HashSet<string>() }, v) == WallDo.Keep);
@@ -311,6 +326,8 @@ public partial class App
         Is("rule: open but not in front", Do(rules, calm with { Front = "x", Running = new HashSet<string> { "vlc" } }, v) == WallDo.Keep);
 
         // ---- is the desktop hidden ----
+        Native.RECT Sc(int l, int t, int r, int b) => new() { Left = l, Top = t, Right = r, Bottom = b };
+        Is("open on this screen only", Wallpapers.On(Sc(100, 100, 900, 700), Sc(0, 0, 2560, 1440)) && !Wallpapers.On(Sc(100, 100, 900, 700), Sc(2560, 0, 4480, 1080)) && !Wallpapers.On(Sc(-8, 0, 2568, 1440), Sc(2560, 0, 4480, 1080)));
         Native.RECT R(int l, int t, int r, int b) => new() { Left = l, Top = t, Right = r, Bottom = b };
         foreach (var (sw, sh, bar) in new[] { (1280, 720, 48), (1920, 1080, 48), (2560, 1440, 48), (3840, 2160, 96), (7680, 4320, 144) })
         {
@@ -384,6 +401,7 @@ public partial class App
         Is("off until the user turns it on", !new Settings().Wall.On && !new Settings().Wall.Sound);
 
         var (videos, others) = Wallpapers.FromEngine();
+        o.WriteLine($"     open now: {string.Join(", ", Wallpapers.OpenAll())}");
         o.WriteLine($"     Wallpaper Engine here: {videos.Count} videos, {others} others, {videos.Count(p => p.Preview != null)} with a preview");
         Is("Wallpaper Engine's files are really there", videos.All(p => File.Exists(p.File)));
         foreach (var m in Wallpapers.Screens()) o.WriteLine($"     screen {m.Rect.Width}×{m.Rect.Height} @ {m.Hz}, work {m.Work.Height}, main {m.Main}, id {(m.Id.Length > 12 ? "ok" : m.Id)}");

@@ -257,7 +257,7 @@ public partial class App : Application, IHudHost
         if (wp >= 0 && wp + 1 < e.Args.Length && int.TryParse(e.Args[wp + 1], out int oldPid))
             try { using var old = Process.GetProcessById(oldPid); old.WaitForExit(15000); } catch { }
 
-        string[] testModes = { "--shots", "--nettest", "--boosttest", "--dualtest", "--phonetest", "--updatetest", "--dltest", "--remotetest", "--ctltest", "--battest", "--welcometest", "--widgetshots", "--panelshots", "--stresstest", "--scantest", "--aitest", "--chattest", "--themetest", "--backuptest", "--wallbench", "--walltest", "--walllive", "--walljobs", "--wallmake" };
+        string[] testModes = { "--shots", "--nettest", "--boosttest", "--dualtest", "--phonetest", "--updatetest", "--dltest", "--remotetest", "--ctltest", "--battest", "--welcometest", "--widgetshots", "--panelshots", "--stresstest", "--scantest", "--aitest", "--chattest", "--themetest", "--backuptest", "--wallbench", "--walltest", "--walllive", "--walljobs", "--wallmake", "--greettest", "--greetlive" };
         string? testMode = e.Args.FirstOrDefault(testModes.Contains);
         bool testRun = testMode != null;
         _testRun = testRun;
@@ -481,11 +481,11 @@ public partial class App : Application, IHudHost
                 try
                 {
                     if (i > 0) SaveElementPng(pages[i - 1] switch { "gpu" or "gpu0" => panel.PageGpu, "widgets" => panel.PageWidgets, "library" => panel.PageLibrary, "board" => panel.PageBoard, "tools" => panel.PageTools,
-                        "home" => panel, "assist" => panel, "saves" => panel, "clean" => panel, "light" => panel, "general" => panel, "wall" => panel, "general-all" => panel.PageGeneral, "wall-all" => panel.PageWall, "full" => panel, _ => panel.PageLook }, Path.Combine(dir, $"page-{pages[i - 1]}.png"));
+                        "home" => panel, "assist" => panel, "saves" => panel, "clean" => panel, "light" => panel, "general" => panel, "wall" => panel, "boost" => panel, "boost-all" => panel.PageBoost, "general-all" => panel.PageGeneral, "wall-all" => panel.PageWall, "full" => panel, _ => panel.PageLook }, Path.Combine(dir, $"page-{pages[i - 1]}.png"));
                     if (i < pages.Length)
                     {
                         if (pages[i] == "gpu0") { _settings.GpuSelected = 0; panel.ShowPage("apps"); }
-                        panel.ShowPage(pages[i] switch { "gpu0" => "gpu", "general-all" => "general", "wall-all" => "wall", var x => x }); i++; return;
+                        panel.ShowPage(pages[i] switch { "gpu0" => "gpu", "general-all" => "general", "wall-all" => "wall", "boost-all" => "boost", var x => x }); i++; return;
                     }
                 }
                 catch (Exception ex) { File.WriteAllText(Path.Combine(dir, "error.txt"), ex.ToString()); }
@@ -496,6 +496,8 @@ public partial class App : Application, IHudHost
             t.Start();
             return;
         }
+        int gt = Array.FindIndex(e.Args, a => a is "--greettest" or "--greetlive");
+        if (gt >= 0 && gt + 1 < e.Args.Length) { _timer.Stop(); Settings.NoSave = true; _ = GreetTest(e.Args[gt + 1], e.Args[gt] == "--greetlive"); return; }
         int wt = Array.IndexOf(e.Args, "--walltest");
         if (wt >= 0 && wt + 1 < e.Args.Length)
         {
@@ -796,7 +798,7 @@ public partial class App : Application, IHudHost
         // Keep following the game for a minute after alt-tab, so the server isn't lost.
         if (_fg!.IsGame)
         {
-            if (_gamePid != _fg.Pid) { _gamePid = _fg.Pid; _endpointHistory.Clear(); _gameServer = null; RememberGame(_gamePid); AutoBackupSaves(_gamePid); }
+            if (_gamePid != _fg.Pid) { _gamePid = _fg.Pid; _endpointHistory.Clear(); _gameServer = null; RememberGame(_gamePid); AutoBackupSaves(_gamePid); Greet(_gamePid); }
             _gameSeen = DateTime.UtcNow;
         }
         else if (_gamePid != 0 && ((DateTime.UtcNow - _gameSeen).TotalSeconds > 60 || !ProcessAlive(_gamePid)))
@@ -839,6 +841,63 @@ public partial class App : Application, IHudHost
     DateTime _saveLibAt;
     bool _saveBusy;
 
+    readonly object _libGate = new();
+    List<LibraryGame> Library(Settings s, PlayLog play)
+    {
+        lock (_libGate)
+        {
+            if (_saveLib == null || DateTime.Now - _saveLibAt > TimeSpan.FromHours(1)) { _saveLib = GameLibrary.Scan(s, play); _saveLibAt = DateTime.Now; }
+            return _saveLib;
+        }
+    }
+
+    readonly Dictionary<string, DateTime> _greeted = new();
+
+    /// <summary>A game just started: a few words for the user, once it's really there to be seen.</summary>
+    void Greet(int pid)
+    {
+        if (_testRun || !_settings.GreetGame || _settings.AlertsOff) return;
+        var (s, play, exe) = (_settings, _play!, Native.ExePath(pid));
+        var past = play.MinutesByGame(); // before this time is added to it
+        bool There() => _gamePid == pid && _fg is { IsGame: true } f && f.Pid == pid;
+        Task.Run(() => { var g = exe == null ? null : GameLibrary.Of(Library(s, play), exe); return (g?.Name, Art: GameLibrary.Picture(g, exe)); }).ContinueWith(r => Dispatcher.BeginInvoke(async () =>
+        {
+            await Task.Delay(1200);
+            for (int k = 0; k < 60 && _gamePid == pid && !There(); k++) await Task.Delay(500);
+            if (!There() || !_settings.GreetGame || _settings.AlertsOff) return;
+            var (known, art) = r.IsCompletedSuccessfully ? r.Result : default;
+            string title = string.IsNullOrWhiteSpace(_fg!.Title) ? _fg.ProcName : _fg.Title, name = known ?? title;
+            if (_greeted.TryGetValue(name, out var at) && DateTime.Now - at < TimeSpan.FromMinutes(10)) return; // its launcher, or a quick restart
+            _greeted[name] = DateTime.Now;
+            var (minutes, last) = GameLibrary.Played(past, name, title);
+            ShowGreeting(name, art, minutes, last, _fg.Monitor);
+        }));
+    }
+
+    void ShowGreeting(string name, System.Windows.Media.Imaging.BitmapSource? art, double minutes, DateTime? last, Native.RECT monitor)
+    {
+        string line = Greetings.Pick(minutes, last, DateTime.Now, _settings.GreetSaid, Random.Shared);
+        _settings.GreetSaid.Add(line);
+        if (_settings.GreetSaid.Count > 12) _settings.GreetSaid.RemoveRange(0, _settings.GreetSaid.Count - 12);
+        _settings.Save();
+        var (a, b) = Greetings.ColorsOf(art, Shade("Accent"), Shade("Accent2"));
+        new GreetWindow(new Greeting(name, line, art, a, b, Environment.TickCount), monitor, _settings.HideFromCapture).Show();
+    }
+
+    /// <summary>From the settings, to see what it looks like: with the game played last.</summary>
+    public async Task TryGreeting(Native.RECT monitor)
+    {
+        var (s, play) = (_settings, _play!);
+        var past = play.MinutesByGame();
+        var (name, art) = await Task.Run(() =>
+        {
+            var g = Library(s, play).Where(g => !g.Missing).OrderByDescending(g => g.LastPlayed ?? DateTime.MinValue).FirstOrDefault();
+            return (g?.Name ?? "GameHUD", GameLibrary.Picture(g, g?.Exe));
+        });
+        var (minutes, last) = GameLibrary.Played(past, name, name);
+        ShowGreeting(name, art, minutes, last, monitor);
+    }
+
     /// <summary>
     /// A game just started: copy its saves (once per 30 min per game) before it gets the chance to break them.
     /// Runs in the background, quietly; the library scan is cached for an hour.
@@ -853,8 +912,7 @@ public partial class App : Application, IHudHost
         var play = _play!;
         Task.Run(() =>
         {
-            if (_saveLib == null || DateTime.Now - _saveLibAt > TimeSpan.FromHours(1)) { _saveLib = GameLibrary.Scan(s, play); _saveLibAt = DateTime.Now; }
-            var game = _saveLib.FirstOrDefault(g => g.Dir.Length > 3 && exe.StartsWith(g.Dir.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase));
+            var game = GameLibrary.Of(Library(s, play), exe);
             if (game == null || s.SaveAutoOff.Contains(game.Key)) return null;
             lock (_savedAt) if (_savedAt.TryGetValue(game.Key, out var at) && DateTime.Now - at < TimeSpan.FromMinutes(30)) return null;
             var t = SaveBackups.Find(new[] { game }, s).FirstOrDefault();
