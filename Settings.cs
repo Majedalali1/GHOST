@@ -82,6 +82,11 @@ public sealed class Settings
     public List<UserTheme> MyThemes { get; set; } = new();
     /// <summary>Unsaved colours that a theme was put over, to go back to.</summary>
     public UserTheme? ThemeUndo { get; set; }
+    /// <summary>1: has the colours of the new icon.</summary>
+    public int Look { get; set; }
+    /// <summary>The panel in liquid glass, and how clear it is (0–1; it never gets too clear to read).</summary>
+    public bool Glass { get; set; } = true;
+    public double GlassClear { get; set; } = 0.6;
     /// <summary>Back up a game's saves when it starts.</summary>
     public bool SaveAuto { get; set; } = true;
     /// <summary>Games whose saves aren't backed up automatically (library key).</summary>
@@ -184,7 +189,7 @@ public sealed class Settings
         return Migrate(new Settings());
     }
 
-    static Settings Migrate(Settings s)
+    internal static Settings Migrate(Settings s)
     {
         if (!s.WidgetsInit)
         {
@@ -220,6 +225,17 @@ public sealed class Settings
         s.ThemeLight = (s.ThemeLight ?? new()).Where(c => App.IsThemeColor(c.Key, c.Value)).ToDictionary(c => c.Key, c => c.Value);
         s.MyThemes = (s.MyThemes ?? new()).Where(t => t != null).Select(t => t.Clean()).ToList();
         s.ThemeUndo = s.ThemeUndo?.Clean();
+        if (s.Look < 1)
+        {
+            // Everyone gets the new colours once. Their own stay: in the list of themes, or one click away.
+            s.MyThemes.ForEach(t => Themes.Fill(t));
+            if (s.ThemeUndo != null) Themes.Fill(s.ThemeUndo);
+            var had = new UserTheme { Dark = new(s.ThemeDark), Light = new(s.ThemeLight) };
+            if (had.Dark.Count + had.Light.Count > 0 && !Themes.Ready.Concat(s.MyThemes).Any(t => t.SameColors(Themes.Fill(had)))) s.ThemeUndo = had;
+            s.ThemeDark = new(); s.ThemeLight = new();
+            s.Look = 1;
+        }
+        s.GlassClear = double.IsFinite(s.GlassClear) ? Math.Clamp(s.GlassClear, 0, 1) : 0.6;
         s.Wall = (s.Wall ?? new()).Clean();
         s.GpuSelected = Math.Clamp(s.GpuSelected, 0, 2);
         if (s.GpuActive > 2) s.GpuActive = -1;

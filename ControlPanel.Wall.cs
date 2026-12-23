@@ -439,7 +439,7 @@ public partial class ControlPanel
         if (drawn.Count > 0) WallDrawn(box, drawn);
         var seen = fresh.Concat(drawn).ToList();
         if (!Walls.Quiet && seen.Any(v => v.Preview != null && !File.Exists(Walls.PreviewFile(v)))) _ = WallPreviews(seen);
-        return new Border { Background = (Brush)FindResource("Card"), BorderBrush = (Brush)FindResource("Stroke"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(12), Margin = new Thickness(0, 0, 0, 14), Child = box };
+        return new Border { Style = (Style)FindResource("CardBox"), Padding = new Thickness(12), Margin = new Thickness(0, 0, 0, 14), Child = box };
     }
 
     /// <summary>For page pictures: the list open, a few picked.</summary>

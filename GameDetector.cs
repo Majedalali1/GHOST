@@ -14,7 +14,7 @@ public static class GameDetector
         "vlc", "mpc-hc64", "mpc-hc", "mpc-be64", "PotPlayerMini64", "PotPlayer64", "Microsoft.Media.Player", "wmplayer",
         "Teams", "ms-teams", "Zoom", "POWERPNT", "WINWORD", "EXCEL", "Acrobat", "AcroRd32",
         "ApplicationFrameHost", "LockApp", "SearchHost", "StartMenuExperienceHost", "ShellExperienceHost", "TextInputHost",
-        "mstsc", "vmconnect", "obs64", "Discord", "Spotify", "Claude", "GameHUD", "Netflix", "SnippingTool", "ScreenClippingHost",
+        "mstsc", "vmconnect", "obs64", "Discord", "Spotify", "Claude", "GameHUD", "Vitrio", "Netflix", "SnippingTool", "ScreenClippingHost",
         "Photos", "PhotosApp", "Microsoft.Photos", "mspaint", "Taskmgr", "dwm", "SystemSettings", "wallpaper32", "wallpaper64",
     };
 

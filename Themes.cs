@@ -33,7 +33,8 @@ public static class Themes
 
     public static readonly UserTheme[] Ready =
     {
-        new() { Name = Tr("الأصلي") },
+        new() { Name = "Vitrio" },
+        Fill(new() { Name = Tr("بنفسجي") }),
         Family(Tr("زمرد"), "#22C55E", "#15803D"),
         Family(Tr("محيط"), "#0EA5E9", "#0369A1"),
         Family(Tr("جمر"), "#F97316", "#C2410C"),
@@ -48,6 +49,13 @@ public static class Themes
             Dark = new() { ["Bg"] = "#000000", ["Side"] = "#000000", ["Card"] = "#0B0C0E", ["Card2"] = "#16181C", ["Hover"] = "#202329", ["Stroke"] = "#1D2026" },
         },
     };
+
+    /// <summary>A theme from before the colours of 3.0, complete: what it left to the app were the colours of that time.</summary>
+    public static UserTheme Fill(UserTheme t)
+    {
+        foreach (var (key, was) in App.Classic) { t.Dark.TryAdd(key, was.Dark); t.Light.TryAdd(key, was.Light); }
+        return t;
+    }
 
     static UserTheme Family(string name, string dark, string light) => new() { Name = name, Dark = App.Tint(dark, true), Light = App.Tint(light, false) };
 
@@ -67,7 +75,7 @@ public static class Themes
         return free;
     }
 
-    const string Prefix = "GH1-";
+    const string Prefix = "VT1-", Before = "GH1-"; // GH1: up to 2.3
 
     /// <summary>The whole theme as one short word, to send in a chat.</summary>
     public static string ToCode(UserTheme theme)
@@ -93,11 +101,11 @@ public static class Themes
     /// <summary>A theme from pasted text (the code may have words around it), or null when it isn't one or was cut.</summary>
     public static UserTheme? FromCode(string text)
     {
-        var m = Regex.Match(text ?? "", Prefix + "([A-Za-z0-9_-]{8,400})");
+        var m = Regex.Match(text ?? "", $"({Prefix}|{Before})([A-Za-z0-9_-]{{8,400}})");
         if (!m.Success) return null;
         try
         {
-            string s = m.Groups[1].Value.Replace('-', '+').Replace('_', '/');
+            string s = m.Groups[2].Value.Replace('-', '+').Replace('_', '/');
             var b = Convert.FromBase64String(s.PadRight((s.Length + 3) / 4 * 4, '=')).ToList();
             if (b.Count < 6 || !Check(b.GetRange(0, b.Count - 2)).SequenceEqual(b.Skip(b.Count - 2))) return null;
             b.RemoveRange(b.Count - 2, 2);
@@ -111,7 +119,7 @@ public static class Themes
                     at += 3;
                 }
             t.Name = System.Text.Encoding.UTF8.GetString(b.Skip(at).ToArray());
-            return t.Clean();
+            return m.Groups[1].Value == Before ? Fill(t.Clean()) : t.Clean();
         }
         catch { return null; }
     }

@@ -38,7 +38,7 @@ public partial class ControlPanel
         {
             var dlg = new Microsoft.Win32.SaveFileDialog
             {
-                Title = Tr("وين أحفظ النسخة؟"), FileName = $"GameHUD {DateTime.Now:yyyy-MM-dd}", DefaultExt = Backup.Extension, Filter = Tf($"نسخة GameHUD (*{Backup.Extension})|*{Backup.Extension}"),
+                Title = Tr("وين أحفظ النسخة؟"), FileName = $"Vitrio {DateTime.Now:yyyy-MM-dd}", DefaultExt = Backup.Extension, Filter = Tf($"نسخة Vitrio (*{Backup.Extension})|*{Backup.Extension}"),
                 InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
             };
             if (dlg.ShowDialog(this) != true) return;
@@ -51,7 +51,7 @@ public partial class ControlPanel
 
         Add(Tr("رجّع من ملف"), "Btn", async () =>
         {
-            var dlg = new Microsoft.Win32.OpenFileDialog { Title = Tr("اختار النسخة"), Filter = Tf($"نسخة GameHUD (*{Backup.Extension})|*{Backup.Extension}") };
+            var dlg = new Microsoft.Win32.OpenFileDialog { Title = Tr("اختار النسخة"), Filter = Tf($"نسخة Vitrio (*{Backup.Extension})|*{Backup.Extension}") };
             if (dlg.ShowDialog(this) == true) await Restore(dlg.FileName, true);
         });
 
@@ -68,7 +68,7 @@ public partial class ControlPanel
             if (info == null) { Say(error ?? Tr("ما زبط.")); return; }
             string what = describe ? Tf($"نسخة يوم {info.When:yyyy-MM-dd} الساعة {info.When:HH:mm}: الإعدادات، {info.Themes} ثيم، {info.Chats} محادثة، و{info.Plays} مرة لعب.") : Tr("إعداداتك متل ما كانت قبل آخر ترجيع.");
             if (MessageBox.Show(this, what + Tr("\n\nإعداداتك الحالية بتتبدّل فيها، وبتضل محفوظة إذا بدك ترجعلها. المحادثات وساعات اللعب الموجودة هلق بتضل كلها.\nالبرنامج بيسكّر وبيفتح لحاله. كمّل؟"),
-                "GameHUD", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) { Say(""); return; }
+                "Vitrio", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) { Say(""); return; }
             _host.RestoreFrom(file, !describe || _host.SameHardware(info));
         }
     }

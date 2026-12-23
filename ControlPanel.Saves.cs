@@ -132,11 +132,11 @@ public partial class ControlPanel
     {
         if (GameLibrary.Running(new[] { t.Game }).Count > 0)
         {
-            MessageBox.Show(this, Tf($"سكّر «{t.Game.Name}» أول، وبعدين رجّع النسخة."), "GameHUD");
+            MessageBox.Show(this, Tf($"سكّر «{t.Game.Name}» أول، وبعدين رجّع النسخة."), "Vitrio");
             return;
         }
         if (MessageBox.Show(this, Tf($"رح ترجع ملفات حفظ «{t.Game.Name}» متل ما كانت بـ {when:yyyy/MM/dd HH:mm}.\n\nقبلها بنعمل نسخة من الحفظ الحالي (اسمها «قبل الاسترجاع») إذا حبيت ترجع عنه.\n\nكمّل؟"),
-                "GameHUD", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                "Vitrio", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         status.Visibility = Visibility.Visible;
         status.Text = Tr("عم يرجّع…");
         Task.Run(() => SaveBackups.Restore(t, zip)).ContinueWith(r => Dispatcher.Invoke(() =>

@@ -68,7 +68,7 @@ public partial class ControlPanel
             var chosen = _clean.Where(i => _cleanPicked.Contains(i.Id)).ToList();
             if (chosen.Count == 0) return;
             if (chosen.Any(i => i.Id == "bin") &&
-                MessageBox.Show(this, Tr("سلة المحذوفات رح تنفضى نهائياً، واللي فيها ما بيرجع. كمّل؟"), "GameHUD", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+                MessageBox.Show(this, Tr("سلة المحذوفات رح تنفضى نهائياً، واللي فيها ما بيرجع. كمّل؟"), "Vitrio", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             go.IsEnabled = again.IsEnabled = false;
             go.Content = Tr("عم ينظّف…");
             Task.Run(() => Cleanup.Run(chosen)).ContinueWith(t => Dispatcher.Invoke(() =>

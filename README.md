@@ -1,6 +1,6 @@
-# GHOST — GameHUD
+# Vitrio
 
-<p align="center"><img src="Assets/icon-256.png" width="96" alt="GameHUD icon"></p>
+<p align="center"><img src="Assets/icon-256.png" width="96" alt="Vitrio icon"></p>
 
 <p align="center">
 <b>شاشة معلومات فوق اللعبة لويندوز 10/11</b> — حرارة وحمل الكرت والمعالج، FPS، البنغ، وتشخيص ذكي لسبب اللاغ وهبوط الفريمات.<br>
@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-<a href="../../releases/latest"><b>⬇️ تحميل / Download GameHUD.exe</b></a><br><br>
+<a href="../../releases/latest"><b>⬇️ تحميل / Download Vitrio.exe</b></a><br><br>
 <a href="../../releases"><img src="https://img.shields.io/github/downloads/Majedalali1/GHOST/total?label=downloads" alt="Downloads"></a>
 </p>
 
@@ -107,7 +107,7 @@
 - **ملاحظة:** هي نافذة شفافة فوق اللعبة، مش حقن داخل اللعبة — يعني بتشتغل بوضع **Borderless / Windowed Fullscreen**، مش بالـ Exclusive Fullscreen.
 
 ### التشغيل
-نزّل `GameHUD.exe` من صفحة [Releases](../../releases/latest) وشغّله — ملف واحد، ما بدو تنصيب ولا .NET.
+نزّل `Vitrio.exe` من صفحة [Releases](../../releases/latest) وشغّله — ملف واحد، ما بدو تنصيب ولا .NET.
 
 ---
 
@@ -150,7 +150,7 @@
 
 #### New in 1.9
 - **Game library:** every installed game from Steam, Epic, Ubisoft, GOG, EA and Rockstar (plus any you add by hand) as cover cards with your play time. One click plays it; the store opens only when the game needs it.
-- **Case and pump fans:** motherboard fan headers on a fixed speed or a curve driven by CPU or GPU temperature, with a per-fan floor and a safety override (CPU 90° / GPU 85° = 100%). Back to the BIOS when switched off or when GameHUD closes.
+- **Case and pump fans:** motherboard fan headers on a fixed speed or a curve driven by CPU or GPU temperature, with a per-fan floor and a safety override (CPU 90° / GPU 85° = 100%). Back to the BIOS when switched off or when Vitrio closes.
 - **Overclock stability test:** full GPU load through Direct3D 11 with the results checked every 3 seconds, optionally with all CPU cores.
 - **Startup apps:** now include scheduled tasks, flag left-overs whose program is gone, and clean them in one click.
 - **Fixes:** a profile no longer shows as applied after a restart put the card back to stock (so the in-game profile now kicks in), fan edits on the active profile apply at once, and clicking a widget's name no longer throws an error.
@@ -194,10 +194,10 @@
 - Windows 10/11 x64.
 - Administrator rights (UAC prompt) — needed for hardware sensors and ETW-based FPS.
 - CPU temperatures need the **PawnIO** driver: <https://pawnio.eu>.
-- **Note:** GameHUD is a transparent overlay window, not an injected hook, so it works in **borderless / windowed fullscreen**, not exclusive fullscreen.
+- **Note:** Vitrio is a transparent overlay window, not an injected hook, so it works in **borderless / windowed fullscreen**, not exclusive fullscreen.
 
 ### Install
-Grab `GameHUD.exe` from [Releases](../../releases/latest) and run it — single self-contained file, no installer or .NET needed.
+Grab `Vitrio.exe` from [Releases](../../releases/latest) and run it — single self-contained file, no installer or .NET needed.
 
 ### Build from source
 Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0).
@@ -206,9 +206,9 @@ Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0).
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o publish
 ```
 
-The exe lands in `publish/GameHUD.exe`.
+The exe lands in `publish/Vitrio.exe`.
 
-For UI work without UAC (no CPU temps / FPS), build with `-p:NoAdmin=true`; `GameHUD.exe --shots <dir>` saves screenshots of the HUD and panels.
+For UI work without UAC (no CPU temps / FPS), build with `-p:NoAdmin=true`; `Vitrio.exe --shots <dir>` saves screenshots of the HUD and panels.
 
 ---
 
@@ -217,7 +217,7 @@ For UI work without UAC (no CPU temps / FPS), build with `-p:NoAdmin=true`; `Gam
 - [Microsoft.Diagnostics.Tracing.TraceEvent](https://github.com/microsoft/perfview) — MIT
 - [PawnIO](https://pawnio.eu) — CPU sensor driver (installed separately)
 - [QRCoder](https://github.com/codebude/QRCoder) — MIT
-- The wallpaper "City above the clouds" is drawn from scratch by GameHUD's own code, after the look of a clip shared by @toggleops
+- The wallpaper "City above the clouds" is drawn from scratch by Vitrio's own code, after the look of a clip shared by @toggleops
 - Speed test uses Cloudflare's public endpoints (speed.cloudflare.com)
 - Remote phone link uses [cloudflared](https://github.com/cloudflare/cloudflared) (Apache-2.0), downloaded from Cloudflare's GitHub releases and checked against its published SHA-256 the first time you switch it on
 

@@ -26,13 +26,13 @@ public static unsafe class WallFiles
     }
 
     /// <summary>What's in the file, with a small picture of it saved as a JPEG.</summary>
-    public static VideoInfo Probe(string file, string thumb, long luid)
+    public static VideoInfo Probe(string file, string thumb, long luid, int w = 0, int h = 0)
     {
         if (!File.Exists(file)) throw new VideoException("open", unchecked((int)0x80070002));
         VideoInfo info = IsVideo(file) ? VideoFile.Read(file) : PictureFile.Read(file);
         if (info.Width < 1 || info.Height < 1) throw new VideoException("video", unchecked((int)0xC00D36C4));
         if (thumb == "") return info;
-        const int w = 480, h = 270;
+        if (w < 16 || h < 16) (w, h) = (480, 270);
         using var gpu = new VideoGpu(luid);
         using var src = Open(file, gpu, w, h, default);
         if (info.Seconds > 3) src.Seek(info.Seconds * 0.25); // the start is often black

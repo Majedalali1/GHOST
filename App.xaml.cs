@@ -257,7 +257,7 @@ public partial class App : Application, IHudHost
         if (wp >= 0 && wp + 1 < e.Args.Length && int.TryParse(e.Args[wp + 1], out int oldPid))
             try { using var old = Process.GetProcessById(oldPid); old.WaitForExit(15000); } catch { }
 
-        string[] testModes = { "--shots", "--nettest", "--boosttest", "--dualtest", "--phonetest", "--updatetest", "--dltest", "--remotetest", "--ctltest", "--battest", "--welcometest", "--widgetshots", "--panelshots", "--stresstest", "--scantest", "--aitest", "--chattest", "--themetest", "--backuptest", "--wallbench", "--walltest", "--walllive", "--walljobs", "--wallmake", "--greettest", "--greetlive", "--filmtest", "--wallfilm" };
+        string[] testModes = { "--shots", "--nettest", "--boosttest", "--dualtest", "--phonetest", "--updatetest", "--dltest", "--remotetest", "--ctltest", "--battest", "--welcometest", "--widgetshots", "--panelshots", "--stresstest", "--scantest", "--aitest", "--chattest", "--themetest", "--backuptest", "--wallbench", "--walltest", "--walllive", "--walljobs", "--wallmake", "--greettest", "--greetlive", "--filmtest", "--wallfilm", "--glasstest" };
         string? testMode = e.Args.FirstOrDefault(testModes.Contains);
         bool testRun = testMode != null;
         _testRun = testRun;
@@ -309,7 +309,7 @@ public partial class App : Application, IHudHost
                 _settings.ShutdownWhenDone = false;
                 _settings.Save();
                 _shutdownPending = true;
-                RunHidden("shutdown", Tr("/s /t 120 /c \"GameHUD: خلص التحميل، الجهاز رح ينطفي بعد دقيقتين. للإلغاء: shutdown /a\""));
+                RunHidden("shutdown", Tr("/s /t 120 /c \"Vitrio: خلص التحميل، الجهاز رح ينطفي بعد دقيقتين. للإلغاء: shutdown /a\""));
                 Balloon(Tr("⏻ خلص التحميل"), Tr("الجهاز رح ينطفي بعد دقيقتين."), () => OpenPanel());
                 return;
             }
@@ -501,6 +501,8 @@ public partial class App : Application, IHudHost
         }
         int gt = Array.FindIndex(e.Args, a => a is "--greettest" or "--greetlive");
         if (gt >= 0 && gt + 1 < e.Args.Length) { _timer.Stop(); Settings.NoSave = true; _ = GreetTest(e.Args[gt + 1], e.Args[gt] == "--greetlive"); return; }
+        int gl = Array.IndexOf(e.Args, "--glasstest");
+        if (gl >= 0 && gl + 1 < e.Args.Length) { _timer.Stop(); Settings.NoSave = true; _ = GlassTest(e.Args[gl + 1], (e.Args.ElementAtOrDefault(gl + 2) ?? "home").Split(',')); return; }
         int ft = Array.IndexOf(e.Args, "--filmtest");
         if (ft >= 0 && ft + 1 < e.Args.Length) { _timer.Stop(); Settings.NoSave = true; _ = FilmTest(e.Args[ft + 1], e.Args.Skip(ft + 2).ToArray()); return; }
         int wf = Array.IndexOf(e.Args, "--wallfilm");
@@ -721,7 +723,7 @@ public partial class App : Application, IHudHost
         _stepLog.Clear();
         _stepWatch.Restart();
         _tickStep = "start";
-        try { TickCore(); }
+        try { TickCore(); ShowTrayLevel(); }
         finally
         {
             Step("end");
@@ -919,7 +921,7 @@ public partial class App : Application, IHudHost
         var (name, art) = await Task.Run(() =>
         {
             var g = Library(s, play).Where(g => !g.Missing).OrderByDescending(g => g.LastPlayed ?? DateTime.MinValue).FirstOrDefault();
-            return (g?.Name ?? "GameHUD", GameLibrary.Picture(g, g?.Exe));
+            return (g?.Name ?? "Vitrio", GameLibrary.Picture(g, g?.Exe));
         });
         var (minutes, last) = GameLibrary.Played(past, name, name);
         ShowGreeting(name, art, minutes, last, monitor);
@@ -1034,7 +1036,7 @@ public partial class App : Application, IHudHost
     /// <summary>Things checked once after start and then now and then: driver updates, the weekly report, app updates.</summary>
     async Task BackgroundChecks(bool justUpdated)
     {
-        if (justUpdated) Balloon(Tr("تم التحديث ✅"), Tf($"GameHUD صار على النسخة {Updater.Current.ToString(3)}."), () => OpenPanel("general"));
+        if (justUpdated) Balloon(Tr("تم التحديث ✅"), Tf($"Vitrio صار على النسخة {Updater.Current.ToString(3)}."), () => OpenPanel("general"));
         await Task.Delay(TimeSpan.FromSeconds(20));
 
         var driver = await Task.Run(ShaderCache.GpuDriverVersion);
@@ -1059,7 +1061,7 @@ public partial class App : Application, IHudHost
                 if (_settings.CheckUpdates && await CheckForUpdate() is { } upd && upd.Tag != _settings.SkipVersion)
                 {
                     _panel?.RefreshUpdate();
-                    Balloon(Tf($"في نسخة جديدة من GameHUD ({upd.Tag})"), Tr("اضغط لتشوف شو الجديد وتحدّث بكبسة."), () => OpenPanel("general"));
+                    Balloon(Tf($"في نسخة جديدة من Vitrio ({upd.Tag})"), Tr("اضغط لتشوف شو الجديد وتحدّث بكبسة."), () => OpenPanel("general"));
                 }
             }
             await Task.Delay(TimeSpan.FromHours(6));
@@ -1531,7 +1533,7 @@ public partial class App : Application, IHudHost
         _tray = new Forms.NotifyIcon
         {
             Icon = LoadTrayIcon(),
-            Text = "GameHUD",
+            Text = "Vitrio",
             Visible = true,
             ContextMenuStrip = new Forms.ContextMenuStrip
             {
@@ -1584,6 +1586,64 @@ public partial class App : Application, IHudHost
         };
         if (bold) it.Font = new Drawing.Font("Segoe UI Semibold", 10f);
         return it;
+    }
+
+    // The liquid in the icon stands as high as the PC is busy: eleven pictures side by side, empty to full.
+
+    static System.Windows.Media.Imaging.BitmapSource? _levels;
+    Drawing.Icon[]? _trayLevels;
+    int _trayLevel = -1;
+    DateTime _trayAt;
+
+    public static int LevelOf(HwSnapshot hw) => (int)Math.Round(Math.Clamp(Math.Max(hw.CpuLoad ?? 0, hw.GpuLoad ?? 0), 0, 100) / 10);
+
+    public static System.Windows.Media.ImageSource? LevelPicture(int level)
+    {
+        try
+        {
+            _levels ??= System.Windows.Media.Imaging.BitmapFrame.Create(new Uri("pack://application:,,,/Assets/level-96.png"), System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+            var one = new System.Windows.Media.Imaging.CroppedBitmap(_levels, new Int32Rect(Math.Clamp(level, 0, 10) * 96, 0, 96, 96));
+            one.Freeze();
+            return one;
+        }
+        catch (Exception) { return null; }
+    }
+
+    /// <summary>The icon by the clock. Left alone while a game runs, and never changed more often than every three seconds.</summary>
+    void ShowTrayLevel()
+    {
+        if (_tray == null || _hw == null || _gamePid != 0 || (DateTime.UtcNow - _trayAt).TotalSeconds < 3) return;
+        int level = LevelOf(Hw);
+        if (level == _trayLevel) return;
+        _trayLevels ??= LoadTrayLevels();
+        if (_trayLevels.Length != 11) return;
+        _tray.Icon = _trayLevels[level];
+        (_trayLevel, _trayAt) = (level, DateTime.UtcNow);
+    }
+
+    static Drawing.Icon[] LoadTrayLevels()
+    {
+        try
+        {
+            using var strip = new Drawing.Bitmap(GetResourceStream(new Uri("pack://application:,,,/Assets/level-32.png")).Stream);
+            var size = Forms.SystemInformation.SmallIconSize;
+            var all = new Drawing.Icon[11];
+            for (int i = 0; i < 11; i++)
+            {
+                using var one = new Drawing.Bitmap(size.Width, size.Height, Drawing.Imaging.PixelFormat.Format32bppArgb);
+                using (var g = Drawing.Graphics.FromImage(one))
+                {
+                    g.InterpolationMode = Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                    g.PixelOffsetMode = Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+                    g.DrawImage(strip, new Drawing.Rectangle(0, 0, size.Width, size.Height), new Drawing.Rectangle(i * 32, 0, 32, 32), Drawing.GraphicsUnit.Pixel);
+                }
+                nint h = one.GetHicon();
+                using (var icon = Drawing.Icon.FromHandle(h)) all[i] = (Drawing.Icon)icon.Clone();
+                Native.DestroyIcon(h);
+            }
+            return all;
+        }
+        catch (Exception ex) { Log(ex); return Array.Empty<Drawing.Icon>(); }
     }
 
     static Drawing.Icon LoadTrayIcon()

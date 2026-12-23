@@ -73,7 +73,7 @@ public sealed class AssistantWindow : Window
         FontFamily = (FontFamily)Application.Current.FindResource("UiFont");
         FontSize = 13.5;
         Foreground = R("Text");
-        Title = Tr("GameHUD مساعد");
+        Title = Tr("Vitrio مساعد");
 
         // Right edge of the game's screen.
         var scr = System.Windows.Forms.Screen.FromHandle(game == IntPtr.Zero ? new WindowInteropHelper(this).Handle : game).WorkingArea;
@@ -265,7 +265,7 @@ public sealed class AssistantWindow : Window
     {
         var box = new StackPanel();
         box.Children.Add(new TextBlock { Text = Tr("لازم مفتاح جيميناي (مجاني) أول مرة."), FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
-        box.Children.Add(new TextBlock { Text = Tr("بتعمله من aistudio.google.com بحسابك على Google وبتحطه بإعدادات GameHUD ← الألعاب ← المساعد."), Foreground = R("Dim"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 8) });
+        box.Children.Add(new TextBlock { Text = Tr("بتعمله من aistudio.google.com بحسابك على Google وبتحطه بإعدادات Vitrio ← الألعاب ← المساعد."), Foreground = R("Dim"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 8) });
         var open = new Button { Content = Tr("افتح الإعدادات"), Style = (Style)Application.Current.FindResource("Primary"), HorizontalAlignment = HorizontalAlignment.Left };
         open.Click += (_, _) => { _openSettings(); Close(); };
         box.Children.Add(open);
@@ -419,7 +419,7 @@ public sealed class AssistantWindow : Window
             var ring = new Window
             {
                 WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent, Topmost = true, ShowInTaskbar = false,
-                ShowActivated = false, ResizeMode = ResizeMode.NoResize, IsHitTestVisible = false, Title = Tr("GameHUD دائرة"),
+                ShowActivated = false, ResizeMode = ResizeMode.NoResize, IsHitTestVisible = false, Title = Tr("Vitrio دائرة"),
                 Width = box.Width, Height = box.Height, Left = offScreen ? -6000 : x0 + box.Left, Top = offScreen ? 0 : y0 + box.Top, Content = cut,
             };
             ring.SourceInitialized += (_, _) => NoActivate(ring, clickThrough: true);
@@ -448,7 +448,7 @@ public sealed class AssistantWindow : Window
         {
             WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent, Topmost = true, ShowInTaskbar = false,
             ShowActivated = false, ResizeMode = ResizeMode.NoResize, SizeToContent = SizeToContent.WidthAndHeight, Cursor = Cursors.Hand,
-            FontFamily = FontFamily, Foreground = Foreground, Title = Tr("GameHUD صورة"),
+            FontFamily = FontFamily, Foreground = Foreground, Title = Tr("Vitrio صورة"),
             Content = new Border { BorderBrush = R("Accent"), BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(6), Child = Marked(picture, marks, room, _screen.Height - 80) },
         };
         w.SourceInitialized += (_, _) => NoActivate(w);

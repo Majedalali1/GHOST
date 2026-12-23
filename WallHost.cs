@@ -177,7 +177,7 @@ public static class WallHost
             switch (ask.Do)
             {
                 case "cards": said.Cards = Dx.Gpus(); break;
-                case "probe": said.Info = WallFiles.Probe(ask.File, ask.To, ask.Luid); break;
+                case "probe": said.Info = WallFiles.Probe(ask.File, ask.To, ask.Luid, ask.W, ask.H); break;
                 case "measure": (said.Fps, said.Card) = VideoFile.Measure(ask.File, ask.Luid, ask.W, ask.H, 0.7, stop); break;
                 case "convert":
                     WallConvert.Run(ask.File, ask.To, ask.Luid, ask.W, ask.H, ask.Fps, p => Say(new() { What = "step", N = ask.N, Fps = p }), stop);

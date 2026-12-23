@@ -103,7 +103,7 @@ public partial class ControlPanel
         {
             var level = id;
             var rb = SegButton(name, "aispoilp", S.AiSpoiler == id, () => { S.AiSpoiler = level; S.Save(); });
-            spoil.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = new CornerRadius(8), Margin = new Thickness(2), Child = rb });
+            spoil.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = (CornerRadius)FindResource("RoundGroup"), Margin = new Thickness(2), Child = rb });
         }
         beh.Children.Add(spoil);
         var auto = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = S.AiAutoAsk, Margin = new Thickness(0, 14, 0, 0) };
@@ -176,9 +176,9 @@ public partial class ControlPanel
             see.Click += (_, _) => _host.OpenAssistantChat(info.Dir);
             del.Click += async (_, _) =>
             {
-                if (MessageBox.Show(this, Tf($"رح تنحذف كل محادثة «{info.Game}» مع صورها نهائياً، وما بترجع. كمّل؟"), "GameHUD", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+                if (MessageBox.Show(this, Tf($"رح تنحذف كل محادثة «{info.Game}» مع صورها نهائياً، وما بترجع. كمّل؟"), "Vitrio", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
                 try { _host.DeleteAssistantChat(info.Dir); }
-                catch (Exception ex) { MessageBox.Show(this, Tr("ما زبط الحذف: ") + ex.Message, "GameHUD"); }
+                catch (Exception ex) { MessageBox.Show(this, Tr("ما زبط الحذف: ") + ex.Message, "Vitrio"); }
                 await FillChats(box);
             };
             box.Children.Add(row);

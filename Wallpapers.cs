@@ -644,6 +644,24 @@ public sealed class Wallpapers : IDisposable
     static string PreviewFile(string source) => Path.Combine(Thumbs, "we-" + Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(Encoding.UTF8.GetBytes(source.ToLowerInvariant())))[..12] + ".jpg");
     public string PreviewFile(WallPick p) => PreviewFile(p.File);
 
+    /// <summary>A large still of the wallpaper on the main screen, for the panel's glass. Null: there's none, so Windows' own shows.</summary>
+    public async Task<string?> Still()
+    {
+        try
+        {
+            var w = _s.Wall;
+            if (!w.On || w.On_(Screens().FirstOrDefault(s => s.Main)?.Id ?? "*") is not { } item || !File.Exists(item.File)) return null;
+            string to = Path.Combine(Thumbs, $"still-{item.Id}.jpg");
+            if (File.Exists(to) && File.GetLastWriteTimeUtc(to) >= File.GetLastWriteTimeUtc(item.File)) return to;
+            if (InGame) return File.Exists(Thumb(item)) ? Thumb(item) : null; // the game keeps the graphics card to itself
+            Directory.CreateDirectory(Thumbs);
+            long luid = await Task.Run(() => Dx.Cards().FirstOrDefault().Luid);
+            var said = await Job(new() { Do = "probe", File = item.File, To = to, Luid = luid, W = 1920, H = 1080 });
+            return said.Info != null && File.Exists(to) ? to : File.Exists(Thumb(item)) ? Thumb(item) : null;
+        }
+        catch (Exception ex) { App.Note(ex); return null; }
+    }
+
     /// <summary>Small pictures for Wallpaper Engine's list. True if there are new ones.</summary>
     public async Task<bool> MakePreviews(List<WallPick> picks)
     {
@@ -722,7 +740,7 @@ public sealed class Wallpapers : IDisposable
         if (W.Folders.Count > 0 || Ours(item)) W.Removed.Add(item.File); // or it would come back
         foreach (var key in W.Screens.Where(s => s.Value == item.Id).Select(s => s.Key).ToList()) W.Screens.Remove(key);
         if (W.Screens.Count == 0 && W.Items.Count > 0) W.Screens["*"] = W.Items[0].Id;
-        try { File.Delete(Thumb(item)); } catch (Exception) { }
+        try { File.Delete(Thumb(item)); File.Delete(Path.Combine(Thumbs, $"still-{item.Id}.jpg")); } catch (Exception) { }
         _s.Save();
         Apply();
         _ = Quieted(item.Tracks.Select(t => t.File).Where(f => W.Items.All(i => i.Tracks.All(t => t.File != f))).ToList());

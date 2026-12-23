@@ -778,7 +778,7 @@ public sealed class DesktopWidget : Window
         ShowActivated = false;
         ResizeMode = ResizeMode.NoResize;
         SizeToContent = SizeToContent.WidthAndHeight;
-        Title = "GameHUD widget";
+        Title = "Vitrio widget";
         _view = new WidgetView(c);
         Content = _view;
 

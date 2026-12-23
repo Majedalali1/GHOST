@@ -172,7 +172,7 @@ public static class GameAssistant
 
     static string SystemPrompt(string game, string spoiler, bool searched, bool image, bool history) =>
         $"""
-        أنت مساعد ألعاب فيديو داخل برنامج GameHUD. اللاعب يلعب الآن: «{game}».
+        أنت مساعد ألعاب فيديو داخل برنامج Vitrio. اللاعب يلعب الآن: «{game}».
         معك لقطة شاشة من اللعبة وسؤال اللاعب. اعتمد على ما تراه في الصورة وعلى معرفتك باللعبة.
         {Speak}
         {SpoilerRule(spoiler)}

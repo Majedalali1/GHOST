@@ -29,7 +29,7 @@ public static class ProcessMonitor
         "ShellExperienceHost", "TextInputHost", "LockApp", "spoolsv", "WUDFHost", "WmiPrvSE", "smartscreen", "ApplicationFrameHost",
         "SystemSettingsBroker", "UserOOBEBroker", "Widgets", "WidgetService", "PhoneExperienceHost", "CompPkgSrv", "dasHost",
         "nvcontainer", "NVDisplay.Container", "nvsphelper64", "NVIDIA Web Helper", "atiesrxx", "atieclxx", "amdfendrsr", "RadeonSoftware",
-        "AggregatorHost", "MoUsoCoreWorker", "TiWorker", "TrustedInstaller", "msedgewebview2", "GameHUD", "claude", "Claude", "node",
+        "AggregatorHost", "MoUsoCoreWorker", "TiWorker", "TrustedInstaller", "msedgewebview2", "GameHUD", "Vitrio", "claude", "Claude", "node",
         "PawnIOService", "RTSS", "MSIAfterburner", "EncoderServer", "RTSSHooksLoader64", "vmmem", "vmcompute", "wslservice", "WmiApSrv",
     };
 

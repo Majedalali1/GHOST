@@ -31,14 +31,14 @@ public partial class ControlPanel
         });
 
         // At a glance
-        var tiles = new UniformGrid { Columns = 4, Margin = new Thickness(0, 0, 0, 14) };
+        var tiles = new UniformGrid { Columns = 4, Margin = new Thickness(0, 0, -10, 14) }; // the last one's gap isn't one
         foreach (var label in new[] { Tr("حرارة الكرت"), Tr("حرارة المعالج"), Tr("الرام"), Tr("البنق") })
         {
             var val = new TextBlock { FontSize = 22, FontWeight = FontWeights.SemiBold, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = NumSide, Text = "—" };
             var box = new StackPanel();
             box.Children.Add(new TextBlock { Text = label, Style = (Style)FindResource("DimText") });
             box.Children.Add(val);
-            tiles.Children.Add(new Border { Background = (Brush)FindResource("Card"), BorderBrush = (Brush)FindResource("Stroke"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 10, 14, 12), Margin = new Thickness(0, 0, 10, 0), Child = box });
+            tiles.Children.Add(new Border { Style = (Style)FindResource("CardBox"), Padding = new Thickness(14, 10, 14, 12), Margin = new Thickness(0, 0, 10, 0), Child = box });
             _homeTiles.Add(val);
         }
         HomePage.Children.Add(tiles);
@@ -140,7 +140,7 @@ public partial class ControlPanel
                 if (_homeGpuResult != null) _homeGpuResult.Text = r.Split('\n').Any(l => l.StartsWith("✗")) ? r : Tf($"✓ «{Tr(S.GpuProfiles[idx].Name)}» على الكرت");
                 UpdateHome();
             });
-            segs.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = new CornerRadius(8), Margin = new Thickness(2), Child = rb });
+            segs.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = (CornerRadius)FindResource("RoundGroup"), Margin = new Thickness(2), Child = rb });
         }
         box.Children.Add(segs);
         _homeGpuResult = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), FontSize = 12 };
@@ -172,7 +172,7 @@ public partial class ControlPanel
             _homeAlerts.Children.Add(d);
         }
         int n = 0;
-        if (_host.AvailableUpdate is { } upd && upd.Tag != S.SkipVersion) { Row(Tf($"⬆ في نسخة جديدة من GameHUD ({upd.Tag})"), Tr("شو الجديد"), "general"); n++; }
+        if (_host.AvailableUpdate is { } upd && upd.Tag != S.SkipVersion) { Row(Tf($"⬆ في نسخة جديدة من Vitrio ({upd.Tag})"), Tr("شو الجديد"), "general"); n++; }
         if (!_host.PawnIoInstalled) { Row(Tr("⚠ تعريف PawnIO مو مثبّت: حرارة المعالج ومراوح البورد ما بينقروا"), Tr("شوف"), "apps"); n++; }
         if (GpuTuner.AfterburnerRunning()) { Row(Tr("⚠ MSI Afterburner شغّال وعم يتحكم بالكرت"), Tr("شوف"), "gpu"); n++; }
         if (_homeJunk > 0) { Row(Tf($"🗑 {_homeJunk} زبالة بتشتغل مع ويندوز وبرنامجها انمسح"), Tr("نظّف"), "tools"); n++; }

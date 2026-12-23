@@ -1,7 +1,7 @@
 <Window x:Class="GameHUD.ControlPanel"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:g="clr-namespace:GameHUD"
-        Title="GameHUD" Width="940" Height="720" MinWidth="800" MinHeight="560"
+        Title="Vitrio" Width="940" Height="720" MinWidth="800" MinHeight="560"
         WindowStartupLocation="CenterScreen" FlowDirection="{x:Static g:Lang.Dir}"
         Background="{DynamicResource Bg}" Foreground="{DynamicResource Text}"
         FontFamily="{StaticResource UiFont}" FontSize="13"
@@ -12,13 +12,16 @@
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
+        <g:GlassBack x:Name="BackGlass" Grid.ColumnSpan="2"/>
+        <g:GlassLayer x:Name="SideGlass" Grid.ColumnSpan="2"/>
+
         <!-- Sidebar -->
-        <Border Background="{DynamicResource Side}" BorderBrush="{DynamicResource Stroke}" BorderThickness="0,0,1,0">
+        <Border x:Name="SideBar" Background="{DynamicResource Side}" BorderBrush="{DynamicResource Stroke}" BorderThickness="0,0,1,0">
             <DockPanel Margin="14,18,14,14">
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="4,0,0,22">
                     <Image x:Name="LogoImage" Width="38" Height="38" RenderOptions.BitmapScalingMode="HighQuality"/>
                     <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Text="GameHUD" FontSize="16" FontWeight="SemiBold" FlowDirection="LeftToRight" HorizontalAlignment="Left"/>
+                        <TextBlock Text="Vitrio" FontSize="16" FontWeight="SemiBold" FlowDirection="LeftToRight" HorizontalAlignment="Left"/>
                         <StackPanel Orientation="Horizontal">
                             <Ellipse Width="7" Height="7" Fill="#34D399" Margin="0,1,6,0"/>
                             <TextBlock x:Name="StatusText" Text="{g:Tr 'شغّال'}" Style="{StaticResource DimText}"/>
@@ -53,7 +56,7 @@
                         <TextBox x:Name="SearchBox" TextChanged="Search_TextChanged" PreviewKeyDown="Search_KeyDown" ToolTip="Ctrl+K"/>
                         <TextBlock x:Name="SearchHint" Text="{g:Tr 'دوّر على أي إعداد…  Ctrl+K'}" Style="{StaticResource DimText}" IsHitTestVisible="False" Margin="11,0,11,0" VerticalAlignment="Center"/>
                         <Popup x:Name="SearchPopup" PlacementTarget="{Binding ElementName=SearchBox}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" Width="260">
-                            <Border Background="{DynamicResource Card}" BorderBrush="{DynamicResource Stroke}" BorderThickness="1" CornerRadius="10" Padding="4" Margin="0,4,0,0">
+                            <Border Background="{DynamicResource Solid}" BorderBrush="{DynamicResource Stroke}" BorderThickness="1" CornerRadius="10" Padding="4" Margin="0,4,0,0">
                                 <StackPanel x:Name="SearchResults" FlowDirection="{x:Static g:Lang.Dir}"/>
                             </Border>
                         </Popup>
@@ -98,8 +101,9 @@
         <Border DockPanel.Dock="Top" x:Name="SubTabBar" Padding="26,16,26,0">
             <StackPanel x:Name="SubTabs" Orientation="Horizontal"/>
         </Border>
-        <ScrollViewer x:Name="PageScroll" VerticalScrollBarVisibility="Auto" Padding="26,14,26,10">
-            <Grid>
+        <ScrollViewer x:Name="PageScroll" VerticalScrollBarVisibility="Auto" Padding="0,14,0,10">
+            <Grid Margin="26,0">
+                <g:GlassLayer x:Name="PageGlass"/>
                 <!-- Home -->
                 <StackPanel x:Name="PageHome" Visibility="Collapsed">
                     <StackPanel x:Name="HomePage"/>
@@ -426,7 +430,7 @@
                             <Border Background="{DynamicResource Card2}" CornerRadius="8" Padding="12,9" Margin="0,12,0,0">
                                 <StackPanel x:Name="DualBox"/>
                             </Border>
-                            <TextBlock Style="{StaticResource DimText}" Margin="0,10,0,0" LineHeight="20" Text="{g:Tr '• لازم الخطين يكونوا نتين مختلفين فعلاً (مثلاً نت البيت + موبايل موصول بكيبل USB أو كرت واي فاي تاني). كبل وواي فاي من نفس الراوتر ما بيفرقوا.&#x0a;• إذا Steam كان مفتوح، سكّره وافتحه بعد التشغيل ليمشي من خلاله.&#x0a;• التنزيلات العادية بتستفيد؛ الألعاب نفسها ما بتمرق من خلاله أبداً.&#x0a;• إذا سكّرت GameHUD أو صار شي، النت بيرجع يشتغل عادي لحاله.'}"/>
+                            <TextBlock Style="{StaticResource DimText}" Margin="0,10,0,0" LineHeight="20" Text="{g:Tr '• لازم الخطين يكونوا نتين مختلفين فعلاً (مثلاً نت البيت + موبايل موصول بكيبل USB أو كرت واي فاي تاني). كبل وواي فاي من نفس الراوتر ما بيفرقوا.&#x0a;• إذا Steam كان مفتوح، سكّره وافتحه بعد التشغيل ليمشي من خلاله.&#x0a;• التنزيلات العادية بتستفيد؛ الألعاب نفسها ما بتمرق من خلاله أبداً.&#x0a;• إذا سكّرت Vitrio أو صار شي، النت بيرجع يشتغل عادي لحاله.'}"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -580,7 +584,7 @@
                 <!-- Game library -->
                 <StackPanel x:Name="PageLibrary" Visibility="Collapsed">
                     <TextBlock Text="{g:Tr 'مكتبة الألعاب'}" Style="{StaticResource H1}"/>
-                    <TextBlock Text="{g:Tr 'كل ألعابك من Steam وEpic وUbisoft وGOG وEA وRockstar بمكان واحد، ومعها ساعات لعبك من GameHUD.'}" Style="{StaticResource DimText}" TextWrapping="Wrap" Margin="0,0,0,16"/>
+                    <TextBlock Text="{g:Tr 'كل ألعابك من Steam وEpic وUbisoft وGOG وEA وRockstar بمكان واحد، ومعها ساعات لعبك من Vitrio.'}" Style="{StaticResource DimText}" TextWrapping="Wrap" Margin="0,0,0,16"/>
                     <StackPanel x:Name="LibraryPage"/>
                 </StackPanel>
 
@@ -710,6 +714,7 @@
                         <StackPanel>
                             <TextBlock Text="{g:Tr 'شكل البرنامج'}" Style="{StaticResource H2}"/>
                             <UniformGrid x:Name="ThemeSegs" Columns="3" Width="420" HorizontalAlignment="Left"/>
+                            <StackPanel x:Name="GlassBody" Margin="0,14,0,0"/>
                             <StackPanel x:Name="ThemeColors" Margin="0,18,0,0"/>
                         </StackPanel>
                     </Border>
@@ -775,7 +780,7 @@
 
         <!-- Shared color picker -->
         <Popup x:Name="ColorPopup" StaysOpen="False" AllowsTransparency="True" Placement="Bottom" PopupAnimation="Fade">
-            <Border Background="{DynamicResource Card2}" BorderBrush="{DynamicResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="12" Margin="6">
+            <Border Background="{DynamicResource Solid}" BorderBrush="{DynamicResource Stroke}" BorderThickness="1" CornerRadius="12" Padding="12" Margin="6">
                 <Border.Effect>
                     <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.5"/>
                 </Border.Effect>

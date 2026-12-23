@@ -208,7 +208,7 @@ public partial class ControlPanel
                 c.Items = new(WidgetKinds.Get(id).DefaultItems);
                 WidgetEdited(true);
             });
-            kinds.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = new CornerRadius(8), Margin = new Thickness(2), Child = rb });
+            kinds.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = (CornerRadius)FindResource("RoundGroup"), Margin = new Thickness(2), Child = rb });
         }
         WidgetEditor.Children.Add(kinds);
 
@@ -227,7 +227,7 @@ public partial class ControlPanel
                 else if (sid != "Light" && wasLight) { c.TextColor = "#ECEEF2"; c.Background = "#0F1115"; c.Opacity = 0.72; }
                 WidgetEdited(true);
             });
-            styles.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = new CornerRadius(8), Margin = new Thickness(2), Child = rb });
+            styles.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = (CornerRadius)FindResource("RoundGroup"), Margin = new Thickness(2), Child = rb });
         }
         WidgetEditor.Children.Add(styles);
 
@@ -269,7 +269,7 @@ public partial class ControlPanel
             var f = family;
             var rb = SegButton(name, "wfont", c.Font == f, () => { c.Font = f; WidgetEdited(); });
             rb.FontFamily = new FontFamily(f + ", Segoe UI");
-            fonts.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = new CornerRadius(8), Margin = new Thickness(2), Child = rb });
+            fonts.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = (CornerRadius)FindResource("RoundGroup"), Margin = new Thickness(2), Child = rb });
         }
         WidgetEditor.Children.Add(fonts);
 

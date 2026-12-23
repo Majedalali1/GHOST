@@ -53,7 +53,7 @@ public static class StartupApps
         foreach (var it in items)
             if (it.ExePath != null) it.RamBytes = ram.GetValueOrDefault(Path.GetFileNameWithoutExtension(it.ExePath));
 
-        return items.Where(i => !i.Name.Contains("GameHUD", StringComparison.OrdinalIgnoreCase))
+        return items.Where(i => !i.Name.Contains("GameHUD", StringComparison.OrdinalIgnoreCase) && !i.Name.Contains("Vitrio", StringComparison.OrdinalIgnoreCase))
                     .OrderByDescending(i => i.Enabled).ThenByDescending(i => i.RamBytes).ToList();
     }
 
@@ -105,7 +105,7 @@ public static class StartupApps
                 try
                 {
                     string name = task.Name;
-                    if (name.Contains("GameHUD", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (name.Contains("GameHUD", StringComparison.OrdinalIgnoreCase) || name.Contains("Vitrio", StringComparison.OrdinalIgnoreCase)) continue;
                     dynamic def = task.Definition;
                     bool atStart = false;
                     foreach (dynamic trig in def.Triggers)

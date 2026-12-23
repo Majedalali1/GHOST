@@ -63,6 +63,7 @@ public partial class ControlPanel
         UpdateThemeButton();
         BuildLanguages();
         BuildThemeSegs();
+        BuildGlass();
         BuildThemeColors();
         BuildBackup();
     }
@@ -100,7 +101,7 @@ public partial class ControlPanel
                     FlowDirection = Dir, Padding = new Thickness(14, 6, 14, 6),
                 };
                 rb.Checked += (_, _) => { if (!_syncing) target.Nav.IsChecked = true; };
-                SubTabs.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = new CornerRadius(9), Margin = new Thickness(0, 0, 6, 0), Child = rb, MinWidth = 96 });
+                SubTabs.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = (CornerRadius)FindResource("RoundGroup"), Margin = new Thickness(0, 0, 6, 0), Child = rb, MinWidth = 96 });
             }
             PageScroll.ScrollToTop();
         }
@@ -203,7 +204,7 @@ public partial class ControlPanel
         {
             var t = id;
             var rb = SegButton(name, "theme", S.Theme == t, () => _host.SetTheme(t));
-            ThemeSegs.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = new CornerRadius(8), Margin = new Thickness(2), Child = rb });
+            ThemeSegs.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = (CornerRadius)FindResource("RoundGroup"), Margin = new Thickness(2), Child = rb });
         }
     }
 

@@ -12,7 +12,7 @@ public sealed class SessionReportWindow : Window
 {
     public SessionReportWindow(SessionStats s, SessionStats? previous, Settings settings)
     {
-        Title = Tr("تقرير الجلسة — GameHUD");
+        Title = Tr("تقرير الجلسة — Vitrio");
         Width = 620;
         SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize;
@@ -90,7 +90,7 @@ public sealed class SessionReportWindow : Window
             t.Add(Tr("الـ1% low أقل من نص المتوسط، يعني في تقطيع ملحوظ. شوف أسبابه تحت."));
         if (s.MaxGpuTemp >= 85) t.Add(Tr("حرارة الكرت عليت كتير. نظّف الغبار وتأكد إنه في هوا داخل للكيس."));
         if (s.MaxCpuTemp >= 92) t.Add(Tr("حرارة المعالج عليت كتير. تأكد من المبرّد والمعجون الحراري."));
-        if (s.PingSpikes >= 3) t.Add(Tf($"البينغ عِلي {s.PingSpikes} مرات. تنبيهات GameHUD وقتها كانت بتقلّك السبب."));
+        if (s.PingSpikes >= 3) t.Add(Tf($"البينغ عِلي {s.PingSpikes} مرات. تنبيهات Vitrio وقتها كانت بتقلّك السبب."));
         if (s.Stutters >= 5 && settings.GpuDriverChangedAt != default && (s.Start - settings.GpuDriverChangedAt).TotalDays is >= 0 and < 21)
             t.Add(Tr("تعريف الكرت تحدّث من فترة قريبة، والتقطيع ممكن يكون من كاش الشيدرات القديم. نظّفه من صفحة «أدوات»."));
         return t;

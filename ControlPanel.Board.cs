@@ -63,7 +63,7 @@ public partial class ControlPanel
         var top = new StackPanel();
         var master = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = S.BoardFanControl };
         var ml = new StackPanel();
-        ml.Children.Add(new TextBlock { Text = Tr("خلّي GameHUD يتحكّم بمراوح البورد"), FontWeight = FontWeights.SemiBold });
+        ml.Children.Add(new TextBlock { Text = Tr("خلّي Vitrio يتحكّم بمراوح البورد"), FontWeight = FontWeights.SemiBold });
         ml.Children.Add(new TextBlock { Text = Tr("طفّيه وكل المراوح بترجع للبيوس متل ما كانت. ولما يتسكّر البرنامج كمان بيرجعوا للبيوس."), Style = (Style)FindResource("DimText"), TextWrapping = TextWrapping.Wrap });
         master.Content = ml;
         master.Click += (_, _) => { S.BoardFanControl = master.IsChecked == true; BoardChanged(); };
@@ -129,7 +129,7 @@ public partial class ControlPanel
             {
                 var mode = id;
                 var rb = SegButton(name, "bmode" + f.Key, cfg.Mode == mode, () => { cfg.Mode = mode; BoardChanged(); BuildBoard(); });
-                modes.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = new CornerRadius(8), Margin = new Thickness(2), Child = rb });
+                modes.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = (CornerRadius)FindResource("RoundGroup"), Margin = new Thickness(2), Child = rb });
             }
             box.Children.Add(modes);
 
@@ -150,7 +150,7 @@ public partial class ControlPanel
                     {
                         var s = id;
                         var rb = SegButton(name, "bsrc" + f.Key, cfg.Source == s, () => { cfg.Source = s; BoardChanged(); BuildBoard(); });
-                        src.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = new CornerRadius(8), Margin = new Thickness(2), Child = rb, Width = 90 });
+                        src.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = (CornerRadius)FindResource("RoundGroup"), Margin = new Thickness(2), Child = rb, Width = 90 });
                     }
                     box.Children.Add(src);
                     box.Children.Add(CurveCanvas(cfg.Curve, cfg.Floor, BoardChanged, l => now = l));
@@ -184,7 +184,7 @@ public partial class ControlPanel
         var warn = new List<string>();
         if (!IsAdmin()) warn.Add(Tr("⚠ البرنامج مو شغّال كأدمن، فما بيقدر يغيّر سرعة المراوح."));
         if (AsusServiceState() is { State: "Running" })
-            warn.Add(Tr("⚠ خدمة مراوح ASUS (FAN XPERT / AI Suite) شغّالة، وهي كمان بتكتب على نفس المراوح، فممكن ترجّع إعداداتها فوق إعداداتك. وقّفها إذا بدك GameHUD يتحكّم."));
+            warn.Add(Tr("⚠ خدمة مراوح ASUS (FAN XPERT / AI Suite) شغّالة، وهي كمان بتكتب على نفس المراوح، فممكن ترجّع إعداداتها فوق إعداداتك. وقّفها إذا بدك Vitrio يتحكّم."));
         if (_host.BoardFanError is { } err && S.BoardFanControl) warn.Add(Tr("⚠ البورد رفضت القيمة: ") + err);
         if (_boardWarn != null && _boardWarnCard != null)
         {
@@ -198,7 +198,7 @@ public partial class ControlPanel
             if (f == null) continue;
             // Numbers wrapped in LTR marks so the Arabic line doesn't scramble them.
             const string L = "\u2066", E = "\u2069";
-            live.Text = (f.Rpm is > 0 ? $"{L}{f.Rpm:0} RPM{E}" : Tr("واقف")) + (f.Pct is { } p ? $"  ·  {L}{p:0}%{E}" : "") + (f.Ours ? "  ·  GameHUD" : "");
+            live.Text = (f.Rpm is > 0 ? $"{L}{f.Rpm:0} RPM{E}" : Tr("واقف")) + (f.Pct is { } p ? $"  ·  {L}{p:0}%{E}" : "") + (f.Ours ? "  ·  Vitrio" : "");
             if (now != null)
             {
                 float? t = source == "GPU" ? hw.GpuTemp : hw.CpuTemp;
@@ -249,7 +249,7 @@ public partial class ControlPanel
             if (on) { Sc($"config {AsusFanService} start= auto"); Sc($"start {AsusFanService}"); }
             else { Sc($"config {AsusFanService} start= demand"); Sc($"stop {AsusFanService}"); }
         }
-        catch (Exception ex) { MessageBox.Show(this, Tr("ما زبط: ") + ex.Message, "GameHUD"); }
+        catch (Exception ex) { MessageBox.Show(this, Tr("ما زبط: ") + ex.Message, "Vitrio"); }
         _asusAt = DateTime.MinValue;
     }
 

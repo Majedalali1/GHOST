@@ -86,7 +86,7 @@ public partial class ControlPanel
             int idx = i;
             string name = Tr(S.GpuProfiles[i].Name) + (S.GpuActive == i ? "  ●" : "");
             var rb = SegButton(name, "gprof", S.GpuSelected == i, () => { S.GpuSelected = idx; S.Save(); BuildGpu(); });
-            segs.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = new CornerRadius(8), Margin = new Thickness(2), Child = rb });
+            segs.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = (CornerRadius)FindResource("RoundGroup"), Margin = new Thickness(2), Child = rb });
         }
         prof.Children.Add(segs);
         var btns = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0) };
@@ -137,7 +137,7 @@ public partial class ControlPanel
         {
             var mode = id;
             var rb = SegButton(name, "gfan", p.FanMode == mode, () => { p.FanMode = mode; S.Save(); FansLive(p); BuildGpu(); });
-            fanSegs.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = new CornerRadius(8), Margin = new Thickness(2), Child = rb });
+            fanSegs.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = (CornerRadius)FindResource("RoundGroup"), Margin = new Thickness(2), Child = rb });
         }
         ed.Children.Add(fanSegs);
         if (g.Fans == 0)
@@ -173,7 +173,7 @@ public partial class ControlPanel
         {
             int idx = i;
             var rb = SegButton(i < 0 ? Tr("ما في") : Tr(S.GpuProfiles[i].Name), "ggame", S.GpuGameProfile == i, () => { S.GpuGameProfile = idx; S.Save(); });
-            gameSegs.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = new CornerRadius(8), Margin = new Thickness(2), Child = rb });
+            gameSegs.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = (CornerRadius)FindResource("RoundGroup"), Margin = new Thickness(2), Child = rb });
         }
         auto.Children.Add(gameSegs);
         auto.Children.Add(new TextBlock
@@ -202,7 +202,7 @@ public partial class ControlPanel
         {
             int mins = m;
             var rb = SegButton(Tf($"{m} دقيقة"), "stressdur", _stressMinutes == m, () => _stressMinutes = mins);
-            row.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = new CornerRadius(8), Margin = new Thickness(2), Child = rb, Width = 90 });
+            row.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = (CornerRadius)FindResource("RoundGroup"), Margin = new Thickness(2), Child = rb, Width = 90 });
         }
         var cpu = new CheckBox { Style = (Style)FindResource("Switch"), Content = Tr("ومعه المعالج (كل الأنوية)"), IsChecked = _stressCpu, Margin = new Thickness(16, 4, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         cpu.Click += (_, _) => _stressCpu = cpu.IsChecked == true;
@@ -213,7 +213,7 @@ public partial class ControlPanel
         {
             bool h = heavy;
             var rb = SegButton(name, "stresskind", _stressHeavy == h, () => _stressHeavy = h);
-            kind.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = new CornerRadius(8), Margin = new Thickness(2), Child = rb, Width = h ? 184 : 90 });
+            kind.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = (CornerRadius)FindResource("RoundGroup"), Margin = new Thickness(2), Child = rb, Width = h ? 184 : 90 });
         }
         kind.Children.Add(new TextBlock { Text = Tr("التقيل بيسحب واط أكتر وبيفحص أوفركلوك الذاكرة كمان"), Style = (Style)FindResource("DimText"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) });
         st.Children.Add(kind);
@@ -293,7 +293,7 @@ public partial class ControlPanel
             Chip(Tr("تردد الكرت"), GpuTuner.Signed(st.CoreOffset) + " MHz");
             Chip(Tr("الذاكرة"), GpuTuner.Signed(st.MemOffset) + " MHz");
             Chip(Tr("حد الاستهلاك"), $"{st.PowerLimitW} W" + (st.PowerLimitW != g.PowerDefaultW ? $" / {g.PowerDefaultW}" : ""));
-            Chip(Tr("المراوح"), g.CurveProfile != null ? Tr("منحنى GameHUD") : st.FansManual ? Tr("يدوي (برنامج تاني)") : Tr("تلقائي"), ltr: false);
+            Chip(Tr("المراوح"), g.CurveProfile != null ? Tr("منحنى Vitrio") : st.FansManual ? Tr("يدوي (برنامج تاني)") : Tr("تلقائي"), ltr: false);
         }
         if (_curveNow != null)
         {

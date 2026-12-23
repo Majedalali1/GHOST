@@ -36,7 +36,7 @@ public partial class ControlPanel
         {
             var sid = id;
             var rb = SegButton(name, "libsort", S.LibrarySort == sid, () => { S.LibrarySort = sid; S.Save(); FillLibrary(); });
-            sorts.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = new CornerRadius(8), Margin = new Thickness(2, 0, 2, 0), Child = rb, MinWidth = 110 });
+            sorts.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = (CornerRadius)FindResource("RoundGroup"), Margin = new Thickness(2, 0, 2, 0), Child = rb, MinWidth = 110 });
         }
         DockPanel.SetDock(sorts, Dock.Right);
         bar.Children.Add(sorts);

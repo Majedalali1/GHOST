@@ -229,7 +229,7 @@ public sealed class PhoneServer : IDisposable
 <meta name="theme-color" content="{{Bg}}">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<title>GameHUD</title>
+<title>Vitrio</title>
 <style>
   :root { --bg:{{Bg}}; --card:{{Card}}; --line:{{Stroke}}; --text:{{Text}}; --dim:{{Dim}}; --acc:{{Accent}}; --cy:{{Accent2}}; --btn:{{Card2}};
           --good:#34d399; --warm:#ffc857; --hot:#ff5c5c; }
@@ -283,7 +283,7 @@ public sealed class PhoneServer : IDisposable
 </head>
 <body>
 <header>
-  <h1 id="game">GameHUD</h1>
+  <h1 id="game">Vitrio</h1>
   <div class="status"><span class="dot" id="dot"></span><span id="conn">[[متصل]]</span></div>
 </header>
 <div class="warn" id="warn"></div>
@@ -310,7 +310,7 @@ public sealed class PhoneServer : IDisposable
   <div class="card wide" id="playCard" style="display:none"><div class="label">[[⏱ ساعات اللعب]]</div><div class="dlMeta" id="playSession" style="margin:-2px 0 10px"></div><div class="play" id="play"></div></div>
 </div>
 <div id="toast"></div>
-<footer id="foot">[[GameHUD · على نفس الشبكة بس — ما في شي بيطلع عالإنترنت]]</footer>
+<footer id="foot">[[Vitrio · على نفس الشبكة بس — ما في شي بيطلع عالإنترنت]]</footer>
 <script>
 const $ = id => document.getElementById(id);
 const hist = { fps: [], gpu: [], cpu: [] }, N = 120;
@@ -321,7 +321,7 @@ function rate(b) { return b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB/s' : (b
 function esc(t) { return String(t ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c])); }
 function size(b) { return b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB' : (b / 1048576).toFixed(0) + ' MB'; }
 function hrs(m) { if (m < 1) return m > 0 ? '[[أقل من دقيقة]]' : '0'; if (m < 60) return Math.round(m) + ' [[د]]'; const h = Math.floor(m / 60), r = Math.round(m % 60); return h + ' [[س]]' + (r && h < 100 ? ' ' + r + ' [[د]]' : ''); }
-if (location.protocol === 'https:') $('foot').textContent = '[[GameHUD · رابط خاص فيك — لا تبعته لحدا]]';
+if (location.protocol === 'https:') $('foot').textContent = '[[Vitrio · رابط خاص فيك — لا تبعته لحدا]]';
 function draw(canvas, series) {
   const dpr = devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
   canvas.width = w * dpr; canvas.height = h * dpr;
@@ -341,7 +341,7 @@ async function tick(signal) {
     const r = await fetch('api', { cache: 'no-store', signal }); const d = await r.json();
     last = d; fails = 0;
     $('dot').className = 'dot'; $('conn').textContent = '[[متصل]]';
-    $('game').textContent = d.game || 'GameHUD';
+    $('game').textContent = d.game || 'Vitrio';
     $('fps').textContent = num(d.fps); $('fps').className = 'big ' + (d.fpsLow ? 'warm' : '');
     $('fpsSub').textContent = d.fps ? `${num(d.frameMs, 1)} ms · 1% low ${num(d.low1)}` : '[[ما في لعبة شغّالة]]';
     $('gpuName').textContent = d.gpuName || ''; $('cpuName').textContent = d.cpuName || '';

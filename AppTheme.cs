@@ -30,7 +30,17 @@ public partial class App
 {
     public static bool IsDark { get; private set; } = true;
 
+    /// <summary>The app's own colours, taken from its icon: the liquid for what's on, the dark tile for what lies behind.</summary>
     static readonly Dictionary<string, (string Dark, string Light)> Palette = new()
+    {
+        ["Bg"] = ("#071516", "#E9F3F1"), ["Side"] = ("#0B1D1F", "#DEECEA"), ["Card"] = ("#0F2527", "#FFFFFF"),
+        ["Card2"] = ("#173133", "#E6F1EF"), ["Hover"] = ("#1F4042", "#D5E7E4"), ["Stroke"] = ("#1E3A3C", "#C9DEDA"),
+        ["Text"] = ("#EEF8F5", "#0B2322"), ["Dim"] = ("#9AB5B1", "#45605D"), ["Accent"] = ("#4FDDBB", "#0E7C69"),
+        ["Accent2"] = ("#7CF5D6", "#14A88C"), ["Danger"] = ("#FF5C7A", "#D61F45"), ["Warn"] = ("#FFC65C", "#9A5B00"),
+    };
+
+    /// <summary>The colours up to 2.3. Themes saved or shared then left out what they didn't change, so they're filled up from these.</summary>
+    public static readonly Dictionary<string, (string Dark, string Light)> Classic = new()
     {
         ["Bg"] = ("#0F1115", "#F3F4F7"), ["Side"] = ("#13161B", "#E9EBF0"), ["Card"] = ("#171B21", "#FFFFFF"),
         ["Card2"] = ("#1F242C", "#EEF0F4"), ["Hover"] = ("#272D37", "#E2E5EB"), ["Stroke"] = ("#262C35", "#D9DDE4"),
@@ -84,7 +94,7 @@ public partial class App
         c["Edge"] = Mix(c["Hover"], c["Dim"], 0.3);  // outlines of switches and ticks, the scroll bar
         c["Knob"] = Mix(c["Dim"], c["Text"], dark ? 0.45 : 0);
         var (h, sat, v) = Hsv.From(c["Accent"]);
-        c["Accent3"] = mine.ContainsKey("Accent") ? Hsv.To(h + 70, sat * 0.8, Math.Max(v, 0.85)) : Parse("#F472B6");
+        c["Accent3"] = mine.ContainsKey("Accent") ? Hsv.To(h + 70, sat * 0.8, Math.Max(v, 0.85)) : Parse(dark ? "#1FA88C" : "#0A5E50");
         return c;
     }
 
@@ -108,6 +118,9 @@ public partial class App
         var grad = new LinearGradientBrush(new GradientStopCollection { new(now["Accent2"], 0), new(now["Accent"], 0.6), new(now["Accent3"], 1) }, new Point(0, 0), new Point(1, 1));
         grad.Freeze();
         theme["AccentGrad"] = grad;
+        // What the glass look replaces with something see-through, in the panel only.
+        theme["Solid"] = theme["Card"]; theme["CardRim"] = theme["Stroke"]; theme["BtnRim"] = Brushes.Transparent;
+        theme["MainFill"] = theme["Accent"]; theme["PickFill"] = theme["Hover"]; theme["NavBar"] = grad;
     }
 
     static bool WindowsUsesDark()
@@ -162,7 +175,7 @@ public partial class App
     public static Dictionary<string, string> Tint(string accent, bool dark)
     {
         var set = new Dictionary<string, string> { ["Accent"] = accent };
-        Color Own(string key) => Parse(dark ? Palette[key].Dark : Palette[key].Light);
+        Color Own(string key) => Parse(dark ? Classic[key].Dark : Classic[key].Light);
         var (h, s, _) = Hsv.From(Parse(accent));
         foreach (var key in new[] { "Bg", "Side", "Card", "Card2", "Hover", "Stroke", "Text", "Dim" })
         {
@@ -229,7 +242,7 @@ public partial class App
             var w = _panel.ThemeWheel!;
             string Res(string key) => Hex(((SolidColorBrush)FindResource(key)).Color);
 
-            Check("wheel starts on the main colour", Hex(w.Color) == "#8B5CF6", Hex(w.Color));
+            Check("wheel starts on the main colour", Hex(w.Color) == Palette["Accent"].Dark, Hex(w.Color));
             // right = red, top = 90° (yellow-green), left = cyan, middle = white
             foreach (var (p, want) in new[] { (new Point(210, 105), "#FF0000"), (new Point(105, 0), "#80FF00"), (new Point(0, 105), "#00FFFF"), (new Point(105, 210), "#8000FF"), (new Point(105, 105), "#FFFFFF") })
             {
@@ -288,7 +301,7 @@ public partial class App
             // Themes through the page's own buttons.
             var before = new UserTheme { Dark = new(_settings.ThemeDark), Light = new(_settings.ThemeLight) };
             int had = _settings.MyThemes.Count;
-            _panel._themeTools.Use(Themes.Ready[2]);
+            _panel._themeTools.Use(Themes.Ready[3]);
             Check("ready theme on", Res("Accent") == "#0EA5E9" && _settings.ThemeLight["Accent"] == "#0369A1");
             Check("unsaved colours kept", _settings.ThemeUndo?.SameColors(before) == true);
             _panel._themeTools.Use(_settings.ThemeUndo!);
@@ -308,6 +321,18 @@ public partial class App
             Check("every ready theme as a code", Themes.Ready.All(t => Themes.FromCode(Themes.ToCode(t)) is { } r && r.SameColors(t) && r.Name == t.Name));
             var all12 = new UserTheme { Name = new string('ض', 30), Dark = Themes.Keys.ToDictionary(k => k, _ => "#ABCDEF"), Light = Themes.Keys.ToDictionary(k => k, _ => "#123456") };
             Check("the longest code", Themes.FromCode(Themes.ToCode(all12)) is { } big && big.SameColors(all12) && big.Name == all12.Name, $"{Themes.ToCode(all12).Length} letters");
+            // Themes and settings from 2.3: nothing of theirs may change its look.
+            var few = new UserTheme { Name = "قديم", Dark = new() { ["Accent"] = "#E5E7EB", ["Bg"] = "#151515" } };
+            var old = Themes.FromCode("GH1-" + Themes.ToCode(few)[4..]);
+            Check("a code from 2.3 keeps the colours of 2.3", old != null && old.Dark["Accent"] == "#E5E7EB" && old.Dark["Card"] == Classic["Card"].Dark && old.Light["Accent"] == Classic["Accent"].Light);
+            Check("a new code stays as it is", Themes.FromCode(Themes.ToCode(few)) is { } now && now.Dark.Count == 2 && now.Light.Count == 0);
+            var from23 = Settings.Migrate(new Settings { ThemeDark = new() { ["Accent"] = "#E5E7EB", ["Bg"] = "#151515" }, MyThemes = new() { new() { Name = "لي", Dark = new() { ["Accent"] = "#22C55E" } } } });
+            Check("2.3's own colours: new look on, theirs one click away", from23.Look == 1 && from23.ThemeDark.Count == 0 && from23.ThemeLight.Count == 0
+                && from23.ThemeUndo is { } u && u.Dark["Bg"] == "#151515" && u.Dark["Text"] == Classic["Text"].Dark && u.Light["Bg"] == Classic["Bg"].Light);
+            Check("saved themes are filled up with the old colours", from23.MyThemes[0].Dark["Accent"] == "#22C55E" && from23.MyThemes[0].Dark["Bg"] == Classic["Bg"].Dark);
+            from23.ThemeDark["Accent"] = "#FF8800";
+            Check("only once", Settings.Migrate(from23).ThemeDark["Accent"] == "#FF8800");
+            Check("someone new: nothing to go back to", Settings.Migrate(new Settings()) is { ThemeUndo: null, Look: 1, Glass: true });
             _panel._themeTools.AddCode(code);
             Check("a theme you have isn't added twice", _settings.MyThemes.Count == had + 2);
             _panel._themeTools.AddCode(Themes.ToCode(all12));
@@ -328,7 +353,7 @@ public partial class App
             var mine = Res("Bg");
             SetTheme("light");
             await Task.Delay(400);
-            Check("light has its own", Res("Bg") == "#F3F4F7" && Res("Accent") == "#7C3AED", Res("Bg"));
+            Check("light has its own", Res("Bg") == Palette["Bg"].Light && Res("Accent") == Palette["Accent"].Light, Res("Bg"));
             SetThemeColor("Accent", "#0EA5E9", true);
             SetTheme("dark");
             await Task.Delay(400);

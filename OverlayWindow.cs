@@ -101,7 +101,7 @@ public sealed class OverlayWindow : Window
         Focusable = false;
         ResizeMode = ResizeMode.NoResize;
         SizeToContent = SizeToContent.WidthAndHeight;
-        Title = "GameHUD";
+        Title = "Vitrio";
 
         _root = new Border
         {

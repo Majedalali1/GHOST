@@ -117,6 +117,7 @@ public partial class ControlPanel : Window
         }
         catch { }
 
+        InitGlass(); // before the pages: they take their brushes as they're built
         BuildStaticParts();
         LoadValues();
         InitNav();
@@ -140,11 +141,13 @@ public partial class ControlPanel : Window
             if (PageGpu.Visibility == Visibility.Visible) UpdateGpuLive();
             if (PageBoard.Visibility == Visibility.Visible) UpdateBoardLive();
             if (PageHome.Visibility == Visibility.Visible) UpdateHome();
+            LogoImage.Source = App.LevelPicture(App.LevelOf(_host.Hw)) ?? LogoImage.Source;
         };
         _widgetTimer.Start();
         _appsTimer.Start();
         Loaded += (_, _) => RefreshApps();
         Closed += (_, _) => { _appsTimer.Stop(); _widgetTimer.Stop(); LiveDrop(); };
+        Loaded += (_, _) => _ = LoadGlass();
     }
 
     // ---------- Window chrome: dark title bar that blends with the window ----------
@@ -165,7 +168,7 @@ public partial class ControlPanel : Window
     {
         var h = new WindowInteropHelper(this).Handle;
         if (h == IntPtr.Zero) return;
-        var bg = App.Shade("Bg");
+        var bg = CaptionColor();
         int on = App.Readable(bg) == Colors.White ? 1 : 0, caption = bg.R | bg.G << 8 | bg.B << 16; // BGR
         DwmSetWindowAttribute(h, 20, ref on, 4);       // immersive dark mode
         DwmSetWindowAttribute(h, 35, ref caption, 4);  // caption color
@@ -250,7 +253,7 @@ public partial class ControlPanel : Window
                 FlowDirection = Dir,
             };
             rb.Checked += (_, _) => { if (_loading) return; S.Corner = val; _host.SettingsChanged(false); };
-            CornerGrid.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = new CornerRadius(8), Margin = new Thickness(2), Child = rb });
+            CornerGrid.Children.Add(new Border { Background = (Brush)FindResource("Card2"), CornerRadius = (CornerRadius)FindResource("RoundGroup"), Margin = new Thickness(2), Child = rb });
         }
 
         foreach (var (name, colors) in HudColors.Presets)
@@ -572,9 +575,9 @@ public partial class ControlPanel : Window
             row.Children.Add(remove);
             var tag = new Border
             {
-                Background = always ? OverlayWindow.B("#2234D399") : OverlayWindow.B("#22F43F5E"), CornerRadius = new CornerRadius(5),
+                Background = always ? OverlayWindow.B("#22" + Good[1..]) : OverlayWindow.B("#22" + Bad[1..]), CornerRadius = new CornerRadius(5),
                 Padding = new Thickness(7, 2, 7, 2), Margin = new Thickness(0, 0, 10, 0),
-                Child = new TextBlock { Text = always ? Tr("يظهر دايماً") : Tr("ما يظهر أبداً"), FontSize = 11, Foreground = always ? OverlayWindow.B("#34D399") : OverlayWindow.B("#FF8FA3") },
+                Child = new TextBlock { Text = always ? Tr("يظهر دايماً") : Tr("ما يظهر أبداً"), FontSize = 11, Foreground = always ? OverlayWindow.B(Good) : OverlayWindow.B(Bad) },
             };
             row.Children.Add(tag);
             row.Children.Add(new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Left });
@@ -643,7 +646,7 @@ public partial class ControlPanel : Window
             g.Children.Add(left);
 
             var right = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
-            var verdictColor = Math.Abs(r.FpsPct) < 3 ? "#8E97A6" : r.FpsDelta > 0 ? "#34D399" : "#FF8FA3";
+            var verdictColor = Math.Abs(r.FpsPct) < 3 ? App.Hex("Dim") : r.FpsDelta > 0 ? Good : Bad;
             right.Children.Add(new TextBlock { Text = r.Verdict, FontSize = 18, FontWeight = FontWeights.SemiBold, Foreground = OverlayWindow.B(verdictColor), HorizontalAlignment = HorizontalAlignment.Right, FlowDirection = UiExt.DirectionOf(r.Verdict) });
             var del = new Button { Style = (Style)FindResource("DangerBtn"), Content = Tr("امسح"), HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0), Padding = new Thickness(10, 3, 10, 3) };
             del.Click += (_, _) => { lab.Delete(res); BuildLabList(); };
@@ -656,9 +659,14 @@ public partial class ControlPanel : Window
 
     Border CardOf(UIElement child, Thickness? margin = null) => new()
     {
-        Background = (Brush)FindResource("Card"), BorderBrush = (Brush)FindResource("Stroke"), BorderThickness = new Thickness(1),
-        CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 12, 14, 12), Margin = margin ?? new Thickness(0, 0, 0, 8), Child = child,
+        Style = (Style)FindResource("CardBox"), Padding = new Thickness(14, 12, 14, 12), Margin = margin ?? new Thickness(0, 0, 0, 8), Child = child,
     };
+
+    /// <summary>What a colour says, readable on the dark look and on the light one.</summary>
+    static string Good => App.IsDark ? "#34D399" : "#0B7A55";
+    static string Careful => App.Hex("Warn");
+    static string Bad => App.Hex("Danger");
+    static string Info => App.IsDark ? "#60A5FA" : "#1D62C4";
 
     TextBlock H2(string text) => new() { Text = text, Style = (Style)FindResource("H2") };
     TextBlock Dim(string text) => new() { Text = text, Style = (Style)FindResource("DimText") };
@@ -680,7 +688,8 @@ public partial class ControlPanel : Window
         tiles.Children.Add(Stat2(Tr("أعلى حرارة"), $"{w.MaxGpuTemp:0}° / {w.MaxCpuTemp:0}°", "GPU / CPU")); // both read left to right, so each label sits under its number
         sp.Children.Add(tiles);
         if (w.PingSpikes > 0) sp.Children.Add(Dim(Tf($"البينغ عِلي {w.PingSpikes} مرات هالأسبوع.")).WithMargin(0, 8, 0, 0));
-        return CardOf(sp, new Thickness(0, 0, 0, 12));
+        // It lies on a card already: glass on glass would only be murky.
+        return new Border { Background = (Brush)FindResource("Card2"), CornerRadius = (CornerRadius)FindResource("RoundGroup"), Padding = new Thickness(14, 12, 14, 12), Margin = new Thickness(0, 0, 0, 12), Child = sp };
     }
 
     // ---------- Play time (Sessions page) ----------
@@ -760,7 +769,7 @@ public partial class ControlPanel : Window
             btn.Click += (_, _) =>
             {
                 if (_host.Downloads.IsPaused(store)) _host.ResumeDownload(store);
-                else if (_host.PauseDownload(store) is string err) MessageBox.Show(this, err, "GameHUD");
+                else if (_host.PauseDownload(store) is string err) MessageBox.Show(this, err, "Vitrio");
                 BuildDownloads();
             };
             sp.Children.Add(btn);
@@ -835,7 +844,7 @@ public partial class ControlPanel : Window
         {
             var sp = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
             var top = new DockPanel();
-            string color = b.Charging ? "#34D399" : b.Approx <= 15 ? "#FF5C5C" : b.Approx <= 30 ? "#FFC857" : "#34D399";
+            string color = b.Charging ? Good : b.Approx <= 15 ? Bad : b.Approx <= 30 ? Careful : Good;
             var pct = new TextBlock { Text = b.Text, FontWeight = FontWeights.SemiBold, FontSize = 15, Foreground = OverlayWindow.B(color), FlowDirection = UiExt.DirectionOf(b.Text) };
             DockPanel.SetDock(pct, Dock.Right);
             top.Children.Add(pct);
@@ -884,7 +893,7 @@ public partial class ControlPanel : Window
             {
                 var row = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
                 string life = d.LifePct is double l ? Tf($"صحته {l:0}%") : Tr("الصحة غير معروفة");
-                string color = d.LifePct is double l2 ? (l2 < 50 ? "#FF5C5C" : l2 < 80 ? "#FFC857" : "#34D399") : "#8E97A6";
+                string color = d.LifePct is double l2 ? (l2 < 50 ? Bad : l2 < 80 ? Careful : Good) : App.Hex("Dim");
                 var right = new TextBlock { Text = life, Foreground = OverlayWindow.B(color), FontWeight = FontWeights.SemiBold };
                 DockPanel.SetDock(right, Dock.Right);
                 row.Children.Add(right);
@@ -908,7 +917,7 @@ public partial class ControlPanel : Window
             adv.Children.Add(new TextBlock { Text = a.Detail, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) });
             adv.Children.Add(Bar(Tr("الكرت كان الحد"), a.GpuPct, App.Hex("Accent")));
             adv.Children.Add(Bar(Tr("المعالج / اللعبة كان الحد"), a.CpuPct, App.Hex("Accent2")));
-            adv.Children.Add(Bar(Tr("واصل لحد الشاشة"), a.CappedPct, "#34D399"));
+            adv.Children.Add(Bar(Tr("واصل لحد الشاشة"), a.CappedPct, Good));
             foreach (var x in a.Extras) adv.Children.Add(Dim("• " + x).WithMargin(0, 6, 0, 0));
             adv.Children.Add(Dim(Tf($"من {Insights.Hours(a.Minutes)} لعب بآخر شهرين.")).WithMargin(0, 8, 0, 0));
         }
@@ -948,7 +957,7 @@ public partial class ControlPanel : Window
             string text = d >= warnDelta ? Tf($"⚠ صارت أسخن بـ{d:0} درجات من قبل. {tip}")
                         : d <= -3 ? Tf($"✅ صارت أبرد بـ{-d:0} درجات من قبل.")
                         : Tf($"✅ ثابتة تقريباً متل قبل ({(d >= 0 ? "+" : "")}{d:0}°).");
-            sp.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0), Foreground = d >= warnDelta ? OverlayWindow.B("#FFC857") : (Brush)FindResource("Text") });
+            sp.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0), Foreground = d >= warnDelta ? OverlayWindow.B(Careful) : (Brush)FindResource("Text") });
         }
         else sp.Children.Add(Dim(Tr("بعد كم أسبوع لعب بنقارنلك مع اللي قبل.")).WithMargin(0, 10, 0, 0));
         return CardOf(sp, new Thickness(0, 0, 0, 12));
@@ -1030,9 +1039,9 @@ public partial class ControlPanel : Window
         var d = _host.Dual;
         var lines = d.Running ? d.Lines : DualNet.DetectLines();
         if (DualNet.VpnActive())
-            DualBox.Children.Add(new TextBlock { Text = Tr("⚠ الـVPN شغّال: بيمرّق كل النت من خطه، فالدمج ما رح يفرق وهو شغّال."), Foreground = OverlayWindow.B("#FFC857"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) });
+            DualBox.Children.Add(new TextBlock { Text = Tr("⚠ الـVPN شغّال: بيمرّق كل النت من خطه، فالدمج ما رح يفرق وهو شغّال."), Foreground = OverlayWindow.B(Careful), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) });
         if (_dualError != null && !d.Running)
-            DualBox.Children.Add(new TextBlock { Text = _dualError, Foreground = OverlayWindow.B("#FF8FA3"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) });
+            DualBox.Children.Add(new TextBlock { Text = _dualError, Foreground = OverlayWindow.B(Bad), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) });
         DualBox.Children.Add(new TextBlock
         {
             Text = d.Running ? (d.Paused ? Tr("⏸ واقف مؤقتاً وقت اللعب") : Tf($"✅ شغّال على {d.Lines.Count} خطوط")) : Tf($"الخطوط اللي لقيناها: {lines.Count}"),
@@ -1079,7 +1088,7 @@ public partial class ControlPanel : Window
                         try { done.Add(StartupApps.Remove(j)); }
                         catch (Exception ex) { done.Add($"✗ «{j.Name}»: {ex.Message}"); }
                     BuildStartup();
-                    MessageBox.Show(this, string.Join("\n", done), "GameHUD");
+                    MessageBox.Show(this, string.Join("\n", done), "Vitrio");
                 };
                 DockPanel.SetDock(clean, Dock.Right);
                 d.Children.Add(clean);
@@ -1101,7 +1110,7 @@ public partial class ControlPanel : Window
                 sw.Click += (_, _) =>
                 {
                     try { StartupApps.SetEnabled(item, sw.IsChecked == true); }
-                    catch (Exception ex) { sw.IsChecked = item.Enabled; MessageBox.Show(this, Tr("ما زبط: ") + ex.Message, "GameHUD"); }
+                    catch (Exception ex) { sw.IsChecked = item.Enabled; MessageBox.Show(this, Tr("ما زبط: ") + ex.Message, "Vitrio"); }
                 };
                 StartupList.Children.Add(sw);
             }
@@ -1339,6 +1348,7 @@ public partial class ControlPanel : Window
             Background = bg, CornerRadius = new CornerRadius(14), Padding = new Thickness(12, 5, 10, 5), Margin = new Thickness(0, 0, 6, 6),
             Cursor = Cursors.Hand, Child = sp, ToolTip = tooltip,
         };
+        if (bg == FindResource("Accent")) System.Windows.Documents.TextElement.SetForeground(chip, (Brush)FindResource("OnAccent"));
         chip.MouseLeftButtonUp += (_, _) => onClick();
         return chip;
     }
@@ -1426,9 +1436,9 @@ public partial class ControlPanel : Window
     {
         var (glyph, color) = r.Level switch
         {
-            CheckLevel.Warn => ("", "#FFC857"),
-            CheckLevel.Info => ("", "#60A5FA"),
-            _ => ("", "#34D399"),
+            CheckLevel.Warn => ("", Careful),
+            CheckLevel.Info => ("", Info),
+            _ => ("", Good),
         };
         var row = new DockPanel();
         var icon = new Border
@@ -1472,9 +1482,8 @@ public partial class ControlPanel : Window
 
         return new Border
         {
-            Background = (Brush)FindResource("Card"),
-            BorderBrush = r.Level == CheckLevel.Warn ? OverlayWindow.B("#55FFC857") : (Brush)FindResource("Stroke"),
-            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 12, 14, 12),
+            Style = (Style)FindResource("CardBox"),
+            BorderBrush = r.Level == CheckLevel.Warn ? OverlayWindow.B("#99" + Careful[1..]) : (Brush)FindResource("CardRim"), Padding = new Thickness(14, 12, 14, 12),
             Margin = new Thickness(0, 0, 0, 8), Child = row,
         };
     }

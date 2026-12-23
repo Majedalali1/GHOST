@@ -91,8 +91,8 @@ public static class Backup
         try
         {
             using var zip = ZipFile.OpenRead(file);
-            if (Parse(zip, About) is not JsonObject about || (string?)about["App"] != "GameHUD") return (null, Tr("هالملف مو نسخة احتياطية من GameHUD."));
-            if ((int)about["Format"]! > Format) return (null, Tr("هالنسخة معمولة بإصدار أجدد من GameHUD. حدّث البرنامج أول."));
+            if (Parse(zip, About) is not JsonObject about || (string?)about["App"] != "GameHUD") return (null, Tr("هالملف مو نسخة احتياطية من Vitrio."));
+            if ((int)about["Format"]! > Format) return (null, Tr("هالنسخة معمولة بإصدار أجدد من Vitrio. حدّث البرنامج أول."));
             if (Parse(zip, Settings_) is not JsonObject settings || settings.Deserialize<Settings>() == null) return (null, Tr("الإعدادات اللي بالملف خربانة."));
             foreach (var name in History)
                 if (zip.GetEntry(name) != null && Parse(zip, name) is not JsonArray) return (null, Tf($"الملف خربان ({name})."));

@@ -13,9 +13,10 @@
     <!-- dotnet build -p:NoAdmin=true ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ a build that runs without UAC, for UI checks only (no CPU temps / FPS). -->
     <ApplicationManifest Condition="'$(NoAdmin)' == 'true'">tools/app.noadmin.manifest</ApplicationManifest>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    <AssemblyTitle>GameHUD</AssemblyTitle>
-    <Product>GameHUD</Product>
-    <Version>2.3.0</Version>
+    <AssemblyName>Vitrio</AssemblyName>
+    <AssemblyTitle>Vitrio</AssemblyTitle>
+    <Product>Vitrio</Product>
+    <Version>3.0.0</Version>
     <ApplicationIcon>Assets/app.ico</ApplicationIcon>
   </PropertyGroup>
 
@@ -27,6 +28,9 @@
   <ItemGroup>
     <Resource Include="Assets/app.ico" />
     <Resource Include="Assets/icon-256.png" />
+    <Resource Include="Assets/level-32.png" />
+    <Resource Include="Assets/level-96.png" />
+    <Resource Include="Assets/glass.ps" />
     <Resource Include="Assets/scenes/*.jpg" />
     <EmbeddedResource Include="Scenes/*.hlsl" LogicalName="scene/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Languages/*.json" LogicalName="lang/%(Filename)%(Extension)" />

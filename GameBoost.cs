@@ -20,7 +20,7 @@ public sealed class GameBoost
         "UbisoftConnect", "upc", "UplayWebCore", "GalaxyClient", "XboxPcApp", "gamingservices", "gamingservicesnet", "RockstarService",
         "Launcher", "SocialClubHelper", "EasyAntiCheat", "EasyAntiCheat_EOS", "BEService", "javelin", "FACEIT", "faceitservice",
         "Discord", "TeamSpeak", "ts3client_win64", "Mumble", "obs64", "obs32", "Medal", "nvcontainer", "NVIDIA Overlay", "NVIDIA Share",
-        "NVIDIA App", "RadeonSoftware", "AMDRSServ", "audiodg", "GameHUD", "explorer", "dwm", "csrss", "svchost", "System",
+        "NVIDIA App", "RadeonSoftware", "AMDRSServ", "audiodg", "GameHUD", "Vitrio", "explorer", "dwm", "csrss", "svchost", "System",
     };
 
     /// <summary>Background apps that download/sync and are safe to pause.</summary>

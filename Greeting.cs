@@ -303,7 +303,7 @@ public sealed class GreetWindow : Window
     {
         (_on, _hide) = (monitor, hideFromCapture);
         (WindowStyle, AllowsTransparency, Background, ResizeMode) = (WindowStyle.None, true, Brushes.Transparent, ResizeMode.NoResize);
-        (Topmost, ShowInTaskbar, ShowActivated, Focusable, Title) = (true, false, false, false, "GameHUD");
+        (Topmost, ShowInTaskbar, ShowActivated, Focusable, Title) = (true, false, false, false, "Vitrio");
         (Width, Height, Content, _g) = (Greeting.W, Greeting.H, g, g);
         Loaded += (_, _) =>
         {
