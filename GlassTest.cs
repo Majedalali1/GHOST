@@ -44,7 +44,8 @@ public partial class App
                     p.ShowPage(page);
                     await Task.Delay(900);
                     var shot = await Shot(gpu, p);
-                    Is($"{look}: {page}", shot != null, shot == null ? "" : $"{shot.PixelWidth}x{shot.PixelHeight}");
+                    double sheet = shot == null ? 1 : OneColour(shot);
+                    Is($"{look}: {page}", sheet < .5, shot == null ? "no picture" : $"{shot.PixelWidth}x{shot.PixelHeight}{(sheet < .5 ? "" : ", empty. Is the screen asleep?")}");
                     if (shot != null) Save(shot, Path.Combine(dir, $"{page}-{look}.png"));
                 }
                 if (dark) await Costs(gpu, p, "with glass");
@@ -137,6 +138,14 @@ public partial class App
             b.Freeze();
             Dx.Unmap(gpu.Context, read);
             return b;
+        }
+
+        // How much of it is one and the same colour. With the screen asleep Windows draws nothing, and that's nearly all of it.
+        static double OneColour(BitmapSource b)
+        {
+            var px = new int[b.PixelWidth * b.PixelHeight];
+            b.CopyPixels(px, b.PixelWidth * 4, 0);
+            return px.GroupBy(c => c).Max(g => g.Count()) / (double)px.Length;
         }
 
         static void Save(BitmapSource b, string file)
