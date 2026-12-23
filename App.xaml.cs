@@ -257,7 +257,7 @@ public partial class App : Application, IHudHost
         if (wp >= 0 && wp + 1 < e.Args.Length && int.TryParse(e.Args[wp + 1], out int oldPid))
             try { using var old = Process.GetProcessById(oldPid); old.WaitForExit(15000); } catch { }
 
-        string[] testModes = { "--shots", "--nettest", "--boosttest", "--dualtest", "--phonetest", "--updatetest", "--dltest", "--remotetest", "--ctltest", "--battest", "--welcometest", "--widgetshots", "--panelshots", "--stresstest", "--scantest", "--aitest", "--chattest", "--themetest", "--backuptest", "--wallbench", "--walltest", "--walllive", "--walljobs", "--wallmake", "--greettest", "--greetlive" };
+        string[] testModes = { "--shots", "--nettest", "--boosttest", "--dualtest", "--phonetest", "--updatetest", "--dltest", "--remotetest", "--ctltest", "--battest", "--welcometest", "--widgetshots", "--panelshots", "--stresstest", "--scantest", "--aitest", "--chattest", "--themetest", "--backuptest", "--wallbench", "--walltest", "--walllive", "--walljobs", "--wallmake", "--greettest", "--greetlive", "--filmtest", "--wallfilm" };
         string? testMode = e.Args.FirstOrDefault(testModes.Contains);
         bool testRun = testMode != null;
         _testRun = testRun;
@@ -457,6 +457,7 @@ public partial class App : Application, IHudHost
             }
             var panel = new ControlPanel(this) { Left = -4000, Top = 40, ShowActivated = false };
             if (Environment.GetEnvironmentVariable("GAMEHUD_LIVEPIC")?.Split('|') is { Length: 2 } lp) panel.LiveDemo(lp[0], lp[1]);
+            if (e.Args.Contains("--engine")) _ = panel.EngineDemo();
             panel.Show();
             if (e.Args.Contains("--update")) _ = CheckForUpdate().ContinueWith(_ => Dispatcher.Invoke(panel.RefreshUpdate));
             var pages = e.Args[ps + 2].Split(',');
@@ -500,6 +501,10 @@ public partial class App : Application, IHudHost
         }
         int gt = Array.FindIndex(e.Args, a => a is "--greettest" or "--greetlive");
         if (gt >= 0 && gt + 1 < e.Args.Length) { _timer.Stop(); Settings.NoSave = true; _ = GreetTest(e.Args[gt + 1], e.Args[gt] == "--greetlive"); return; }
+        int ft = Array.IndexOf(e.Args, "--filmtest");
+        if (ft >= 0 && ft + 1 < e.Args.Length) { _timer.Stop(); Settings.NoSave = true; _ = FilmTest(e.Args[ft + 1], e.Args.Skip(ft + 2).ToArray()); return; }
+        int wf = Array.IndexOf(e.Args, "--wallfilm");
+        if (wf >= 0 && wf + 3 < e.Args.Length) { _timer.Stop(); Settings.NoSave = true; WallFilms(e.Args[wf + 1], e.Args[wf + 2], e.Args[wf + 3], e.Args.ElementAtOrDefault(wf + 4)); return; }
         int wt = Array.IndexOf(e.Args, "--walltest");
         if (wt >= 0 && wt + 1 < e.Args.Length)
         {
@@ -878,7 +883,7 @@ public partial class App : Application, IHudHost
     /// <summary>A game just started: a few words for the user, once it's really there to be seen.</summary>
     void Greet(int pid)
     {
-        if (_testRun || !_settings.GreetGame || _settings.AlertsOff) return;
+        if (_testRun || !_settings.GreetGame) return; // it has a switch of its own: "no alerts" is about warnings
         var (s, play, exe) = (_settings, _play!, Native.ExePath(pid));
         var past = play.MinutesByGame(); // before this time is added to it
         bool There() => _gamePid == pid && _fg is { IsGame: true } f && f.Pid == pid;
@@ -886,7 +891,7 @@ public partial class App : Application, IHudHost
         {
             await Task.Delay(1200);
             for (int k = 0; k < 60 && _gamePid == pid && !There(); k++) await Task.Delay(500);
-            if (!There() || !_settings.GreetGame || _settings.AlertsOff) return;
+            if (!There() || !_settings.GreetGame) return;
             var (known, art) = r.IsCompletedSuccessfully ? r.Result : default;
             string title = string.IsNullOrWhiteSpace(_fg!.Title) ? _fg.ProcName : _fg.Title, name = known ?? title;
             if (_greeted.TryGetValue(name, out var at) && DateTime.Now - at < TimeSpan.FromMinutes(10)) return; // its launcher, or a quick restart

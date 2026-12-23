@@ -15,6 +15,7 @@ public static class GameDetector
         "Teams", "ms-teams", "Zoom", "POWERPNT", "WINWORD", "EXCEL", "Acrobat", "AcroRd32",
         "ApplicationFrameHost", "LockApp", "SearchHost", "StartMenuExperienceHost", "ShellExperienceHost", "TextInputHost",
         "mstsc", "vmconnect", "obs64", "Discord", "Spotify", "Claude", "GameHUD", "Netflix", "SnippingTool", "ScreenClippingHost",
+        "Photos", "PhotosApp", "Microsoft.Photos", "mspaint", "Taskmgr", "dwm", "SystemSettings", "wallpaper32", "wallpaper64",
     };
 
     static readonly HashSet<string> DesktopClasses = new(StringComparer.Ordinal) { "Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd" };

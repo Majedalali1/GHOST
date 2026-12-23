@@ -5,6 +5,98 @@ namespace GameHUD;
 
 public partial class App
 {
+    /// <summary>Films some of Wallpaper Engine's wallpapers: folder, seconds, project.json…</summary>
+    async Task FilmTest(string dir, string[] what)
+    {
+        Directory.CreateDirectory(dir);
+        using var o = new StreamWriter(Path.Combine(dir, "filmtest.txt")) { AutoFlush = true };
+        foreach (var project in what.Skip(1))
+        {
+            string to = Path.Combine(dir, Path.GetFileName(Path.GetDirectoryName(project)) + ".mp4");
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                var main = Wallpapers.Screens().First(s => s.Main).Rect;
+                string said = await Task.Run(() => EngineFilm.Run(Wallpapers.EngineExe()!, project, to, main.Width, main.Height, double.Parse(what[0]), _ => { }, default));
+                o.WriteLine($"ok   {Path.GetFileName(to)}  {(File.Exists(to) ? new FileInfo(to).Length / 1e6 : 0):0} MB  {watch.Elapsed.TotalSeconds:0.0} s  {said}");
+            }
+            catch (Exception ex) { o.WriteLine($"FAIL {Path.GetFileName(to)} {ex}"); }
+        }
+        ExitApp();
+    }
+
+    /// <summary>--wallfilm &lt;log&gt; &lt;clip&gt; &lt;project.json&gt; [&lt;already filmed.mp4&gt;]: a scene of Wallpaper Engine's into a video, then deleting. Into GAMEHUD_WALLS; the clip goes into the recycle bin as a copy.</summary>
+    async void WallFilms(string log, string clip, string project, string? made)
+    {
+        using var o = new StreamWriter(log) { AutoFlush = true };
+        int ok = 0, bad = 0;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        void Is(string what, bool good, object? got = null) { if (good) ok++; else bad++; o.WriteLine($"{(good ? "ok  " : "FAIL")} {watch.Elapsed.TotalSeconds,5:0.0}s {what}{(got == null ? "" : "  → " + got)}"); }
+        async Task<bool> Till(Func<bool> done, double seconds) { for (var end = watch.Elapsed.TotalSeconds + seconds; watch.Elapsed.TotalSeconds < end; await Task.Delay(50)) if (done()) return true; return done(); }
+        var walls = new Wallpapers(_settings, a => Dispatcher.BeginInvoke(a));
+        try
+        {
+            if (Environment.GetEnvironmentVariable("GAMEHUD_WALLS") is not { Length: > 0 }) throw new Exception("GAMEHUD_WALLS must be set: nothing goes into the user's own folders");
+            var w = _settings.Wall = new WallSettings { On = true, Full = WallDo.Keep, Covered = WallDo.Keep, Open = WallDo.Keep, Sound = true, Volume = 1, OtherSound = WallDo.Keep };
+            walls.FilmSeconds = double.TryParse(Environment.GetEnvironmentVariable("GAMEHUD_FILM"), out double sec) ? sec : 0;
+            bool was = Wallpapers.EngineRunning();
+            var pick = new WallPick("Test: a/b", project, null);
+            int Files() => Directory.Exists(Wallpapers.Own) ? Directory.GetFiles(Wallpapers.Own).Length : 0;
+            if (made != null)
+            {
+                var it = (await walls.Import(new[] { (made, (string?)pick.Name) })).Added[0];
+                it.Made = "engine|" + project;
+                it.Tracks = await Task.Run(() => EngineSounds.Take(project, Path.Combine(Wallpapers.Thumbs, it.Id)));
+                it.Sound = it.Tracks.Count > 0;
+            }
+            if (made == null) using (var stop = new CancellationTokenSource())
+            {
+                var (none, why) = await walls.Film(pick, p => { if (p > 0.05) stop.Cancel(); }, stop.Token);
+                Is("cancelled: nothing left behind", none == null && Files() == 0 && w.Items.Count == 0, why);
+                Is("and Wallpaper Engine is as it was", await Till(() => Wallpapers.EngineRunning() == was, 3));
+            }
+            if (made == null) using (var game = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ping", "-n 25 127.0.0.1") { CreateNoWindow = true, UseShellExecute = false })!)
+            {
+                bool told = false;
+                var (none, why) = await walls.Film(pick, p => { if (p > 0.05 && !told) { told = true; walls.Tell(game.Id, "Game X"); } }, default);
+                Is("a game starts: over at once", told && none == null && Files() == 0 && await Till(() => Wallpapers.EngineRunning() == was, 3), why);
+                Is("not during a game", (await walls.Film(pick, _ => { }, default)).Item == null);
+                game.Kill();
+                await game.WaitForExitAsync();
+            }
+            await Till(() => !walls.InGame, 3);
+            double last = 0, at = watch.Elapsed.TotalSeconds;
+            var (a, no) = await walls.Film(pick, p => last = p, default);
+            var main = Wallpapers.Screens().Select(s => s.Rect).MaxBy(r => (long)r.Width * r.Height);
+            Is("a scene becomes a video", a != null && a.W == main.Width && a.H == main.Height && a.Seconds >= (sec > 0 ? sec * 0.4 : 11) && a.Name == pick.Name, $"{watch.Elapsed.TotalSeconds - at:0} s, {a?.W}×{a?.H} @ {a?.Fps:0.##}, {a?.Seconds:0.0} s long, {(a == null ? 0 : new FileInfo(a.File).Length / 1e6):0} MB, {no} {walls.How}");
+            Is("with its sounds", a!.Tracks.Count > 0 && a.Sound && a.Tracks.All(t => new FileInfo(t.File).Length > 10_000), string.Join(", ", a.Tracks.Select(t => $"{Path.GetExtension(t.File)} {t.Volume}%")));
+            Is("Wallpaper Engine is as it was", Wallpapers.EngineRunning() == was);
+            at = watch.Elapsed.TotalSeconds;
+            Is("again: the same one, at once", (await walls.Film(pick, _ => { }, default)).Item == a && watch.Elapsed.TotalSeconds - at < 0.5);
+            w.Screens["*"] = a.Id;
+            walls.Begin();
+            WallState? S() => walls.State.FirstOrDefault();
+            Is("it plays", await Till(() => S() is { Shown: > 25 }, 8), $"{S()?.Shown:0.0} of {S()?.Want:0.0}, process {walls.Pid}, {walls.State.Count} screens, error {S()?.Error}, paused {S()?.Paused}, why: {walls.Why}, screens {string.Join(", ", w.Screens)}, id {a.Id}");
+            string copy = Path.Combine(Wallpapers.Own, "delete me.mp4");
+            File.Copy(clip, copy, true);
+            var b = (await walls.Import(new[] { (copy, (string?)null) })).Added[0];
+            w.Screens["*"] = b.Id; walls.Apply();
+            await Task.Delay(1500);
+            string thumb = Wallpapers.Thumb(b);
+            Is("deleted while it plays", await walls.Delete(b) is null && !File.Exists(copy) && !File.Exists(thumb) && !w.Items.Contains(b), $"shown now: {w.Screens["*"] == a.Id}");
+            Is("and it can come back from the bin", !w.Removed.Contains(copy));
+            var tracks = a.Tracks.Select(t => t.File).ToList();
+            await Task.Delay(1500);
+            walls.Remove(a);
+            Is("off the list only: the file stays, its sounds go", await Till(() => tracks.All(t => !File.Exists(t)), 8) && File.Exists(a.File));
+            Is("Steam's own files are never deleted", !Wallpapers.CanDelete(new WallItem { File = project }));
+        }
+        catch (Exception ex) { bad++; o.WriteLine("FAIL " + ex); }
+        walls.Dispose();
+        o.WriteLine($"{ok} ok, {bad} FAIL");
+        ExitApp();
+    }
+
     /// <summary>--walllive &lt;log&gt; &lt;folder of clips&gt;: the real thing on this PC's desktop for half a minute: playing, pausing, a game coming and going, a crash.</summary>
     async void WallLive(string log, string clips)
     {
@@ -18,6 +110,7 @@ public partial class App
         int Mine() { if (walls!.Pid != 0) known = walls.Pid; try { using var p = System.Diagnostics.Process.GetProcessById(known); return known != 0 && !p.HasExited ? 1 : 0; } catch (ArgumentException) { return 0; } }
         try
         {
+            if (Environment.GetEnvironmentVariable("GAMEHUD_WALLS") is not { Length: > 0 }) throw new Exception("GAMEHUD_WALLS must be set: nothing goes into the user's own folders"); // Gather would move the user's own videos
             string F(string n) => Path.Combine(clips, n);
             var w = _settings.Wall = new WallSettings { On = true, Full = WallDo.Keep, Covered = WallDo.Keep, Open = WallDo.Keep, Sound = true, Volume = 1, OtherSound = WallDo.Keep };
             w.Items.AddRange(new[] { "h264_1440.mp4", "t_sound.mp4", "t_20.gif", "h264_2160.mp4" }.Select((n, k) => new WallItem { Id = "i" + k, Name = n, File = F(n), Sound = n == "t_sound.mp4" }));
@@ -165,7 +258,7 @@ public partial class App
                 Is("cancelled: nothing left behind", none == null && Directory.GetFiles(Wallpapers.Own).Length == before, why);
             }
 
-            var (videos, others) = Wallpapers.FromEngine();
+            var (videos, _) = Wallpapers.FromEngine();
             var some = videos.Take(4).ToList();
             await walls.MakePreviews(some);
             Is("Wallpaper Engine's previews", some.All(p => File.Exists(walls.PreviewFile(p))), $"{some.Count(p => File.Exists(walls.PreviewFile(p)))} of {some.Count}");
@@ -398,12 +491,14 @@ public partial class App
         var full = new WallSettings { On = true, Card = "Big", Cards = { big, small }, Rules = { new() { App = "x", Front = true, Do = WallDo.Mute } }, Items = { new() { Id = "1", Name = "n", File = "f", Cards = { ["Big"] = 5 }, Fit = WallFit.Fit } }, Screens = { ["*"] = "1" } };
         string once = JsonSerializer.Serialize(full);
         Is("settings survive saving", JsonSerializer.Serialize(JsonSerializer.Deserialize<WallSettings>(once)!.Clean()) == once);
+        long born = Wallpapers.Born(Environment.ProcessId);
+        Is("a game is known by its number and its start", born != 0 && Wallpapers.Alive(Environment.ProcessId, born) && Wallpapers.Alive(Environment.ProcessId, 0) && !Wallpapers.Alive(Environment.ProcessId, born - 1));
         Is("off until the user turns it on", !new Settings().Wall.On && !new Settings().Wall.Sound);
 
-        var (videos, others) = Wallpapers.FromEngine();
+        var (videos, drawn) = Wallpapers.FromEngine();
         o.WriteLine($"     open now: {string.Join(", ", Wallpapers.OpenAll())}");
-        o.WriteLine($"     Wallpaper Engine here: {videos.Count} videos, {others} others, {videos.Count(p => p.Preview != null)} with a preview");
-        Is("Wallpaper Engine's files are really there", videos.All(p => File.Exists(p.File)));
+        o.WriteLine($"     Wallpaper Engine here: {videos.Count} videos, {drawn.Count} others, {videos.Count(p => p.Preview != null)} with a preview");
+        Is("Wallpaper Engine's files are really there", videos.Concat(drawn).All(p => File.Exists(p.File)));
         foreach (var m in Wallpapers.Screens()) o.WriteLine($"     screen {m.Rect.Width}×{m.Rect.Height} @ {m.Hz}, work {m.Work.Height}, main {m.Main}, id {(m.Id.Length > 12 ? "ok" : m.Id)}");
         o.WriteLine($"{ok} ok, {bad} FAIL");
     }

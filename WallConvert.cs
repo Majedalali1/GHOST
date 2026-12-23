@@ -47,7 +47,7 @@ public static unsafe class WallConvert
         Write(gpu, src, to, w, h, fps, 1, Scenes.Rate(scene, w, h, fps), scene.Seconds, scene.Seconds, null, step, stop);
     }
 
-    static void Write(VideoGpu gpu, IFrames src, string to, int w, int h, double fps, int skip, double bits, double seconds, double whole, string? soundOf, Action<double> step, CancellationToken stop)
+    internal static void Write(VideoGpu gpu, IFrames src, string to, int w, int h, double fps, int skip, double bits, double seconds, double whole, string? soundOf, Action<double> step, CancellationToken stop)
     {
         // The encoder turns down more than its standard allows (4K above 60, 2K above 144). Every frame carries its own time anyway,
         // so it's told a slower speed, with the bits to match.

@@ -31,6 +31,8 @@ public sealed class WallScreen
     public bool Paused { get; set; }
     /// <summary>0 = silent.</summary>
     public int Volume { get; set; }
+    /// <summary>Sounds that go on by themselves, apart from the video.</summary>
+    public List<WallTrack> Tracks { get; set; } = new();
     public double Start { get; set; }
     /// <summary>For tests: a small window of its own (this wide) and not the desktop.</summary>
     public int Window { get; set; }
@@ -49,6 +51,8 @@ public sealed class WallAsk
     public int W { get; set; }
     public int H { get; set; }
     public double Fps { get; set; }
+    /// <summary>How long to film, 0 = as usual.</summary>
+    public double Seconds { get; set; }
 }
 
 public sealed class WallState
@@ -74,6 +78,9 @@ public sealed class WallSaid
     public List<GpuInfo>? Cards { get; set; }
     public double Fps { get; set; }
     public bool Card { get; set; }
+    public List<WallTrack>? Tracks { get; set; }
+    /// <summary>For tests: how the filming went.</summary>
+    public string? How { get; set; }
     public string? Error { get; set; }
 }
 
@@ -108,6 +115,8 @@ public static class WallHost
                 _ = Task.Run(() => { Job(ask, stop.Token); Jobs.TryRemove(ask.N, out _); });
             }
         }
+        foreach (var j in Jobs.Values) j.Cancel();
+        for (int k = 0; k < 20 && !Jobs.IsEmpty; k++) Thread.Sleep(100); // each cleans up after itself
         lock (Gate) { foreach (var p in Players.Values) p.Quit(); foreach (var p in Players.Values) p.Join(); Players.Clear(); }
         return 0;
     }
@@ -175,6 +184,10 @@ public static class WallHost
                     break;
                 case "scene":
                     WallConvert.Make(LiveArt.Read(ask.File) != null ? LiveArt.Scene : Scenes.Find(ask.File) ?? throw new FileNotFoundException(ask.File), LiveArt.Read(ask.File), ask.To, ask.Luid, ask.W, ask.H, ask.Fps, p => Say(new() { What = "step", N = ask.N, Fps = p }), stop);
+                    break;
+                case "film":
+                    said.How = EngineFilm.Run(Wallpapers.EngineExe() ?? throw new FileNotFoundException("wallpaper64.exe"), ask.File, ask.To, ask.W, ask.H, ask.Seconds > 0 ? ask.Seconds : EngineFilm.Filmed, p => Say(new() { What = "step", N = ask.N, Fps = p }), stop);
+                    try { said.Tracks = EngineSounds.Take(ask.File, Path.Combine(Path.GetDirectoryName(ask.To)!, Path.GetFileNameWithoutExtension(ask.To))); } catch (Exception) { } // silent, then
                     break;
                 case "grab" when Testing: Grab(ask); break;
                 default: said.Error = "?"; break;
@@ -422,6 +435,7 @@ sealed unsafe class WallPlayer
     // ---- the current run ----
     IFrames _src = null!;
     double _lap, _length, _pts;
+    readonly Dictionary<string, double> _heard = new(); // where each track was left
 
     static WallLook LookOf(WallScreen s) => new(s.Fit, s.Brightness, s.Contrast, s.Saturation);
 
@@ -453,6 +467,8 @@ sealed unsafe class WallPlayer
         double hz = Math.Max(20, c.Hz), round = freq / hz; // one refresh
         int atOnce = 0, way = -1;
         WallSound? sound = null;
+        var tracks = new List<(string File, WallSound Sound)>();
+        void Hush() { foreach (var t in tracks) { if (t.Sound.Time is > 0 and var at) _heard[t.File] = at; t.Sound.Dispose(); } tracks.Clear(); }
         try
         {
             gpu = new VideoGpu(c.Luid);
@@ -513,7 +529,9 @@ sealed unsafe class WallPlayer
 
                 sound?.Dispose();
                 sound = null;
-                if (c.Volume > 0 && !c.Paused && WallFiles.IsVideo(c.File)) sound = WallSound.Open(c.File, c.Volume, c.Speed, _at);
+                Hush();
+                if (c.Volume > 0 && !c.Paused && c.Tracks.Count > 0) { foreach (var t in c.Tracks) if (t.Volume > 0 && WallSound.Open(t.File, t.Volume, 1, _heard.GetValueOrDefault(t.File), loop: true) is { } s) tracks.Add((t.File, s)); }
+                else if (c.Volume > 0 && !c.Paused && WallFiles.IsVideo(c.File)) sound = WallSound.Open(c.File, c.Volume, c.Speed, _at);
 
                 double from = time, clock = time;
                 double gone = 0; // refreshes since then
@@ -576,6 +594,7 @@ sealed unsafe class WallPlayer
                 {
                     sound?.Dispose();
                     sound = null;
+                    Hush();
                     _expect = 0;
                     while (!_quit && !_changed) _wake.WaitOne();
                     lastPut = 0;
@@ -646,6 +665,7 @@ sealed unsafe class WallPlayer
         finally
         {
             sound?.Dispose();
+            Hush();
             _src?.Dispose();
             Dx.Release(ref output);
             Dx.Release(ref back);
@@ -674,7 +694,7 @@ sealed unsafe class WallSound : IDisposable
 
     nint _engine, _notify;
 
-    public static WallSound? Open(string file, int volume, double speed, double at)
+    public static WallSound? Open(string file, int volume, double speed, double at, bool loop = false)
     {
         var s = new WallSound();
         nint factory = 0, attributes = 0;
@@ -693,6 +713,7 @@ sealed unsafe class WallSound : IDisposable
             try { Dx.Ok(((delegate* unmanaged<nint, nint, int>)Dx.V(e)[6])(e, name), "sound"); } finally { Marshal.FreeBSTR(name); }
             ((delegate* unmanaged<nint, double, int>)Dx.V(e)[37])(e, Math.Pow(Math.Clamp(volume, 0, 100) / 100.0, 1.7)); // ears aren't linear
             ((delegate* unmanaged<nint, double, int>)Dx.V(e)[24])(e, Math.Clamp(speed, 0.25, 4));
+            if (loop) ((delegate* unmanaged<nint, int, int>)Dx.V(e)[31])(e, 1);
             s.At(at);
             ((delegate* unmanaged<nint, int>)Dx.V(e)[32])(e);
             return s;

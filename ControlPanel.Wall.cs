@@ -20,7 +20,8 @@ public partial class ControlPanel
     static string _wallSaid = "";
     bool _wallBusy, _wallScanned, _wallAddRule;
     CancellationTokenSource? _wallStop;
-    (List<WallPick> Videos, int Others)? _engine;
+    (List<WallPick> Videos, List<WallPick> Drawn)? _engine;
+    readonly HashSet<string> _enginePicked = new(); // the ones to be turned into videos
     TextBlock? _wallNow, _wallNote, _wallNumbers;
     Button? _wallPause, _wallAnyway;
 
@@ -134,7 +135,7 @@ public partial class ControlPanel
     }
 
     /// <summary>A picture with rounded corners, a name under it and small print.</summary>
-    Border WallTile(BitmapImage? picture, string name, string small, bool on, string? corner, Action click)
+    Border WallTile(BitmapImage? picture, string name, string small, bool on, string? corner, Action click, ContextMenu? bin = null)
     {
         var top = new Grid { Height = 98 };
         top.Children.Add(new Border
@@ -148,6 +149,13 @@ public partial class ControlPanel
                 Background = new SolidColorBrush(Color.FromArgb(0xB8, 0, 0, 0)), CornerRadius = new CornerRadius(5), Padding = new Thickness(6, 2, 6, 2), Margin = new Thickness(6), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom,
                 Child = new TextBlock { Text = corner, Foreground = Brushes.White, FontSize = 11, FontWeight = FontWeights.SemiBold },
             });
+        Button? drop = null;
+        if (bin != null)
+        {
+            drop = new Button { Style = (Style)FindResource("Btn"), Content = new TextBlock { Text = "\uE74D", FontFamily = (FontFamily)FindResource("IconFont"), FontSize = 13 }, ToolTip = Tr("احذف"), Padding = new Thickness(7, 5, 7, 5), Margin = new Thickness(5), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Opacity = 0 };
+            drop.Click += (_, _) => { bin.PlacementTarget = drop; bin.Placement = PlacementMode.Bottom; bin.IsOpen = true; };
+            top.Children.Add(drop);
+        }
         var sp = new StackPanel();
         sp.Children.Add(top);
         sp.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(4, 7, 4, 0), ToolTip = name });
@@ -155,10 +163,10 @@ public partial class ControlPanel
         var tile = new Border
         {
             Width = 181, Margin = new Thickness(0, 0, 10, 10), Padding = new Thickness(5), CornerRadius = new CornerRadius(12), Cursor = Cursors.Hand, Child = sp,
-            Background = (Brush)FindResource("Card2"), BorderThickness = new Thickness(2), BorderBrush = on ? (Brush)FindResource("Accent") : Brushes.Transparent,
+            Background = (Brush)FindResource("Card2"), BorderThickness = new Thickness(2), BorderBrush = on ? (Brush)FindResource("Accent") : Brushes.Transparent, ContextMenu = bin,
         };
-        tile.MouseEnter += (_, _) => tile.Background = (Brush)FindResource("Hover");
-        tile.MouseLeave += (_, _) => tile.Background = (Brush)FindResource("Card2");
+        tile.MouseEnter += (_, _) => { tile.Background = (Brush)FindResource("Hover"); if (drop != null) drop.Opacity = 1; };
+        tile.MouseLeave += (_, _) => { tile.Background = (Brush)FindResource("Card2"); if (drop != null) drop.Opacity = 0; };
         tile.MouseLeftButtonUp += (_, _) => click();
         return tile;
     }
@@ -214,7 +222,7 @@ public partial class ControlPanel
         if (_wallAnyway != null) _wallAnyway.Visibility = Walls.HeldByGame ? Visibility.Visible : Visibility.Collapsed;
         if (_wallNote != null && _wallTicks++ % 5 == 0)
         {
-            string note = Wl.On && !Walls.Quiet && Wallpapers.EngineRunning() ? Tr("Wallpaper Engine شغّال كمان. الاثنين سوا بياخدوا من الكرت مرتين، وبتشوف واحد منهم بس: سكّر اللي ما بدك ياه.") : "";
+            string note = Wl.On && !Walls.Quiet && !_wallBusy && Wallpapers.EngineRunning() ? Tr("Wallpaper Engine شغّال كمان. الاثنين سوا بياخدوا من الكرت مرتين، وبتشوف واحد منهم بس: سكّر اللي ما بدك ياه.") : "";
             _wallNote.Text = note;
             _wallNote.Visibility = note == "" ? Visibility.Collapsed : Visibility.Visible;
         }
@@ -268,7 +276,7 @@ public partial class ControlPanel
                     WallSave();
                 }
                 BuildWall();
-            }));
+            }, WallBin(i)));
         }
         box.Children.Add(tiles);
 
@@ -287,6 +295,31 @@ public partial class ControlPanel
             }
         }
         return box;
+    }
+
+    /// <summary>What can be done with one that isn't wanted any more.</summary>
+    ContextMenu WallBin(WallItem i)
+    {
+        var menu = new ContextMenu { FlowDirection = Dir };
+        void Item(string text, Action a) { var m = new MenuItem { Header = text, IsEnabled = !_wallBusy }; m.Click += (_, _) => a(); menu.Items.Add(m); }
+        if (Wallpapers.CanDelete(i)) Item(Tr("احذفها مع ملفها (عسلة المحذوفات)"), () => _ = WallDelete(i));
+        Item(Tr("شيلها من القائمة بس"), () => WallForget(i));
+        return menu;
+    }
+
+    void WallForget(WallItem i) { Walls.Remove(i); if (_wallSel == i.Id) _wallSel = null; WallSay(""); BuildWall(); }
+
+    async Task WallDelete(WallItem i)
+    {
+        if (_wallBusy) return;
+        _wallBusy = true;
+        string name = Scenes.Shown(i.Name);
+        WallSay(Tf($"عم احذف «{name}»…"));
+        try { _wallSaid = await Walls.Delete(i) is { } error ? Tf($"انشالت من القائمة، بس الملف ما انحذف: {error}") : Tf($"✓ «{name}» راحت عسلة المحذوفات. إذا غيّرت رأيك، رجّعها من السلة."); }
+        catch (Exception ex) { _wallSaid = Tr("ما زبط: ") + ex.Message; }
+        finally { _wallBusy = false; }
+        if (_wallSel == i.Id) _wallSel = null;
+        if (NavWall.IsChecked == true) BuildWall();
     }
 
     TextBlock? _wallSayBox;
@@ -376,13 +409,14 @@ public partial class ControlPanel
         if (_engine != null) { _engine = null; BuildWall(); return; }
         WallSay(Tr("عم دوّر على خلفيات Wallpaper Engine…"));
         var found = await Task.Run(Wallpapers.FromEngine);
-        if (found.Videos.Count == 0) { WallSay(found.Others > 0 ? Tf($"لقيت {found.Others} خلفية، بس ولا وحدة منها فيديو. باقي الأنواع ما بتشتغل إلا جوا Wallpaper Engine.") : Tr("ما لقيت Wallpaper Engine على هالجهاز.")); return; }
+        if (found.Videos.Count + found.Drawn.Count == 0) { WallSay(Tr("ما لقيت Wallpaper Engine على هالجهاز.")); return; }
         _wallSaid = "";
+        _enginePicked.Clear();
         _engine = found;
         BuildWall();
     }
 
-    UIElement WallEngineList((List<WallPick> Videos, int Others) e)
+    UIElement WallEngineList((List<WallPick> Videos, List<WallPick> Drawn) e)
     {
         var fresh = e.Videos.Where(v => Wl.Items.All(i => !i.File.Equals(v.File, StringComparison.OrdinalIgnoreCase))).ToList();
         var box = new StackPanel();
@@ -392,7 +426,7 @@ public partial class ControlPanel
         buttons.Children.Add(WallButton(Tr("سكّر"), () => { _engine = null; BuildWall(); }));
         DockPanel.SetDock(buttons, Dock.Right);
         head.Children.Add(buttons);
-        head.Children.Add(WallDim((fresh.Count == 0 ? Tr("كل فيديوهاتك من Wallpaper Engine صارت هون.") : Tr("كبسة على أي وحدة بتضيفها. بتنقرا من مكانها.")) + (e.Others > 0 ? Tf($" وعندك {e.Others} من أنواع تانية (Scene وWeb) ما بتشتغل إلا جواه.") : "")));
+        head.Children.Add(WallDim(fresh.Count == 0 ? Tr("كل فيديوهاتك من Wallpaper Engine صارت هون.") : Tr("الفيديوهات: كبسة على أي وحدة بتضيفها. بتنقرا من مكانها.")));
         box.Children.Add(head);
         var tiles = new WrapPanel();
         foreach (var v in fresh)
@@ -400,9 +434,97 @@ public partial class ControlPanel
             var tile = WallTile(WallPicture(Walls.PreviewFile(v), 300), v.Name, Path.GetExtension(v.File).TrimStart('.').ToUpperInvariant(), false, null, () => _ = WallImport(new[] { (v.File, (string?)v.Name) }, ""));
             tiles.Children.Add(tile);
         }
-        box.Children.Add(new ScrollViewer { MaxHeight = 380, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = tiles });
-        if (!Walls.Quiet && fresh.Any(v => v.Preview != null && !File.Exists(Walls.PreviewFile(v)))) _ = WallPreviews(fresh);
+        if (fresh.Count > 0) box.Children.Add(new ScrollViewer { MaxHeight = 380, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = tiles });
+        var drawn = e.Drawn.Where(d => Wl.Items.All(i => i.Made != "engine|" + d.File || !File.Exists(i.File))).ToList();
+        if (drawn.Count > 0) WallDrawn(box, drawn);
+        var seen = fresh.Concat(drawn).ToList();
+        if (!Walls.Quiet && seen.Any(v => v.Preview != null && !File.Exists(Walls.PreviewFile(v)))) _ = WallPreviews(seen);
         return new Border { Background = (Brush)FindResource("Card"), BorderBrush = (Brush)FindResource("Stroke"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(12), Margin = new Thickness(0, 0, 0, 14), Child = box };
+    }
+
+    /// <summary>For page pictures: the list open, a few picked.</summary>
+    public async Task EngineDemo()
+    {
+        var found = Wallpapers.FromEngine();
+        found = (found.Videos.Take(4).ToList(), found.Drawn.Take(18).ToList());
+        await Walls.MakePreviews(found.Videos.Concat(found.Drawn).ToList());
+        _engine = found;
+        foreach (var d in found.Drawn.Take(3)) _enginePicked.Add(d.File);
+    }
+
+    /// <summary>Its scenes and web pages: picked here, then each is filmed into a video.</summary>
+    void WallDrawn(Panel box, List<WallPick> drawn)
+    {
+        _enginePicked.IntersectWith(drawn.Select(d => d.File));
+        box.Children.Add(new TextBlock { Text = Tf($"مو فيديو ({drawn.Count})"), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 14, 0, 2) });
+        box.Children.Add(WallDim(Tr("هدول Wallpaper Engine بيرسمهن لحظة بلحظة. اختار اللي بدك ياهن، والبرنامج بيصوّر كل وحدة 32 ثانية وبيعملها فيديو بيعيد حاله، مع صوتها إذا فيها. بعدها ما بتحتاج Wallpaper Engine. اللي بيتحرك مع الماوس أو مع الموسيقى بيوقف عن هالشي، والساعة بتضل على وقت التصوير."), 0, 8));
+        var row = new WrapPanel { Margin = new Thickness(0, 0, 0, 2) };
+        var all = new List<(WallPick Pick, Border Tile)>();
+        var go = WallButton("", () => _ = WallFilm(drawn.Where(d => _enginePicked.Contains(d.File)).ToList()), "Primary");
+        Button every = null!;
+        every = WallButton("", () =>
+        {
+            bool none = _enginePicked.Count == drawn.Count;
+            foreach (var d in drawn) if (none) _enginePicked.Remove(d.File); else _enginePicked.Add(d.File);
+            Show();
+        }, enabled: !_wallBusy);
+        void Show()
+        {
+            int n = _enginePicked.Count;
+            go.Content = n == 0 ? Tr("حوّل المختارة") : Tf($"حوّل المختارة ({n}) · تقريباً {Math.Max(1, Math.Round(n * 45 / 60.0)):0} دقيقة · {n * 0.07:0.0} غيغا");
+            go.IsEnabled = n > 0 && !_wallBusy;
+            every.Content = n == drawn.Count ? Tr("شيل الاختيار") : Tr("اختار الكل");
+            foreach (var (pick, tile) in all) tile.BorderBrush = _enginePicked.Contains(pick.File) ? (Brush)FindResource("Accent") : Brushes.Transparent;
+        }
+        row.Children.Add(go);
+        row.Children.Add(every);
+        box.Children.Add(row);
+        var tiles = new WrapPanel();
+        foreach (var d in drawn)
+        {
+            var tile = WallTile(WallPicture(Walls.PreviewFile(d), 300), d.Name, "Scene", false, null, () => { if (_wallBusy) return; if (!_enginePicked.Remove(d.File)) _enginePicked.Add(d.File); Show(); });
+            all.Add((d, tile));
+            tiles.Children.Add(tile);
+        }
+        Show();
+        box.Children.Add(new ScrollViewer { MaxHeight = 420, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = tiles });
+    }
+
+    async Task WallFilm(List<WallPick> picks)
+    {
+        if (_wallBusy || picks.Count == 0) return;
+        _wallBusy = true;
+        _wallStop = new();
+        var stop = _wallStop.Token;
+        _wallSaid = Tr("عم افتح Wallpaper Engine…");
+        BuildWall();
+        int done = 0;
+        var bad = new List<string>();
+        WallItem? last = null;
+        for (int n = 1; n <= picks.Count && !stop.IsCancellationRequested; n++)
+        {
+            var p = picks[n - 1];
+            int now = n;
+            string? error = null;
+            try
+            {
+                (var item, error) = await Walls.Film(p, q => Dispatcher.BeginInvoke(() => { if (_wallBusy && !stop.IsCancellationRequested) WallSay(Tf($"عم حوّل «{p.Name}» ({now} من {picks.Count})… {q * 100:0}%")); }), stop);
+                if (item != null) { done++; last = item; _enginePicked.Remove(p.File); }
+            }
+            catch (Exception ex) { error = ex.Message; }
+            if (error != null && !stop.IsCancellationRequested) bad.Add($"{p.Name}: {error}");
+            if (Walls.InGame) break;
+        }
+        var t = new StringBuilder();
+        if (done > 0) t.Append(done == 1 ? Tf($"✓ «{last!.Name}» صارت عندك. كبسة عليها تحت بتحطها.") : Tf($"✓ صار عندك {done} جداد. كبسة على أي وحدة تحت بتحطها."));
+        else if (bad.Count == 0) t.Append(Tr("انلغت."));
+        foreach (var b in bad.Take(4)) t.Append(t.Length > 0 ? "\n" : "").Append(b);
+        if (bad.Count > 4) t.Append(Tf($"\nو{bad.Count - 4} غيرهم ما زبطوا."));
+        _wallSaid = t.ToString();
+        if (last != null) _wallSel = last.Id;
+        _wallBusy = false;
+        _wallStop = null;
+        if (NavWall.IsChecked == true) BuildWall();
     }
 
     // ---------- ready-made ones ----------
@@ -682,8 +804,16 @@ public partial class ControlPanel
         }
         row.Children.Add(WallButton(Tr("رجّعها متل الأصل"), () => { (i.Brightness, i.Contrast, i.Saturation, i.Speed, i.Fit, i.Volume) = (0, 0, 0, 1, WallFit.Fill, 100); WallSave(); BuildWall(); }));
         row.Children.Add(WallButton(Tr("مكان الملف"), () => { try { Process.Start("explorer.exe", $"/select,\"{i.File}\"")?.Dispose(); } catch (Exception) { } }));
-        row.Children.Add(WallButton(Tr("شيلها من القائمة"), () => { Walls.Remove(i); _wallSel = null; WallSay(""); BuildWall(); }));
+        row.Children.Add(WallButton(Tr("شيلها من القائمة"), () => WallForget(i)));
+        if (Wallpapers.CanDelete(i))
+        {
+            Button drop = null!;
+            bool sure = false;
+            drop = WallButton(Tr("احذفها مع ملفها"), () => { if (sure) _ = WallDelete(i); else { sure = true; drop.Content = Tr("أكيد؟ بتروح عسلة المحذوفات"); } }, "DangerBtn", !_wallBusy);
+            row.Children.Add(drop);
+        }
         box.Children.Add(row);
+        if (File.Exists(i.File) && !Wallpapers.CanDelete(i)) box.Children.Add(WallDim(Tr("ملفها جوا مجلد Steam، فمن هون بتنشال من القائمة بس. لتحذفها كلياً، الغي اشتراكك فيها من Wallpaper Engine.")));
         return box;
     }
 

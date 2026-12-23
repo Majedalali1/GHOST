@@ -21,6 +21,13 @@ public sealed class WallRule
     public WallDo Do { get; set; } = WallDo.Pause;
 }
 
+/// <summary>A sound file that goes with a wallpaper, and how loud it is in it (percent).</summary>
+public sealed class WallTrack
+{
+    public string File { get; set; } = "";
+    public int Volume { get; set; } = 100;
+}
+
 public sealed class WallItem
 {
     public string Id { get; set; } = "";
@@ -46,7 +53,10 @@ public sealed class WallItem
     /// <summary>Card → how many of its frames per second that card gets through, measured here.</summary>
     public Dictionary<string, double> Cards { get; set; } = new();
 
-    /// <summary>"window|1440|180": made by the HUD from this scene of its own.</summary>
+    /// <summary>Sounds apart from the file itself (a scene's music and rain).</summary>
+    public List<WallTrack> Tracks { get; set; } = new();
+
+    /// <summary>"window|1440|180": made by the HUD from this scene of its own. "engine|…project.json": filmed from Wallpaper Engine.</summary>
     public string? Made { get; set; }
 
     public double Need => Fps * Speed;
@@ -105,6 +115,7 @@ public sealed class WallSettings
             if (string.IsNullOrEmpty(i.Id)) i.Id = NewId();
             if (string.IsNullOrWhiteSpace(i.Name)) i.Name = Path.GetFileNameWithoutExtension(i.File);
             i.Cards ??= new();
+            i.Tracks = (i.Tracks ?? new()).Where(t => t != null && !string.IsNullOrWhiteSpace(t.File)).ToList();
             i.Speed = double.IsFinite(i.Speed) ? Math.Clamp(i.Speed, 0.25, 2) : 1;
             i.Brightness = Math.Clamp(i.Brightness, -100, 100); i.Contrast = Math.Clamp(i.Contrast, -100, 100); i.Saturation = Math.Clamp(i.Saturation, -100, 100);
             i.Volume = Math.Clamp(i.Volume, 0, 100);
@@ -145,6 +156,7 @@ public sealed class Wallpapers : IDisposable
     volatile WallSettings _w = new();
 
     volatile int _gamePid;
+    long _gameSince; // Windows gives the number of a program that has ended to another one
     volatile string _gameName = "";
     volatile bool _screenOff, _locked;
     /// <summary>The game the user said "show it anyway" about.</summary>
@@ -205,6 +217,7 @@ public sealed class Wallpapers : IDisposable
     public void Tell(int gamePid, string gameName)
     {
         if (gamePid == 0 || gamePid == _gamePid) return;
+        _gameSince = Born(gamePid);
         (_gamePid, _gameName) = (gamePid, gameName);
         foreach (var h in _heavy.ToList()) try { h.Cancel(); } catch (ObjectDisposedException) { } // the card is the game's now
         _wake.Set();
@@ -253,6 +266,7 @@ public sealed class Wallpapers : IDisposable
     {
         var w = _w;
         if (_jobs != null && Environment.TickCount64 - Interlocked.Read(ref _jobsUsed) > 20_000 && _jobGate.Wait(0)) { _jobs?.Dispose(); _jobs = null; _jobGate.Release(); }
+        if (_gamePid != 0 && !InGame) { _gamePid = 0; _despite = 0; }
         if (!w.On || w.Items.Count == 0)
         {
             Down();
@@ -260,7 +274,6 @@ public sealed class Wallpapers : IDisposable
             return w.On || _jobs != null ? 2000 : Timeout.Infinite;
         }
 
-        if (_gamePid != 0 && !Alive(_gamePid)) { _gamePid = 0; _despite = 0; }
         bool game = _gamePid != 0 && _gamePid != _despite;
         _held = game && w.Game > WallDo.Mute;
         if (_held && w.Game == WallDo.Stop)
@@ -298,6 +311,7 @@ public sealed class Wallpapers : IDisposable
                 Id = v.Id, X = v.Rect.Left, Y = v.Rect.Top, W = v.Rect.Width, H = v.Rect.Height, Hz = v.Hz, File = item.File, Luid = CardFor(w, item, v),
                 Fit = item.Fit, Speed = item.Speed, Brightness = item.Brightness, Contrast = item.Contrast, Saturation = item.Saturation,
                 Limit = w.Limit, Quality = w.Quality, Paused = d == WallDo.Pause, Volume = loud ? w.Volume * item.Volume / 100 : 0,
+                Tracks = loud ? item.Tracks.Select(t => new WallTrack { File = t.File, Volume = w.Volume * item.Volume * Math.Clamp(t.Volume, 0, 100) / 10000 }).ToList() : new(),
             });
         }
 
@@ -313,11 +327,23 @@ public sealed class Wallpapers : IDisposable
         return 400;
     }
 
-    static bool Alive(int pid)
+    /// <summary>Is it still running, and still the one that started then (0 = not known)?</summary>
+    public static bool Alive(int pid, long since)
     {
-        try { using var p = Process.GetProcessById(pid); return true; }
+        try { using var p = Process.GetProcessById(pid); }
         catch (ArgumentException) { return false; }
-        catch (Exception) { return true; }
+        catch (Exception) { }
+        return since == 0 || Born(pid) is var now && (now == 0 || now == since);
+    }
+
+    [DllImport("kernel32.dll")] static extern bool GetProcessTimes(nint process, out long born, out long ended, out long kernel, out long user);
+
+    /// <summary>When a process started, 0 if Windows won't say.</summary>
+    public static long Born(int pid)
+    {
+        nint h = Native.OpenProcess(0x1000, false, pid);
+        if (h == 0) return 0;
+        try { return GetProcessTimes(h, out long born, out _, out _, out _) ? born : 0; } finally { Native.CloseHandle(h); }
     }
 
     void CountTurn(WallSettings w, long now)
@@ -685,7 +711,7 @@ public sealed class Wallpapers : IDisposable
         var folders = W.Folders.Append(Usual).Append(Own).Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (folders.Count == 0) return 0;
         var have = W.Items.Select(i => i.File).Concat(W.Removed).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var fresh = await Task.Run(() => Expand(folders).Where(f => !have.Contains(f) && Path.GetFileName(f) != Unfinished).Distinct(StringComparer.OrdinalIgnoreCase).ToList());
+        var fresh = await Task.Run(() => Expand(folders).Where(f => !have.Contains(f) && !Path.GetFileName(f).StartsWith(Path.GetFileNameWithoutExtension(Unfinished))).Distinct(StringComparer.OrdinalIgnoreCase).ToList());
         return fresh.Count == 0 ? 0 : (await Import(fresh.Select(f => (f, (string?)Plain(f))).ToList())).Added.Count;
     }
 
@@ -699,12 +725,55 @@ public sealed class Wallpapers : IDisposable
         try { File.Delete(Thumb(item)); } catch (Exception) { }
         _s.Save();
         Apply();
+        _ = Quieted(item.Tracks.Select(t => t.File).Where(f => W.Items.All(i => i.Tracks.All(t => t.File != f))).ToList());
+    }
+
+    /// <summary>The sounds that were kept for it go with it, once the player has let go of them.</summary>
+    static async Task Quieted(List<string> files)
+    {
+        for (int k = 0; k < 24 && files.Count > 0; k++, await Task.Delay(500))
+            foreach (var f in files.ToList()) try { if (f.StartsWith(Thumbs, StringComparison.OrdinalIgnoreCase)) File.Delete(f); files.Remove(f); } catch (Exception) { }
+    }
+
+    /// <summary>Not the ones in Steam's folders: those are Wallpaper Engine's, and Steam would only bring them back.</summary>
+    public static bool CanDelete(WallItem item) => File.Exists(item.File) && !item.File.Contains(@"\steamapps\", StringComparison.OrdinalIgnoreCase);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct FileOperation { public nint Hwnd; public uint What; public string From; public string? To; public ushort Flags; public int Stopped; public nint Names; public string? Title; }
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHFileOperationW(ref FileOperation op);
+
+    /// <summary>Into the bin without asking; but if there's no room for it in there, Windows asks before it's gone for good.</summary>
+    static void Recycle(string file)
+    {
+        var op = new FileOperation { What = 3, From = file + "\0", Flags = 0x40 | 0x10 | 0x4000 | 0x4 };
+        SHFileOperationW(ref op);
+    }
+
+    /// <summary>Off the list, and the file into the recycle bin. Returns what went wrong, if anything. On the UI thread.</summary>
+    public async Task<string?> Delete(WallItem item)
+    {
+        string file = item.File;
+        Remove(item);
+        if (!CanDelete(item)) return null;
+        if (!W.Removed.Contains(file)) W.Removed.Add(file); // no folder brings it back meanwhile
+        string? error = null;
+        for (int k = 0; k < 40; k++) // it may still be playing
+        {
+            try { using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { } error = null; break; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { error = ex.Message; }
+            await Task.Delay(300);
+        }
+        if (error == null)
+            await Task.Run(() => Recycle(file));
+        if (!File.Exists(file)) W.Removed.RemoveAll(r => r.Equals(file, StringComparison.OrdinalIgnoreCase)); // taken out of the bin again, it's welcome
+        _s.Save();
+        return File.Exists(file) ? error ?? Tr("الملف لسا مكانه.") : null;
     }
 
     /// <summary>How many frames per second each card gets through. Never during a game.</summary>
     public async Task<string?> Measure(WallItem item)
     {
-        if (_gamePid != 0 && Alive(_gamePid)) return Tr("في لعبة مفتوحة. بيخلص القياس لما تسكّرها.");
+        if (InGame) return Tr("في لعبة مفتوحة. بيخلص القياس لما تسكّرها.");
         if (item.Fps <= 0) return null;
         if (W.Cards.Count == 0) await ReadCards();
         var cards = await Task.Run(Dx.Cards);
@@ -822,7 +891,7 @@ public sealed class Wallpapers : IDisposable
     /// <summary>A copy no bigger than the biggest screen and no faster than fps, next to the others in the list. The original stays.</summary>
     public async Task<(WallItem? Copy, string? Error)> Lighter(WallItem item, double fps, Action<double> step, CancellationToken stop)
     {
-        if (_gamePid != 0 && Alive(_gamePid)) return (null, Tr("في لعبة مفتوحة. سكّرها وجرّب."));
+        if (InGame) return (null, Tr("في لعبة مفتوحة. سكّرها وجرّب."));
         if (W.Cards.Count == 0) await ReadCards();
         long luid = await Strongest();
         var screen = Screens().Select(s => s.Rect).MaxBy(r => (long)r.Width * r.Height);
@@ -839,6 +908,7 @@ public sealed class Wallpapers : IDisposable
         if (added.Count == 0) return (null, bad.FirstOrDefault());
         var copy = added[0];
         (copy.Fit, copy.Speed, copy.Brightness, copy.Contrast, copy.Saturation, copy.Volume, copy.Turn) = (item.Fit, item.Speed, item.Brightness, item.Contrast, item.Saturation, item.Volume, item.Turn);
+        if (item.Tracks.Count > 0) (copy.Tracks, copy.Sound) = (item.Tracks.ToList(), true);
         _s.Save();
         return (copy, null);
     }
@@ -883,7 +953,7 @@ public sealed class Wallpapers : IDisposable
     async Task<(WallItem? Item, string? Error)> Draw(Scene scene, string what, string title, string tag, int lines, int w, int h, int fps, Action<double> step, CancellationToken stop)
     {
         if (W.Items.FirstOrDefault(i => i.Made == tag && File.Exists(i.File)) is { } old) return (old, null);
-        if (_gamePid != 0 && Alive(_gamePid)) return (null, Tr("في لعبة مفتوحة. سكّرها وجرّب."));
+        if (InGame) return (null, Tr("في لعبة مفتوحة. سكّرها وجرّب."));
         bool own = scene != LiveArt.Scene;
         string name = $"{title} ({lines}p {fps})", to = Path.Combine(Own, $"{title} ({w}x{h} {fps}).mp4");
         string part = Path.Combine(Own, Unfinished);
@@ -913,7 +983,7 @@ public sealed class Wallpapers : IDisposable
     /// <summary>A small, quick one to look at before making the real thing. The file is the caller's to delete.</summary>
     public async Task<(string? File, string? Error)> Try(LiveArt art, CancellationToken stop)
     {
-        if (_gamePid != 0 && Alive(_gamePid)) return (null, Tr("في لعبة مفتوحة. سكّرها وجرّب."));
+        if (InGame) return (null, Tr("في لعبة مفتوحة. سكّرها وجرّب."));
         if (!File.Exists(art.Picture)) return (null, NoPicture);
         var (w, h) = SceneSize(540, W.Layout, Screens());
         double fit = Math.Min(1, 960.0 / Math.Max(w, h));
@@ -990,11 +1060,59 @@ public sealed class Wallpapers : IDisposable
         catch { try { File.Delete(part); } catch (Exception) { } throw; }
     }
 
-    /// <summary>Wallpaper Engine's video wallpapers on this PC, and how many of the other kinds (those only run inside it).</summary>
-    public static (List<WallPick> Videos, int Others) FromEngine()
+    /// <summary>For tests: a shorter film, and how the last one went.</summary>
+    public double FilmSeconds;
+    public string? How;
+
+    public bool InGame => _gamePid is not 0 and var p && Alive(p, _gameSince);
+
+    /// <summary>One of Wallpaper Engine's that isn't a video: filmed into one, with its sounds.</summary>
+    public async Task<(WallItem? Item, string? Error)> Film(WallPick pick, Action<double> step, CancellationToken stop)
+    {
+        string tag = "engine|" + pick.File;
+        if (W.Items.FirstOrDefault(i => i.Made == tag && File.Exists(i.File)) is { } old) return (old, null);
+        if (InGame) return (null, Tr("في لعبة مفتوحة. سكّرها وجرّب."));
+        if (EngineExe() == null) return (null, Tr("ما لقيت Wallpaper Engine على هالجهاز."));
+        var screen = Screens().Select(s => s.Rect).MaxBy(r => (long)r.Width * r.Height);
+        double fit = Math.Min(1, 3840.0 / Math.Max(screen.Width, screen.Height));
+        var (w, h) = ((int)(screen.Width * fit) & ~1, (int)(screen.Height * fit) & ~1);
+        string safe = string.Concat(pick.Name.Split(Path.GetInvalidFileNameChars())).Trim(' ', '.'), part = Path.Combine(Own, Unfinished);
+        if (safe.Length > 80) safe = safe[..80].Trim(' ', '.');
+        WallSaid said;
+        string to;
+        try
+        {
+            Directory.CreateDirectory(Own);
+            if (new DriveInfo(Path.GetPathRoot(Own)!).AvailableFreeSpace < 3L * 1024 * 1024 * 1024) return (null, Tr("ما في مساحة كافية عالقرص."));
+            said = await Heavy(new() { Do = "film", File = pick.File, To = part, W = w, H = h, Seconds = FilmSeconds }, step, stop);
+            How = said.How;
+            if (said.Error != null) return (null, said.Error);
+            to = FreeName(Own, (safe == "" ? "wallpaper" : safe) + ".mp4");
+            File.Move(part, to);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return (null, ex.Message); }
+        var (added, bad, _) = await Import(new[] { (to, (string?)pick.Name) });
+        var item = added.FirstOrDefault() ?? W.Items.FirstOrDefault(i => i.File.Equals(to, StringComparison.OrdinalIgnoreCase));
+        if (item == null) return (null, bad.FirstOrDefault());
+        item.Made = tag;
+        foreach (var t in said.Tracks ?? new())
+            try
+            {
+                string kept = Path.Combine(Thumbs, $"{item.Id}-{item.Tracks.Count + 1}{Path.GetExtension(t.File)}");
+                File.Move(t.File, kept, true);
+                item.Tracks.Add(new() { File = kept, Volume = t.Volume });
+                item.Sound = true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { App.Note(ex); }
+        _s.Save();
+        return (item, null);
+    }
+
+    /// <summary>Wallpaper Engine's wallpapers on this PC: the videos, and those only it can draw (scenes, web pages).</summary>
+    public static (List<WallPick> Videos, List<WallPick> Drawn) FromEngine()
     {
         var list = new List<WallPick>();
-        int others = 0;
+        var drawn = new List<WallPick>();
         var roots = new List<string>();
         foreach (var lib in GameLibrary.SteamFolders())
         {
@@ -1009,15 +1127,20 @@ public sealed class Wallpapers : IDisposable
                     if (!File.Exists(about)) continue;
                     using var j = JsonDocument.Parse(File.ReadAllText(about), new() { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
                     string? V(string k) => j.RootElement.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
-                    if (!string.Equals(V("type"), "video", StringComparison.OrdinalIgnoreCase)) { others++; continue; }
+                    string kind = V("type")?.ToLowerInvariant() ?? "", look = Path.Combine(dir, Path.GetFileName(V("preview") ?? "preview.jpg"));
+                    if (kind is "scene" or "web") { drawn.Add(new(V("title") is { Length: > 0 } t ? t : Path.GetFileName(dir), about, File.Exists(look) ? look : null)); continue; }
+                    if (kind != "video") continue;
                     string file = Path.GetFullPath(Path.Combine(dir, V("file") ?? ""));
                     if (!file.StartsWith(dir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) || !File.Exists(file) || !WallFiles.Known(file)) continue;
-                    string preview = Path.Combine(dir, Path.GetFileName(V("preview") ?? "preview.jpg"));
-                    list.Add(new(V("title") ?? Path.GetFileNameWithoutExtension(file), file, File.Exists(preview) ? preview : null));
+                    list.Add(new(V("title") ?? Path.GetFileNameWithoutExtension(file), file, File.Exists(look) ? look : null));
                 }
                 catch (Exception) { }
-        return (list.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToList(), others);
+        static List<WallPick> Sorted(List<WallPick> l) => l.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        return (Sorted(list), Sorted(drawn));
     }
+
+    /// <summary>Wallpaper Engine itself, if it's on this PC.</summary>
+    public static string? EngineExe() => GameLibrary.SteamFolders().Select(l => Path.Combine(l, "steamapps", "common", "wallpaper_engine", "wallpaper64.exe")).FirstOrDefault(File.Exists);
 
     public static bool EngineRunning()
     {

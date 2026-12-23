@@ -57,7 +57,7 @@ public partial class App
                 void Game(string title, bool front = true) { _gamePid = me.Id; _fg = new ForegroundInfo(front ? me.Id : 4, "game", title, s, true, front); Greet(me.Id); }
                 int said = _settings.GreetSaid.Count;
                 _testRun = false; // nothing is saved: Settings.NoSave
-                (_settings.GreetGame, _settings.AlertsOff) = (true, false);
+                (_settings.GreetGame, _settings.AlertsOff) = (true, true); // welcomed all the same
                 Game("Some Game");
                 Is("a game starts: welcomed", await Comes(6) && _settings.GreetSaid.Count >= Math.Min(12, said + 1), _settings.GreetSaid.LastOrDefault());
                 Game("Some Game");
