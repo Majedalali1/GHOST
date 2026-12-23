@@ -83,7 +83,7 @@ public partial class App : Application, IHudHost
     public PlayLog Play => _play!;
     public DownloadWatcher Downloads => _downloads!;
     public BatteryService Batteries => _batteries;
-    public GpuTuner Gpu => _gpu ??= new GpuTuner();
+    public GpuTuner Gpu => _gpu ??= new GpuTuner { Watched = !_testRun };
     public ReleaseInfo? AvailableUpdate => _update;
 
     public bool SetDualNet(bool on)
@@ -283,6 +283,7 @@ public partial class App : Application, IHudHost
         ApplyTheme();
         if (!testRun)
         {
+            FanGuard.Begin();                   // fans a crash left as we had set them, before we touch any
             GameBoost.ResumeLeftovers();        // in case we were closed while apps were frozen
             DownloadWatcher.ResumeLeftovers();  // …or while a store download was paused
             if (_settings.WelcomeLight) StartWelcomeLight();
@@ -1167,7 +1168,8 @@ public partial class App : Application, IHudHost
         try
         {
             if (_settings.GpuApplyAtStart) Gpu.Apply(_settings.GpuProfiles[_settings.GpuActive]);
-            else if (Gpu.Available && !Gpu.OnCard(_settings.GpuProfiles[_settings.GpuActive]))
+            else if (Gpu.Available && Gpu.OnCard(_settings.GpuProfiles[_settings.GpuActive])) Gpu.ApplyFans(_settings.GpuProfiles[_settings.GpuActive]); // they went back to the card when we closed
+            else if (Gpu.Available)
             {
                 // The PC restarted: the card is on its own settings again, so don't claim the profile is on
                 // (and the in-game profile, if it's the same one, gets applied when a game starts).
@@ -1663,12 +1665,7 @@ public partial class App : Application, IHudHost
 
     public void SetStartup(bool on)
     {
-        if (on)
-        {
-            string exe = Environment.ProcessPath ?? "";
-            int rc = RunSchtasks(out _, "/Create", "/TN", "GameHUD", "/TR", $"\"{exe}\" --tray", "/SC", "ONLOGON", "/RL", "HIGHEST", "/F");
-            Flash(rc == 0 ? Tr("رح يشتغل لحاله مع ويندوز") : Tr("ما زبط تفعيل التشغيل مع ويندوز"));
-        }
+        if (on) Flash(CreateStartupTask() ? Tr("رح يشتغل لحاله مع ويندوز") : Tr("ما زبط تفعيل التشغيل مع ويندوز"));
         else
         {
             RunSchtasks(out _, "/Delete", "/TN", "GameHUD", "/F");
@@ -1677,12 +1674,57 @@ public partial class App : Application, IHudHost
         Tick();
     }
 
-    /// <summary>If the startup task points at an old copy of the exe, point it at this one.</summary>
+    /// <summary>
+    /// A task made with schtasks alone is ended by Windows after 3 days, and as soon as the PC runs on a battery (a laptop, or a
+    /// UPS when the power fails): the program was simply gone, whatever it was doing. So we say ourselves that it has no limit.
+    /// </summary>
+    static bool CreateStartupTask()
+    {
+        string exe = Environment.ProcessPath ?? "";
+        try
+        {
+            using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
+            dynamic root = TaskRoot();
+            root.RegisterTask("GameHUD", StartupTask(exe, me.User!.Value, true), 6 /* create or update */, null, null, 3 /* as the one signed in */);
+            return true;
+        }
+        catch (Exception ex) { Log(ex); }
+        return RunSchtasks(out _, "/Create", "/TN", "GameHUD", "/TR", $"\"{exe}\" --tray", "/SC", "ONLOGON", "/RL", "HIGHEST", "/F") == 0;
+    }
+
+    static dynamic TaskRoot()
+    {
+        dynamic service = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service", true)!)!;
+        service.Connect();
+        return service.GetFolder("\\");
+    }
+
+    public static string StartupTask(string exe, string user, bool admin)
+    {
+        System.Xml.Linq.XNamespace n = "http://schemas.microsoft.com/windows/2004/02/mit/task";
+        System.Xml.Linq.XElement E(string name, params object[] inside) => new(n + name, inside);
+        System.Xml.Linq.XAttribute A(string name, string value) => new(name, value);
+        return E("Task", A("version", "1.2"),
+            E("Triggers", E("LogonTrigger", E("Enabled", "true"), E("UserId", user))),
+            E("Principals", E("Principal", A("id", "Author"), E("UserId", user), E("LogonType", "InteractiveToken"), E("RunLevel", admin ? "HighestAvailable" : "LeastPrivilege"))),
+            E("Settings",
+                E("MultipleInstancesPolicy", "IgnoreNew"),
+                E("DisallowStartIfOnBatteries", "false"),
+                E("StopIfGoingOnBatteries", "false"),
+                E("ExecutionTimeLimit", "PT0S")),
+            E("Actions", A("Context", "Author"), E("Exec", E("Command", $"\"{exe}\""), E("Arguments", "--tray")))).ToString();
+    }
+
+    /// <summary>If the startup task points at an old copy of the exe, or still has Windows' time limit, make it anew.</summary>
     void RepairStartupTask()
     {
-        if (RunSchtasks(out var xml, "/Query", "/TN", "GameHUD", "/XML") != 0) return;
-        string exe = Environment.ProcessPath ?? "";
-        if (!xml.Contains(exe, StringComparison.OrdinalIgnoreCase)) SetStartup(true);
+        if (!StartupEnabled()) return;
+        try
+        {
+            string xml = TaskRoot().GetTask("GameHUD").Xml, exe = Environment.ProcessPath ?? "";
+            if (!xml.Contains(System.Security.SecurityElement.Escape(exe), StringComparison.OrdinalIgnoreCase) || !xml.Contains("<ExecutionTimeLimit>PT0S<")) CreateStartupTask();
+        }
+        catch (Exception ex) { Log(ex); }
     }
 
     static int RunSchtasks(out string output, params string[] args)

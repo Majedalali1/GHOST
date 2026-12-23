@@ -31,6 +31,17 @@
 - **الشكل:** طولي أو عرضي، ألوان قابلة للتعديل وثيمات جاهزة (نيون، أحمر غيمنغ، ماتريكس، ذهبي…).
 - بيكتشف اللعبة لحاله وبيطلع وقت تلعب بس (أو دايماً، أو مطفي).
 
+#### الجديد بنسخة 3.0
+- **اسم وشعار جداد**: GameHUD صار اسمه Vitrio. إعداداتك وسجلك وخلفياتك ومحادثاتك بيضلّوا متل ما هن، وما بدك تعمل شي.
+- **واجهة زجاجية**: خلفية سطح مكتبك بتبين من ورا البرنامج، والحواف بتكسر الضو متل الزجاج. بتخف أو بتطفي من الإعدادات، وما بتشتغل إلا والنافذة مفتوحة.
+- **ألوان من الشعار الجديد**: إذا بتحب الألوان القديمة، اختار ثيم «بنفسجي» وبترجع بكبسة.
+- **المراوح والمضخة بأمان**: إذا وقع البرنامج أو علّق أو تسكّر بالقوة، حارس صغير بيرجّع مراوح البورد وكرت الشاشة لإعدادها الأصلي لحاله. قبل هيك كانت تضل على آخر سرعة.
+- **البرنامج ما عاد يختفي لحاله**: ويندوز كان يسكّره بعد 3 أيام تشغيل، أو أول ما ينتقل الجهاز عالبطارية.
+- **خلفيات Wallpaper Engine**: صار فيك تنقل المشاهد وصفحات الويب كمان، والبرنامج بيعملهن فيديو بيعيد حاله.
+- **حذف خلفية**: من البرنامج نفسه، وبتروح عسلة المحذوفات.
+- **التحديث بيكمّل من وين وقف** إذا انقطع النت.
+- تصليح: ترحيب اللعبة صار يطلع حتى لو التنبيهات مطفية.
+
 #### الجديد بنسخة 2.3
 - **ثلاث لغات**: عربي عامي، عربي فصحى، وإنكليزي. بتبدّلها من زر «اللغة» تحت القائمة أو من الإعدادات، وكل شي بيتغيّر: الصفحات، والشريط، والويدجت، وشاشة الموبايل، والتنبيهات.
 - **شو الجديد قبل ما تحدّث**: لما تطلع نسخة جديدة بتقرأ ميزاتها بالبرنامج بلغتك، وما بينزل شي لتكبس «نزّل وحدّث».
@@ -121,6 +132,17 @@
 - **Looks:** vertical or horizontal layout, custom colors and presets.
 - Auto-detects games and shows only while you play (or always, or off).
 
+#### New in 3.0
+- **New name and icon**: GameHUD is now called Vitrio. Your settings, history, wallpapers and chats stay as they are, and there's nothing you need to do.
+- **Glass look**: your desktop wallpaper shows through the program, and its edges bend the light like real glass. Make it lighter or switch it off in Settings. It only runs while the window is open.
+- **Colours from the new icon**: if you prefer the old ones, pick the “Purple” theme and they're back in one click.
+- **Safer fans and pump**: if the program crashes, hangs or is forced to close, a small guard gives the motherboard's and the graphics card's fans back to their own control by itself. Before, they stayed at their last speed.
+- **It no longer disappears by itself**: Windows used to close it after 3 days, or as soon as the PC ran on battery.
+- **Wallpaper Engine wallpapers**: scenes and web pages can be brought over too. The program turns them into looping videos.
+- **Delete a wallpaper**: right in the program; it goes to the Recycle Bin.
+- **Updates continue where they stopped** when the connection drops.
+- Fixed: the game welcome now shows even with alerts switched off.
+
 #### New in 2.3
 - **Three languages**: Syrian Arabic, formal Arabic and English. Switch with the “Language” button under the menu or in Settings, and everything follows: the pages, the HUD, the widgets, the phone screen and the alerts.
 - **What's new before you update**: when a new version is out you read what it brings inside the program, in your language, and nothing is downloaded until you click “Download and update”.
@@ -150,7 +172,7 @@
 
 #### New in 1.9
 - **Game library:** every installed game from Steam, Epic, Ubisoft, GOG, EA and Rockstar (plus any you add by hand) as cover cards with your play time. One click plays it; the store opens only when the game needs it.
-- **Case and pump fans:** motherboard fan headers on a fixed speed or a curve driven by CPU or GPU temperature, with a per-fan floor and a safety override (CPU 90° / GPU 85° = 100%). Back to the BIOS when switched off or when Vitrio closes.
+- **Case and pump fans:** motherboard fan headers on a fixed speed or a curve driven by CPU or GPU temperature, with a per-fan floor and a safety override (CPU 90° / GPU 85° = 100%). Back to the BIOS when switched off or when Vitrio closes, crashes or hangs (since 3.0 a small guard process sees to that).
 - **Overclock stability test:** full GPU load through Direct3D 11 with the results checked every 3 seconds, optionally with all CPU cores.
 - **Startup apps:** now include scheduled tasks, flag left-overs whose program is gone, and clean them in one click.
 - **Fixes:** a profile no longer shows as applied after a restart put the card back to stock (so the in-game profile now kicks in), fan edits on the active profile apply at once, and clicking a widget's name no longer throws an error.

@@ -99,7 +99,9 @@ public sealed class GpuTuner
     /// <summary>Profile whose fan curve is running (null = the card's own fan control).</summary>
     public GpuProfile? CurveProfile { get; private set; }
     public bool FansOurs { get; private set; }
-    int _lastFan = -1;
+    /// <summary>The fan guard is told about these fans. Not in tests, and not in the guard itself.</summary>
+    public bool Watched = true;
+    int _lastFan = -1, _blind;
     DateTime _lastFanSet;
 
     /// <summary>Written while untested overclocked settings are on; gone once the PC has stayed up a while.</summary>
@@ -273,13 +275,13 @@ public sealed class GpuTuner
         switch (p.FanMode)
         {
             case "Fixed":
-                int rc = SetAllFans(p.FanFixed);
+                int rc = SetAllFans(p.FanFixed, FanGuard.CardFixed);
                 return rc == 0 ? Tf($"✓ المراوح ثابتة على {Math.Clamp(p.FanFixed, (int)FanMin, (int)FanMax)}%") : Tr("✗ المراوح: ") + ErrorText(rc);
             case "Curve":
                 if (Nv.nvmlDeviceGetTemperature(_dev, 0, out uint t) == 0)
                 {
                     int want = p.FanFor(t);
-                    int rc2 = want < FanMin && t < 50 ? FansAuto() : SetAllFans(want);
+                    int rc2 = want < FanMin && t < 50 ? FansAuto() : SetAllFans(want, FanGuard.CardCurve);
                     if (rc2 != 0) return Tr("✗ المراوح: ") + ErrorText(rc2);
                 }
                 CurveProfile = p;
@@ -290,9 +292,10 @@ public sealed class GpuTuner
         }
     }
 
-    int SetAllFans(int pct)
+    int SetAllFans(int pct, int how)
     {
         pct = Math.Clamp(pct, (int)FanMin, (int)FanMax);
+        if (Watched) FanGuard.Card(how); // first the note that they're ours, then the speed
         int rc = 0;
         for (uint i = 0; i < Fans; i++) { int r = Nv.nvmlDeviceSetFanSpeed_v2(_dev, i, (uint)pct); if (r != 0) rc = r; }
         if (rc == 0) { FansOurs = true; _lastFan = pct; _lastFanSet = DateTime.UtcNow; }
@@ -305,16 +308,22 @@ public sealed class GpuTuner
         if (!Available || Fans == 0) return 0;
         int rc = 0;
         for (uint i = 0; i < Fans; i++) { int r = Nv.nvmlDeviceSetDefaultFanSpeed_v2(_dev, i); if (r != 0) rc = r; }
-        if (rc == 0) { FansOurs = false; _lastFan = -1; }
+        if (rc == 0) { FansOurs = false; _lastFan = -1; if (Watched) FanGuard.Card(0); }
         return rc;
     }
 
     /// <summary>Runs the fan curve; called once a second.</summary>
     public void FanTick()
     {
+        if (!Available) return;
         var p = CurveProfile;
-        if (p == null || !Available || AfterburnerRunning()) return;
-        if (Nv.nvmlDeviceGetTemperature(_dev, 0, out uint t) != 0) return;
+        // We didn't answer for a while and the guard gave them back: start afresh.
+        if (Watched && FanGuard.Card(!FansOurs ? 0 : p != null ? FanGuard.CardCurve : FanGuard.CardFixed) && p != null) { FansOurs = false; _lastFan = -1; }
+        if (p == null) return;
+        // Another program looks after the card now, or it doesn't tell its temperature: don't leave the fans at the last speed.
+        if (AfterburnerRunning()) { if (FansOurs) FansAuto(); return; }
+        if (Nv.nvmlDeviceGetTemperature(_dev, 0, out uint t) != 0) { if (++_blind >= 5 && FansOurs) FansAuto(); return; }
+        _blind = 0;
         int want = p.FanFor(t);
         // Below the fans' lowest speed and cool: hand back to the card, which can stop them altogether.
         if (want < FanMin && t < (FansOurs ? 46 : 50))
@@ -325,7 +334,7 @@ public sealed class GpuTuner
         want = Math.Clamp(want, (int)FanMin, (int)FanMax);
         // Speed up at once; slow down only by a clear step and not more than every 4 s (no pumping).
         if (_lastFan < 0 || want > _lastFan || (_lastFan - want >= 3 && (DateTime.UtcNow - _lastFanSet).TotalSeconds >= 4))
-            if (want != _lastFan) SetAllFans(want);
+            if (want != _lastFan) SetAllFans(want, FanGuard.CardCurve);
     }
 
     /// <summary>Everything back to how the card ships.</summary>
