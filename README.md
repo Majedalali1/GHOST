@@ -3,25 +3,36 @@
 <p align="center"><img src="Assets/icon-256.png" width="96" alt="Vitrio icon"></p>
 
 <p align="center">
-<b>شاشة معلومات فوق اللعبة لويندوز 10/11</b> — حرارة وحمل الكرت والمعالج، FPS، البنغ، وتشخيص ذكي لسبب اللاغ وهبوط الفريمات.<br>
-<b>An in-game overlay for Windows 10/11</b> — GPU/CPU temps &amp; load, FPS, ping, and plain-language diagnosis of lag and FPS drops.
+<b>شوف جهازك وتحكّم فيه، لويندوز 10/11</b> — شاشة فوق اللعبة (حرارة، FPS، بنغ)، تشخيص لسبب اللاغ وهبوط الفريمات، تحكّم بالكرت والمراوح، وخلفيات متحركة. مجاني.<br>
+<b>See and control your gaming PC, on Windows 10/11</b> — in-game overlay (temps, FPS, ping), plain-language diagnosis of lag and FPS drops, graphics card and fan control, and live wallpapers. Free.
 </p>
 
 <p align="center">
 <a href="../../releases/latest"><b>⬇️ تحميل / Download Vitrio.exe</b></a><br><br>
-<a href="../../releases"><img src="https://img.shields.io/github/downloads/Majedalali1/GHOST/total?label=downloads" alt="Downloads"></a>
+<a href="../../releases"><img src="https://img.shields.io/github/downloads/Majedalali1/Vitrio/total?label=downloads" alt="Downloads"></a>
 </p>
 
-| | |
-|---|---|
-| ![HUD vertical](docs/hud-vertical.png) | ![HUD horizontal](docs/hud-horizontal.png) |
-| ![Apps panel](docs/panel-apps.png) | ![Look panel](docs/panel-look.png) |
-| ![Settings lab](docs/panel-lab.png) | ![Health](docs/panel-health.png) |
-| ![Session report](docs/report.png) | ![Phone screen](docs/phone-page.png) |
+<p align="center"><b><a href="#العربية">العربية</a></b> · <b><a href="#english">English</a></b></p>
 
 ---
 
 ## العربية
+
+<p align="center"><img src="docs/home.png" width="860" alt="الصفحة الرئيسية"></p>
+
+<p align="center"><img src="docs/hud-horizontal.png" alt="الشاشة فوق اللعبة، بالعرض"></p>
+
+| الشاشة فوق اللعبة ونصيحتها | تقرير بعد كل جلسة |
+|---|---|
+| ![الشاشة فوق اللعبة](docs/hud-vertical.png) | ![تقرير الجلسة](docs/report.png) |
+| **خلفيات متحركة** | **ساعات اللعب والجلسات** |
+| ![الخلفيات](docs/wall.png) | ![الجلسات](docs/sessions.png) |
+| **مختبر الإعدادات** | **صحة الجهاز** |
+| ![مختبر الإعدادات](docs/panel-lab.png) | ![صحة الجهاز](docs/panel-health.png) |
+| **الشكل والألوان** | **شاشة الموبايل** |
+| ![الشكل والألوان](docs/panel-look.png) | <img src="docs/phone-page.png" width="260" alt="شاشة الموبايل"> |
+
+<sub>الأرقام والألعاب بالصور للعرض بس.</sub>
 
 ### شو بيعمل؟
 - **فوق اللعبة:** حرارة الكرت والمعالج، نسبة الحمل %، الواط، سرعة الكلوك، **FPS** مع زمن الفريم و**1% low**، سرعة النت رفع/تنزيل، **البنغ**، التذبذب (jitter) وضياع الحزم.
@@ -123,6 +134,18 @@
 ---
 
 ## English
+
+<p align="center"><img src="docs/en/home.png" width="860" alt="Home page"></p>
+
+| The HUD and its advice | Play time and sessions |
+|---|---|
+| ![HUD with advice](docs/en/hud.png) | ![Sessions](docs/en/sessions.png) |
+| **Live wallpapers** | **Settings lab** |
+| ![Wallpapers](docs/en/wall.png) | ![Settings lab](docs/en/lab.png) |
+| **PC health** | **Look and colours** |
+| ![PC health](docs/en/health.png) | ![Look and colours](docs/en/look.png) |
+
+<sub>The numbers and games in the pictures are examples.</sub>
 
 ### What it does
 - **In-game overlay:** GPU/CPU temperature, load %, power (W), clocks, **FPS** with frame time and **1% low**, network up/down, **ping**, jitter and packet loss.
