@@ -3,7 +3,10 @@
 <p align="center"><img src="Assets/icon-256.png" width="96" alt="Vitrio icon"></p>
 
 <p align="center">
-<b>شوف جهازك وتحكّم فيه، لويندوز 10/11</b> — شاشة فوق اللعبة (حرارة، FPS، بنغ)، تشخيص لسبب اللاغ وهبوط الفريمات، تحكّم بالكرت والمراوح، وخلفيات متحركة. مجاني.<br>
+<b>شوف جهازك وتحكّم فيه، لويندوز 10/11</b> — شاشة فوق اللعبة (حرارة، FPS، بنغ)، تشخيص لسبب اللاغ وهبوط الفريمات، تحكّم بالكرت والمراوح، وخلفيات متحركة. مجاني.
+</p>
+
+<p align="center" dir="ltr">
 <b>See and control your gaming PC, on Windows 10/11</b> — in-game overlay (temps, FPS, ping), plain-language diagnosis of lag and FPS drops, graphics card and fan control, and live wallpapers. Free.
 </p>
 
