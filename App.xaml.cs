@@ -74,6 +74,8 @@ public partial class App : Application, IHudHost
     public Wallpapers Walls => _walls!;
     bool _wallKeys;
     public NetSnapshot Net => _docNet ?? _net?.Latest ?? new NetSnapshot();
+    /// <summary>The last ten minutes, for the little lines on the home page.</summary>
+    public Trend Trend { get; } = new();
     public GameBoost Boost => _boost!;
     public SessionTracker Sessions => _sessions!;
     public SettingsLab Lab => _lab;
@@ -764,6 +766,7 @@ public partial class App : Application, IHudHost
         var net = _net.Latest;
         var hw = _hw.Latest;
 
+        if (_ticks % 10 == 1) Trend.Add(hw, net);
         Step("boost");
         if (_boost!.Update(_gamePid, _netHistory) is string boostMsg && !_settings.AlertsOff) Flash(boostMsg, 5);
         Step("session");

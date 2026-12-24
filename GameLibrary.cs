@@ -16,12 +16,16 @@ public sealed class LibraryGame
     public string? Exe;
     public string? Launch;          // store URI (steam://…) or the exe
     public string? Cover;           // portrait art (Steam)
+    public string? Hero;            // wide art (Steam), or the picture the user chose
+    public DateTime? Installed;     // when its folder came; only once it's all there
     public string? Icon;            // exe/ico for the others
     public DateTime? LastPlayed;
     public long SizeBytes;
     public double Minutes;          // GameHUD's own play log
     public bool Missing;            // its drive/folder isn't there right now
     public string Key => Source + ":" + Id;
+    /// <summary>Installed and never played.</summary>
+    public bool New => Installed != null && LastPlayed == null && Minutes < 1;
 }
 
 /// <summary>
@@ -56,25 +60,49 @@ public static class GameLibrary
             list.Add(g);
         }
 
-        if (play != null)
+        foreach (var g in list)
         {
-            var mins = play.MinutesByGame();
-            foreach (var g in list)
+            if (s.GamePictures.TryGetValue(g.Key, out var own) && File.Exists(own)) { g.Hero = own; g.Cover ??= own; }
+            if (g.Source is "Steam" or "يدوي" || g.Missing) continue; // Steam says itself when it's done; one added by hand may be years old
+            g.Installed = Came(g.Dir);
+        }
+
+        if (play != null) Credit(list, play.MinutesByGame());
+        return list;
+    }
+
+    /// <summary>
+    /// Gives every game its play time. What was played goes to the game with that very name; only without one to the closest:
+    /// "Elden Ring" isn't time for "Elden Ring Nightreign".
+    /// </summary>
+    internal static void Credit(List<LibraryGame> list, Dictionary<string, (double Minutes, DateTime Last)> log)
+    {
+        var names = list.Select(g => (Game: g, Name: Norm(g.Name), Exe: g.Exe == null ? "" : Norm(Path.GetFileNameWithoutExtension(g.Exe)))).Where(g => g.Name.Length >= 3).ToList();
+        foreach (var (title, (minutes, last)) in log)
+        {
+            string t = Norm(title);
+            if (t.Length < 3) continue;
+            var mine = names.Where(g => g.Name == t || g.Exe == t).ToList();
+            if (mine.Count == 0 && names.Where(g => t.Contains(g.Name)).Select(g => g.Name).MaxBy(n => n.Length) is { } within) mine = names.Where(g => g.Name == within).ToList();
+            if (mine.Count == 0 && names.Where(g => g.Name.Contains(t)).Select(g => g.Name).MinBy(n => n.Length) is { } around) mine = names.Where(g => g.Name == around).ToList();
+            foreach (var (g, _, _) in mine)
             {
-                string n = Norm(g.Name);
-                if (n.Length < 3) continue;
-                foreach (var (title, m) in mins)
-                {
-                    string t = Norm(title);
-                    if (t.Length >= 3 && (t.Contains(n) || n.Contains(t) || (g.Exe != null && t == Norm(Path.GetFileNameWithoutExtension(g.Exe)))))
-                        g.Minutes += m.Minutes;
-                }
-                var last = mins.Where(kv => { string t = Norm(kv.Key); return t.Length >= 3 && (t.Contains(n) || n.Contains(t)); })
-                               .Select(kv => kv.Value.Last).DefaultIfEmpty(DateTime.MinValue).Max();
-                if (last > DateTime.MinValue && (g.LastPlayed == null || last > g.LastPlayed)) g.LastPlayed = last;
+                g.Minutes += minutes;
+                if (g.LastPlayed == null || last > g.LastPlayed) g.LastPlayed = last;
             }
         }
-        return list;
+    }
+
+    static DateTime? Came(string dir)
+    {
+        try { return Directory.Exists(dir) ? Directory.GetCreationTime(dir) : null; } catch (Exception) { return null; }
+    }
+
+    /// <summary>The game for the home page: the one that's running, else the one played or installed last.</summary>
+    public static LibraryGame? Current(IEnumerable<LibraryGame> games, ISet<string> running)
+    {
+        static DateTime At(LibraryGame g) => (g.LastPlayed ?? DateTime.MinValue) > (g.Installed ?? DateTime.MinValue) ? g.LastPlayed!.Value : g.Installed ?? DateTime.MinValue;
+        return games.Where(g => !g.Missing && (At(g) > DateTime.MinValue || running.Contains(g.Key))).OrderByDescending(g => running.Contains(g.Key)).ThenByDescending(At).FirstOrDefault();
     }
 
     static string Norm(string s) => Regex.Replace(s.ToLowerInvariant(), @"[^\p{L}\p{N}]", "");
@@ -161,9 +189,7 @@ public static class GameLibrary
         foreach (var p in Process.GetProcesses())
             using (p)
             {
-                string? path;
-                try { path = p.MainModule?.FileName; } catch { continue; }
-                if (path == null) continue;
+                if (Native.ExePath(p.Id) is not { } path) continue; // also of games with an anti-cheat
                 foreach (var d in dirs)
                     if (path.StartsWith(d.Dir, StringComparison.OrdinalIgnoreCase)) on.Add(d.Key);
             }
@@ -211,25 +237,27 @@ public static class GameLibrary
                 var g = new LibraryGame
                 {
                     Source = "Steam", Id = id, Name = name, Dir = Path.Combine(apps, "common", dir ?? name),
-                    Launch = "steam://rungameid/" + id, Cover = SteamArt(cache, id),
+                    Launch = "steam://rungameid/" + id, Cover = SteamArt(cache, id, "library_capsule.jpg", "library_600x900.jpg", "library_header.jpg", "header.jpg"), Hero = SteamArt(cache, id, "library_hero.jpg"),
                 };
                 if (long.TryParse(V("SizeOnDisk"), out long size)) g.SizeBytes = size;
                 if (long.TryParse(V("LastPlayed"), out long lp) && lp > 0) g.LastPlayed = DateTimeOffset.FromUnixTimeSeconds(lp).LocalDateTime;
                 g.Missing = !Directory.Exists(g.Dir);
+                if (!g.Missing && int.TryParse(V("StateFlags"), out int state) && (state & 4) != 0) g.Installed = Came(g.Dir); // 4: all of it is there
                 yield return g;
             }
         }
     }
 
-    static string? SteamArt(string cache, string id)
+    /// <summary>The first of these pictures that Steam keeps for a game. Steam fetches them itself, with the game.</summary>
+    static string? SteamArt(string cache, string id, params string[] names)
     {
-        foreach (var flat in new[] { $"{id}_library_600x900.jpg", $"{id}_header.jpg" })
-            if (File.Exists(Path.Combine(cache, flat))) return Path.Combine(cache, flat);
+        foreach (var name in names)
+            if (File.Exists(Path.Combine(cache, $"{id}_{name}"))) return Path.Combine(cache, $"{id}_{name}");
         string folder = Path.Combine(cache, id);
         if (!Directory.Exists(folder)) return null;
         try
         {
-            foreach (var want in new[] { "library_capsule.jpg", "library_600x900.jpg", "library_header.jpg", "header.jpg" })
+            foreach (var want in names)
             {
                 var f = Directory.GetFiles(folder, want, SearchOption.AllDirectories).FirstOrDefault();
                 if (f != null) return f;

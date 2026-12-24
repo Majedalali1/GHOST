@@ -32,6 +32,18 @@ public partial class App
                 using (var from = GetResourceStream(new Uri($"pack://application:,,,/Assets/scenes/{s.Id}.jpg")).Stream)
                 using (var to = File.Create(Path.Combine(walls, s.Id + ".jpg"))) from.CopyTo(to);
 
+            string behind = Path.Combine(walls, "big-skycity.jpg"), day = Path.Combine(walls, "big-peaks.jpg"), art = Path.Combine(walls, "big-moonblade.jpg");
+            foreach (var (scene, to) in new[] { ("skycity", behind), ("peaks", day), ("moonblade", art) })
+                if (!File.Exists(to))
+                    await Task.Run(() =>
+                    {
+                        using var card = new VideoGpu(Dx.Cards().First().Luid);
+                        using var frames = WallFiles.Open(Scenes.Prefix + scene, card, 1920, 1080, default);
+                        frames.Seek(Scenes.Find(scene)!.Seconds * .25);
+                        frames.Read(out _);
+                        WallFiles.Save(card, frames, 1920, 1080, to);
+                    });
+
             var now = DateTime.Now;
             _docHw = new HwSnapshot
             {
@@ -53,7 +65,13 @@ public partial class App
                     GpuTempAtLoad = 65 - k * .15 + rnd.NextDouble(), CpuTempAvg = 69 - k * .1 + rnd.NextDouble(), GpuBoundPct = 62, CpuBoundPct = 24, CappedPct = 10, VramPeakPct = 81, RamPeakPct = 60, RefreshHz = 180,
                 });
             _play = new PlayLog(played.OrderBy(s => s.Start).Select(s => new PlayLog.Entry { G = s.Game, S = s.Start, E = s.End })
+                .Concat(new[] { (2, 48), (3, 131), (5, 74), (6, 35) }.Select(d => new PlayLog.Entry { G = "Cyberpunk 2077", S = now.Date.AddHours(20).AddDays(-d.Item1), E = now.Date.AddHours(20).AddDays(-d.Item1).AddMinutes(d.Item2) }))
                 .Append(new PlayLog.Entry { G = "Cyberpunk 2077", S = now.AddMinutes(-83), E = now.AddMinutes(-4) }).ToList());
+            for (int i = 0; i < 60; i++)
+            {
+                double warm = 1 - Math.Pow(1 - i / 59.0, 1.6), wave = Math.Sin(i / 5.0) + .5 * Math.Sin(i / 2.1);
+                Trend.Add(46 + 18 * warm + wave, 57 + 14 * warm - wave, 37 + 9 * warm + wave * .5, i == 59 ? 38 : pings[i]);
+            }
             _batteries.Sample = new[] { new BatteryInfo("Wireless mouse", "mouse", 82, null, false, false, "Bluetooth"), new BatteryInfo("Xbox", "pad", 24, null, false, false, "Xbox") };
             _lab.History.Clear();
             _lab.History.Add(new LabResult { Game = "Battlefield 6", Label = Lang.Rtl ? "الظلال Ultra ← High" : "Shadows: Ultra → High", At = now.AddHours(-2), A = new() { AvgFps = 124, Low1 = 81, Stutters = 2 }, B = new() { AvgFps = 142, Low1 = 96, Stutters = 1 } });
@@ -86,7 +104,7 @@ public partial class App
             _overlay.Hide();
             _settings.Layout = "Vertical"; _settings.Details = true;
 
-            ControlPanel.Sample = (new() { new LibraryGame { Source = "Steam", Id = "1", Name = "Cyberpunk 2077", LastPlayed = now.AddMinutes(-4), Minutes = 3720 } },
+            ControlPanel.Sample = (new() { new LibraryGame { Source = "Steam", Id = "1", Name = Lang.Rtl ? "لعبتك" : "Your game", LastPlayed = now.AddMinutes(-4), Minutes = 3720, Hero = art } },
                 new() { new("Samsung SSD 990 PRO 2TB", 97, 41, 18.4), new("WD Blue SN580 1TB", 92, 38, 26.1) });
             using var gpu = new VideoGpu(Dx.Cards().First().Luid);
             foreach (bool dark in new[] { true, false })
@@ -94,14 +112,13 @@ public partial class App
                 string look = dark ? "dark" : "light";
                 _settings.Theme = look;
                 ApplyTheme();
-                ControlPanel.TestPicture = Path.Combine(walls, (dark ? "aurora" : "peaks") + ".jpg");
+                ControlPanel.TestPicture = dark ? behind : day;
                 var p = _panel = new ControlPanel(this) { Left = 140, Top = 70, Width = 1100, Height = 760, ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual };
                 p.SourceInitialized += (_, _) => Native.SetWindowPos(new System.Windows.Interop.WindowInteropHelper(p).Handle, 1 /* behind everything */, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
                 p.Show();
                 for (int i = 0; i < 180 && p.GlassPieces < 2; i++) await Task.Delay(50);
                 foreach (var page in new[] { "home", "wall", "look", "lab", "health", "sessions" })
                 {
-                    p.Height = page == "home" ? 640 : 760; // no empty half
                     p.ShowPage(page);
                     await Task.Delay(700);
                     var shot = await WindowShot(gpu, p);

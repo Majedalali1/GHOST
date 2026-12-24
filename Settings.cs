@@ -71,6 +71,8 @@ public sealed class Settings
     /// <summary>Games the user hid from the library (source:id).</summary>
     public List<string> LibraryHidden { get; set; } = new();
     public string LibrarySort { get; set; } = "recent";
+    /// <summary>Pictures the user chose for a game (library key → file), instead of the store's.</summary>
+    public Dictionary<string, string> GamePictures { get; set; } = new();
 
     // 2.0
     /// <summary>dark, light, or auto (follow Windows).</summary>
@@ -214,6 +216,7 @@ public sealed class Settings
         }
         s.LibraryExtra ??= new();
         s.LibraryHidden ??= new();
+        s.GamePictures ??= new();
         s.SaveAutoOff ??= new();
         s.SaveFolders ??= new();
         s.AiWikis ??= new();

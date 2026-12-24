@@ -45,6 +45,15 @@
 - **الشكل:** طولي أو عرضي، ألوان قابلة للتعديل وثيمات جاهزة (نيون، أحمر غيمنغ، ماتريكس، ذهبي…).
 - بيكتشف اللعبة لحاله وبيطلع وقت تلعب بس (أو دايماً، أو مطفي).
 
+#### الجديد بنسخة 3.1
+- **لعبتك بأول صفحة**: صورة اللعبة الحقيقية جنب اسمها، مع زر «العب». الصورة بتيجي من Steam اللي عندك.
+- **لعبة جديدة؟** أول ما يخلص تنزيلها بتطلع صورتها لحالها. وإذا اللعبة من متجر تاني وما إلها صورة، بتحط إنت وحدة بكبسة.
+- **زجاج أصفى**: خلفية سطح مكتبك صارت تبين أوضح من ورا البرنامج، والكتابة بتضل تنقرا على أي خلفية.
+- **الوضع الليلي أهدى**: خف اللون الأخضر، والحواف بتضوي بس وين الماوس.
+- **الرئيسية مرتبة أكتر**: كل رقم جنب اسمه ومعه خط لآخر 10 دقايق، ورسمة للعبك بآخر 7 أيام، والتنبيهات بتطلع بس إذا في شي بدو انتباهك.
+- تصليح: وقت اللعب صار ينحسب للعبة الصح بس (وقت ELDEN RING كان ينحسب كمان على NIGHTREIGN).
+- تصليح: البرنامج صار يعرف إن اللعبة شغالة حتى لو عليها حماية من الغش.
+
 #### الجديد بنسخة 3.0
 - **اسم وشعار جداد**: GameHUD صار اسمه Vitrio. إعداداتك وسجلك وخلفياتك ومحادثاتك بيضلّوا متل ما هن، وما بدك تعمل شي.
 - **واجهة زجاجية**: خلفية سطح مكتبك بتبين من ورا البرنامج، والحواف بتكسر الضو متل الزجاج. بتخف أو بتطفي من الإعدادات، وما بتشتغل إلا والنافذة مفتوحة.
@@ -157,6 +166,15 @@
 - **RAM/VRAM app manager:** see which apps use memory and close them right from the panel.
 - **Looks:** vertical or horizontal layout, custom colors and presets.
 - Auto-detects games and shows only while you play (or always, or off).
+
+#### New in 3.1
+- **Your game on the first page**: its real picture next to its name, with a Play button. The picture comes from the Steam on your own PC.
+- **A new game?** Its picture shows up by itself as soon as the download is done. If a game from another store has none, add one with a click.
+- **Clearer glass**: your desktop wallpaper shows through much better, and the text stays readable on any wallpaper.
+- **A calmer dark look**: less green, and the edges only light up under the mouse.
+- **A tidier home page**: every number next to its name with a line for the last 10 minutes, a chart of your last 7 days, and alerts only when something needs you.
+- Fixed: play time now goes to the right game only (time in ELDEN RING was also counted for NIGHTREIGN).
+- Fixed: the program now sees that a game is running even if it has an anti-cheat.
 
 #### New in 3.0
 - **New name and icon**: GameHUD is now called Vitrio. Your settings, history, wallpapers and chats stay as they are, and there's nothing you need to do.

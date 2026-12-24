@@ -93,6 +93,13 @@ public sealed class PlayLog
         _cache = null;
     }
 
+    /// <summary>Minutes played on one day.</summary>
+    public double On(DateTime day)
+    {
+        var next = day.AddDays(1);
+        lock (_lock) return _entries.Sum(e => Math.Max(0, ((e.E < next ? e.E : next) - (e.S > day ? e.S : day)).TotalMinutes));
+    }
+
     public Summary Summarize()
     {
         lock (_lock)

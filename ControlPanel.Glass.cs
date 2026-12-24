@@ -38,15 +38,16 @@ public partial class ControlPanel
         // The faint text is a little stronger on glass: the more it stands out, the clearer the glass may be.
         r["Dim"] = B(GlassDim, 1);
         r["Card"] = Brushes.Transparent; r["CardRim"] = Brushes.Transparent; r["NavBar"] = Brushes.Transparent;
-        r["Card2"] = dark ? B(white, .10) : B(white, .52);
-        r["Hover"] = dark ? B(white, .19) : B(text, .13);
+        r["Card2"] = dark ? B(white, .075) : B(white, .52);
+        r["Hover"] = dark ? B(white, .15) : B(text, .13);
         r["Stroke"] = dark ? B(white, .15) : B(text, .16);
         r["Edge"] = dark ? B(white, .38) : B(text, .42);
         r["PickFill"] = dark ? G(new(0, 1), (white, .24, 0), (white, .11, 1)) : G(new(0, 1), (white, .85, 0), (white, .55, 1));
-        r["BtnRim"] = dark ? G(new(1, 1), (white, .62, 0), (white, .10, .45), (white, .30, 1)) : G(new(1, 1), (white, 1, 0), (text, .10, .5), (white, .8, 1));
+        r["BtnRim"] = dark ? G(new(1, 1), (white, .26, 0), (white, .08, .45), (white, .15, 1)) : G(new(1, 1), (white, 1, 0), (text, .10, .5), (white, .8, 1));
+        r["Bar"] = dark ? B(white, .23) : B(text, .20);
         // The liquid of the icon. It keeps the colour the text on it was picked for.
         r["MainFill"] = G(new(0, 1), (App.Mix(a2, a1, dark ? .8 : .25), 1, 0), (a2, 1, .55), (App.Mix(a2, a3, dark ? .35 : .5), 1, 1));
-        r["RoundCard"] = new CornerRadius(20); r["RoundBtn"] = new CornerRadius(15); r["RoundGroup"] = new CornerRadius(15); r["RoundSeg"] = new CornerRadius(14);
+        r["RoundCard"] = new CornerRadius(CardRound); r["RoundBtn"] = new CornerRadius(15); r["RoundGroup"] = new CornerRadius(15); r["RoundSeg"] = new CornerRadius(14);
 
         SideBar.Background = Brushes.Transparent;
         SideBar.BorderThickness = new(0);
@@ -61,7 +62,8 @@ public partial class ControlPanel
         MouseLeave += (_, _) => { SideGlass.Light(null); PageGlass.Light(null); };
     }
 
-    static Color GlassDim => App.Mix(App.Shade("Dim"), App.Shade("Text"), .3);
+    const double CardRound = 22;
+    internal static Color GlassDim => App.Mix(App.Shade("Dim"), App.Shade("Text"), App.IsDark ? .4 : .3);
 
     void GlassLight(MouseEventArgs e)
     {
@@ -91,24 +93,9 @@ public partial class ControlPanel
 
     Color CaptionColor() => _pic is { Bands.Length: 16 } p ? App.Mix(p.Bands[Band()], App.Shade("Bg"), _backBy) : App.Shade("Bg");
 
-    /// <summary>
-    /// How strongly the glass has to be tinted so that the faint text still reads on the brightest (or, on the light look,
-    /// the darkest) part of the picture. The user's own wish counts as long as that holds.
-    /// </summary>
-    static double TintBy(Color tint, double wish, GlassPicture p)
-    {
-        var text = GlassDim;
-        double dim = GlassPicture.Lum(text.R, text.G, text.B), worst = App.IsDark ? p.High : p.Low;
-        // Mixed as the screen mixes: on the coded values, not on light.
-        double v = worst <= 0.0031308 ? worst * 12.92 : 1.055 * Math.Pow(worst, 1 / 2.4) - 0.055;
-        for (double a = wish; a < .92; a += .02)
-        {
-            double M(byte t) => (v * (1 - a) + t / 255.0 * a) * 255;
-            double bg = GlassPicture.Lum(M(tint.R), M(tint.G), M(tint.B));
-            if ((Math.Max(dim, bg) + .05) / (Math.Min(dim, bg) + .05) >= (App.IsDark ? 5.4 : 4.8)) return a;
-        }
-        return .92;
-    }
+    /// <summary>The slider: up to its usual place the tint goes away, beyond it the pane gets sharper too.</summary>
+    const double Usual = .6;
+    double PaneSharp => GlassPicture.Sharp + Math.Max(0, S.GlassClear - Usual) * .8;
 
     async Task LoadGlass()
     {
@@ -120,12 +107,13 @@ public partial class ControlPanel
             string? file = TestPicture ?? await _host.Walls.Still() ?? GlassPicture.WindowsWallpaper();
             if (file == "") file = null;
             GlassFrom = file;
-            string key = file == null ? $"{App.Hex("Bg")}{App.Hex("Accent")}{App.Hex("Accent3")}|{aspect:0.000}" : $"{file}|{File.GetLastWriteTimeUtc(file).Ticks}|{App.Hex("Accent")}{App.IsDark}|{aspect:0.000}";
-            var hue = App.Mix(Colors.White, App.Shade("Accent"), App.IsDark ? .24 : .09); // so that it belongs to the theme
+            bool dark = App.IsDark;
+            double sharp = PaneSharp;
+            string key = (file == null ? $"{App.Hex("Bg")}{App.Hex("Accent")}{App.Hex("Accent3")}" : $"{file}|{File.GetLastWriteTimeUtc(file).Ticks}") + $"|{dark}|{aspect:0.000}|{sharp:0.00}";
             if (_last is not { } l || l.Key != key || !l.Pic.TryGetTarget(out var pic))
             {
-                pic = file == null ? null : await Task.Run(() => GlassPicture.FromFile(file, aspect, hue));
-                pic ??= GlassPicture.Painted(App.Shade("Bg"), App.Shade("Accent"), App.Shade("Accent3"), aspect);
+                pic = file == null ? null : await Task.Run(() => GlassPicture.FromFile(file, aspect, dark, sharp));
+                pic ??= GlassPicture.Painted(App.Shade("Bg"), App.Shade("Accent"), App.Shade("Accent3"), aspect, dark, sharp);
                 _last = (key, new(pic));
             }
             if (!IsLoaded) return;
@@ -139,17 +127,20 @@ public partial class ControlPanel
     {
         if (_pic is not { } p) return;
         bool dark = App.IsDark;
-        double wish = .78 - .5 * S.GlassClear;
+        double less = Math.Max(0, Usual - S.GlassClear) * 1.1; // how much more tint than usual the user wants
         Color bg = App.Shade("Bg"), card = App.Shade("Card"), side = App.Shade("Side");
-        _backBy = TintBy(bg, wish, p);
+        var (low, high) = p.Range(new Rect(0, 0, 1, 1));
+        _backBy = Glass.TintFor(bg, GlassDim, dark ? high : low, less, 4.6);
+        // Clear glass: hardly any tint, an edge that bends what's behind it, and light only where the mouse is.
         var looks = new Dictionary<string, GlassLook>
         {
-            ["card"] = new(20, 17, 28, card, TintBy(card, wish, p), dark ? .42 : .55, dark ? .50 : .9, .12, dark ? .35 : .20, 1.15),
-            ["nav"] = new(24, 24, 42, side, TintBy(side, wish, p), dark ? .55 : .5, dark ? .62 : .9, .16, dark ? .5 : .28, 1.15),
+            ["card"] = dark ? new(CardRound, 22, 46, bg, .02 + less, .90, .62, .05, .34, 1.2, 3.4) : new(CardRound, 20, 40, card, .10 + less, .84, .90, .10, .20, 1.2, .9),
+            ["nav"] = dark ? new(26, 26, 54, bg, .04 + less, .88, .62, .05, .40, 1.2, 3.4) : new(26, 26, 50, side, .12 + less, .80, .90, .12, .28, 1.2, .9),
         };
+        double need = dark ? 5 : 4.8;
         BackGlass.Use(p, bg, _backBy);
-        SideGlass.Use(p, looks);
-        PageGlass.Use(p, looks);
+        SideGlass.Use(p, looks, GlassDim, need);
+        PageGlass.Use(p, looks, GlassDim, need);
         _band = Band();
         PaintCaption();
     }
@@ -171,8 +162,8 @@ public partial class ControlPanel
         row.Children.Add(name);
         var clear = new Slider { Minimum = 0, Maximum = 1, Value = S.GlassClear, Width = 240 };
         clear.ValueChanged += (_, e) => { S.GlassClear = e.NewValue; UseGlass(); };
-        clear.PreviewMouseUp += (_, _) => S.Save();
-        clear.LostKeyboardFocus += (_, _) => S.Save();
+        clear.PreviewMouseUp += (_, _) => { S.Save(); _ = LoadGlass(); };
+        clear.LostKeyboardFocus += (_, _) => { S.Save(); _ = LoadGlass(); };
         row.Children.Add(clear);
         GlassBody.Children.Add(row);
         GlassBody.Children.Add(Dim(Tr("إذا خلفيتك فاتحة، البرنامج بيغمّق الزجاج لحاله لتضل الكتابة واضحة.")));

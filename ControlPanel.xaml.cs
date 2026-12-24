@@ -31,6 +31,7 @@ public interface IHudHost
     void SetPhoneRemote(bool on);
     void NewPhoneLink();
     PlayLog Play { get; }
+    Trend Trend { get; }
     string? PauseDownload(string store);
     void ResumeDownload(string store);
     string SetShutdownWhenDone(bool on);
@@ -146,6 +147,8 @@ public partial class ControlPanel : Window
         _widgetTimer.Start();
         _appsTimer.Start();
         Loaded += (_, _) => RefreshApps();
+        // Back from a game or a download: which one's running, and is there a new one?
+        Activated += (_, _) => { if (PageHome.Visibility == Visibility.Visible && _games != null && (DateTime.UtcNow - _scannedAt).TotalSeconds > 20) ScanGames(); };
         Closed += (_, _) => { _appsTimer.Stop(); _widgetTimer.Stop(); LiveDrop(); };
         Loaded += (_, _) => _ = LoadGlass();
     }

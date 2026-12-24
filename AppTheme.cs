@@ -33,9 +33,9 @@ public partial class App
     /// <summary>The app's own colours, taken from its icon: the liquid for what's on, the dark tile for what lies behind.</summary>
     static readonly Dictionary<string, (string Dark, string Light)> Palette = new()
     {
-        ["Bg"] = ("#071516", "#E9F3F1"), ["Side"] = ("#0B1D1F", "#DEECEA"), ["Card"] = ("#0F2527", "#FFFFFF"),
-        ["Card2"] = ("#173133", "#E6F1EF"), ["Hover"] = ("#1F4042", "#D5E7E4"), ["Stroke"] = ("#1E3A3C", "#C9DEDA"),
-        ["Text"] = ("#EEF8F5", "#0B2322"), ["Dim"] = ("#9AB5B1", "#45605D"), ["Accent"] = ("#4FDDBB", "#0E7C69"),
+        ["Bg"] = ("#070F12", "#E9F3F1"), ["Side"] = ("#0A1418", "#DEECEA"), ["Card"] = ("#0F1B1F", "#FFFFFF"),
+        ["Card2"] = ("#18272B", "#E6F1EF"), ["Hover"] = ("#213439", "#D5E7E4"), ["Stroke"] = ("#1E2F33", "#C9DEDA"),
+        ["Text"] = ("#EEF8F5", "#0B2322"), ["Dim"] = ("#A3B6B5", "#45605D"), ["Accent"] = ("#4FDDBB", "#0E7C69"),
         ["Accent2"] = ("#7CF5D6", "#14A88C"), ["Danger"] = ("#FF5C7A", "#D61F45"), ["Warn"] = ("#FFC65C", "#9A5B00"),
     };
 
@@ -120,6 +120,7 @@ public partial class App
         theme["AccentGrad"] = grad;
         // What the glass look replaces with something see-through, in the panel only.
         theme["Solid"] = theme["Card"]; theme["CardRim"] = theme["Stroke"]; theme["BtnRim"] = Brushes.Transparent;
+        theme["Bar"] = theme["Hover"];
         theme["MainFill"] = theme["Accent"]; theme["PickFill"] = theme["Hover"]; theme["NavBar"] = grad;
     }
 

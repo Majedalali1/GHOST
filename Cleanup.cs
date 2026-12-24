@@ -152,7 +152,7 @@ public static class Cleanup
                 foreach (var name in svc.GetSubKeyNames())
                     try { using var s = svc.OpenSubKey(name); if (s?.GetValue("ImagePath") is string ip) known.Add(ip.ToLowerInvariant()); } catch { }
         foreach (var p in Process.GetProcesses())
-            using (p) try { if (p.MainModule?.FileName is { } f) known.Add(f.ToLowerInvariant()); } catch { }
+            using (p) if (Native.ExePath(p.Id) is { } f) known.Add(f.ToLowerInvariant());
 
         var result = new List<(string, long)>();
         foreach (var root in new[] { Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), ProgramData })

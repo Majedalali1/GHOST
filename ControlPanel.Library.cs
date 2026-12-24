@@ -52,9 +52,19 @@ public partial class ControlPanel
         LibraryPage.Children.Add(_libGrid);
 
         if (_games != null && !rescan) { FillLibrary(); return; }
-        if (_scanning) return;
-        _scanning = true;
         _libStatus.Text = Tr("عم دوّر على الألعاب…");
+        ScanGames();
+    }
+
+    DateTime _scannedAt;
+    bool _scanAgain;
+
+    /// <summary>Looks for the games again, and shows them on whichever page is open.</summary>
+    void ScanGames()
+    {
+        if (_scanning) { _scanAgain = true; return; }
+        _scanning = true;
+        _scanAgain = false;
         var play = _host.Play;
         Task.Run(() =>
         {
@@ -64,9 +74,12 @@ public partial class ControlPanel
         }).ContinueWith(t => Dispatcher.Invoke(() =>
         {
             _scanning = false;
+            _scannedAt = DateTime.UtcNow;
             if (t.IsCompletedSuccessfully) { _games = t.Result.g; _runningGames = t.Result.on; }
             else _games ??= new();
             FillLibrary();
+            FillHomeGame();
+            if (_scanAgain) ScanGames();
         }));
     }
 
@@ -134,8 +147,10 @@ public partial class ControlPanel
         art.Children.Add(hover);
 
         var info = new StackPanel { Margin = new Thickness(2, 8, 2, 0), Width = W };
-        info.Children.Add(new TextBlock { Text = g.Name, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = g.Name });
-        string meta = Tr(g.Source);
+        // In its own direction, so that a long name loses its end and not its beginning.
+        var way = UiExt.DirectionOf(g.Name);
+        info.Children.Add(new TextBlock { Text = g.Name, FontWeight = FontWeights.SemiBold, FlowDirection = way, TextAlignment = way == Dir ? TextAlignment.Left : TextAlignment.Right, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = g.Name });
+        string meta = Tr(g.Source) + (Lang.Rtl ? "\u200F" : "");
         if (g.Minutes >= 1) meta += " · " + (g.Minutes >= 60 ? Tf($"{g.Minutes / 60:0.#} ساعة") : Tf($"{g.Minutes:0} د"));
         else if (g.LastPlayed != null) meta += " · " + Ago(g.LastPlayed.Value);
         info.Children.Add(new TextBlock { Text = meta, Style = (Style)FindResource("DimText"), FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis });
@@ -151,10 +166,32 @@ public partial class ControlPanel
         void Item(string text, Action a) { var mi = new MenuItem { Header = text }; mi.Click += (_, _) => a(); menu.Items.Add(mi); }
         Item(Tr("شغّل"), () => PlayGame(g));
         Item(Tr("افتح المجلد"), () => GameLibrary.OpenFolder(g));
+        PictureItems(menu, g);
         if (g.Source == "يدوي") Item(Tr("شيلها من المكتبة"), () => { S.LibraryExtra.Remove(g.Id); S.Save(); BuildLibrary(true); });
         else Item(Tr("خبّيها من المكتبة"), () => { S.LibraryHidden.Add(g.Key); S.Save(); BuildLibrary(true); });
         card.ContextMenu = menu;
         return card;
+    }
+
+    /// <summary>Another picture for a game, and back to the store's.</summary>
+    void PictureItems(ContextMenu menu, LibraryGame g)
+    {
+        var pick = new MenuItem { Header = Tr("غيّر صورتها…") };
+        pick.Click += (_, _) => PickPicture(g);
+        menu.Items.Add(pick);
+        if (!S.GamePictures.ContainsKey(g.Key)) return;
+        var back = new MenuItem { Header = Tr("رجّع صورتها الأصلية") };
+        back.Click += (_, _) => { S.GamePictures.Remove(g.Key); S.Save(); ScanGames(); };
+        menu.Items.Add(back);
+    }
+
+    void PickPicture(LibraryGame g)
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog { Filter = Tr("صورة") + "|*.jpg;*.jpeg;*.png;*.bmp;*.webp", Title = Tf($"اختار صورة لـ «{g.Name}»") };
+        if (dlg.ShowDialog(this) != true) return;
+        S.GamePictures[g.Key] = dlg.FileName;
+        S.Save();
+        ScanGames();
     }
 
     void PlayGame(LibraryGame g)
@@ -187,7 +224,8 @@ public partial class ControlPanel
     ImageSource? LoadArt(string? file, int width)
     {
         if (file == null) return null;
-        if (_libArt.TryGetValue(file, out var cached)) return cached;
+        string key = width + "|" + file;
+        if (_libArt.TryGetValue(key, out var cached)) return cached;
         ImageSource? img = null;
         try
         {
@@ -201,7 +239,8 @@ public partial class ControlPanel
             img = b;
         }
         catch { }
-        return _libArt[file] = img;
+        if (img != null) _libArt[key] = img; // Steam may still be fetching it: another try next time
+        return img;
     }
 
     ImageSource? LoadIcon(string? exe)
