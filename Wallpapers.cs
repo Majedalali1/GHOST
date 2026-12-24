@@ -187,6 +187,8 @@ public sealed class Wallpapers : IDisposable
     /// <summary>What it's doing, in words ("" = playing), and the numbers per screen.</summary>
     public string Why => _why;
     public IReadOnlyList<WallState> State => _state;
+    /// <summary>As if it were playing, for the pictures of the README.</summary>
+    public void Pretend(List<WallState> state) => _state = state;
     /// <summary>The process that draws them (0 = there's none now).</summary>
     public int Pid => _show is { Alive: true } p ? p.Pid : 0;
 

@@ -211,7 +211,7 @@ public partial class ControlPanel
         else if (Wl.Items.Count == 0) (_wallNow.Text, _wallNumbers!.Text) = (Tr("ما في خلفيات بعد"), Tr("استورد فيديو أو صورة من تحت."));
         else
         {
-            string why = Walls.Why, name = WallNow?.Name ?? "";
+            string why = Walls.Why, name = Scenes.Shown(WallNow?.Name ?? "");
             bool playing = state.Any(s => !s.Paused && s.Error == null);
             _wallNow.Text = playing ? Tr("شغّالة: ") + name : state.FirstOrDefault(s => s.Error != null) is { } bad ? Tr("ما اشتغلت: ") + bad.Error : why != "" ? Tr("موقفة: ") + why : Tr("عم تشتغل…");
             _wallNumbers!.Text = playing

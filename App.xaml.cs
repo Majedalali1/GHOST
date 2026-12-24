@@ -62,7 +62,7 @@ public partial class App : Application, IHudHost
     // ---------- IHudHost ----------
 
     public Settings Settings => _settings;
-    public HwSnapshot Hw => _hw?.Latest ?? new HwSnapshot();
+    public HwSnapshot Hw => _docHw ?? _hw?.Latest ?? new HwSnapshot();
     public bool PawnIoInstalled => _hw?.PawnIoInstalled ?? true;
     public IReadOnlyList<BoardFan> BoardFans => _hw?.BoardFans ?? Array.Empty<BoardFan>();
     public string? BoardFanError => _hw?.FanError;
@@ -73,7 +73,7 @@ public partial class App : Application, IHudHost
     Wallpapers? _walls;
     public Wallpapers Walls => _walls!;
     bool _wallKeys;
-    public NetSnapshot Net => _net?.Latest ?? new NetSnapshot();
+    public NetSnapshot Net => _docNet ?? _net?.Latest ?? new NetSnapshot();
     public GameBoost Boost => _boost!;
     public SessionTracker Sessions => _sessions!;
     public SettingsLab Lab => _lab;
@@ -257,7 +257,7 @@ public partial class App : Application, IHudHost
         if (wp >= 0 && wp + 1 < e.Args.Length && int.TryParse(e.Args[wp + 1], out int oldPid))
             try { using var old = Process.GetProcessById(oldPid); old.WaitForExit(15000); } catch { }
 
-        string[] testModes = { "--shots", "--nettest", "--boosttest", "--dualtest", "--phonetest", "--updatetest", "--dltest", "--remotetest", "--ctltest", "--battest", "--welcometest", "--widgetshots", "--panelshots", "--stresstest", "--scantest", "--aitest", "--chattest", "--themetest", "--backuptest", "--wallbench", "--walltest", "--walllive", "--walljobs", "--wallmake", "--greettest", "--greetlive", "--filmtest", "--wallfilm", "--glasstest" };
+        string[] testModes = { "--shots", "--nettest", "--boosttest", "--dualtest", "--phonetest", "--updatetest", "--dltest", "--remotetest", "--ctltest", "--battest", "--welcometest", "--widgetshots", "--panelshots", "--stresstest", "--scantest", "--aitest", "--chattest", "--themetest", "--backuptest", "--wallbench", "--walltest", "--walllive", "--walljobs", "--wallmake", "--greettest", "--greetlive", "--filmtest", "--wallfilm", "--glasstest", "--docshots" };
         string? testMode = e.Args.FirstOrDefault(testModes.Contains);
         bool testRun = testMode != null;
         _testRun = testRun;
@@ -279,7 +279,7 @@ public partial class App : Application, IHudHost
             try { File.Delete(Path.Combine(AppContext.BaseDirectory, leftover)); } catch { }
 
         if (!testRun) RestoreNote = Backup.ApplyPending(Settings.Dir); // before anything reads those files
-        _settings = Settings.Load();
+        _settings = testMode == "--docshots" ? DocSettings() : Settings.Load();
         ApplyTheme();
         if (!testRun)
         {
@@ -504,6 +504,8 @@ public partial class App : Application, IHudHost
         if (gt >= 0 && gt + 1 < e.Args.Length) { _timer.Stop(); Settings.NoSave = true; _ = GreetTest(e.Args[gt + 1], e.Args[gt] == "--greetlive"); return; }
         int gl = Array.IndexOf(e.Args, "--glasstest");
         if (gl >= 0 && gl + 1 < e.Args.Length) { _timer.Stop(); Settings.NoSave = true; _ = GlassTest(e.Args[gl + 1], (e.Args.ElementAtOrDefault(gl + 2) ?? "home").Split(',')); return; }
+        int ds = Array.IndexOf(e.Args, "--docshots");
+        if (ds >= 0 && ds + 1 < e.Args.Length) { _timer.Stop(); _ = DocShots(e.Args[ds + 1]); return; }
         int ft = Array.IndexOf(e.Args, "--filmtest");
         if (ft >= 0 && ft + 1 < e.Args.Length) { _timer.Stop(); Settings.NoSave = true; _ = FilmTest(e.Args[ft + 1], e.Args.Skip(ft + 2).ToArray()); return; }
         int wf = Array.IndexOf(e.Args, "--wallfilm");

@@ -11,7 +11,7 @@ public partial class ControlPanel
     readonly List<TextBlock> _homeTiles = new();
     TextBlock? _homeGpuLine, _homeGpuResult;
     StackPanel? _homeAlerts;
-    int _homeJunk = -1;
+    int _homeJunk = Sample == null ? -1 : 0;
 
     void BuildHome()
     {

@@ -861,7 +861,7 @@ public partial class ControlPanel : Window
     // ---------- Health ----------
 
     bool _disksLoading;
-    List<Insights.Disk>? _disks;
+    List<Insights.Disk>? _disks = Sample?.Disks;
 
     void BuildHealth()
     {
@@ -934,7 +934,7 @@ public partial class ControlPanel : Window
             return CardOf(sp, new Thickness(0, 0, 0, 12));
         }
         var head = new DockPanel();
-        var chart = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom, FlowDirection = FlowDirection.LeftToRight, Height = 44 };
+        var chart = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom, FlowDirection = FlowDirection.LeftToRight, Height = 44, Margin = new Thickness(14, 0, 0, 0) };
         double max = weeks.Where(w => w != null).Select(w => w!.Value).DefaultIfEmpty(1).Max();
         double min = weeks.Where(w => w != null).Select(w => w!.Value).DefaultIfEmpty(0).Min() - 5;
         foreach (var w in weeks)
@@ -948,7 +948,7 @@ public partial class ControlPanel : Window
         DockPanel.SetDock(chart, Dock.Right);
         head.Children.Add(chart);
         var nums = new StackPanel();
-        nums.Children.Add(new TextBlock { Text = $"{t.Recent:0}°C", FontSize = 26, FontWeight = FontWeights.SemiBold, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Right });
+        nums.Children.Add(new TextBlock { Text = $"{t.Recent:0}°C", FontSize = 26, FontWeight = FontWeights.SemiBold, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = NumSide });
         nums.Children.Add(Dim(Tr("متوسط آخر أسبوعين")));
         head.Children.Add(nums);
         sp.Children.Add(head);

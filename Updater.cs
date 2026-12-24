@@ -23,7 +23,7 @@ public sealed record ReleaseInfo(Version Version, string Tag, string Notes, stri
 /// </summary>
 public static class Updater
 {
-    public const string Repo = "Majedalali1/GHOST";
+    public const string Repo = "Majedalali1/Vitrio";
     public static Version Current => Assembly.GetEntryAssembly()?.GetName().Version ?? new Version(0, 0);
 
     static HttpClient NewClient()

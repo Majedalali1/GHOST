@@ -31,6 +31,9 @@ public sealed class PlayLog
 
     public DateTime Since { get; }
 
+    /// <summary>Made-up playtime, for the pictures of the README. Reads and writes nothing.</summary>
+    public PlayLog(List<Entry> sample) { _entries = sample; Since = sample.Min(e => e.S); }
+
     public PlayLog(Settings s, List<SessionStats> history)
     {
         _entries = Load();

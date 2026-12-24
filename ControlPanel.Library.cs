@@ -10,7 +10,7 @@ namespace GameHUD;
 /// <summary>The game library page: every installed game from every store, as cover cards; click to play.</summary>
 public partial class ControlPanel
 {
-    List<LibraryGame>? _games;
+    List<LibraryGame>? _games = Sample?.Games;
     HashSet<string> _runningGames = new();
     bool _scanning;
     TextBox? _libSearch;

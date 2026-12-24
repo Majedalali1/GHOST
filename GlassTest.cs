@@ -43,10 +43,10 @@ public partial class App
                 {
                     p.ShowPage(page);
                     await Task.Delay(900);
-                    var shot = await Shot(gpu, p);
+                    var shot = await WindowShot(gpu, p);
                     double sheet = shot == null ? 1 : OneColour(shot);
                     Is($"{look}: {page}", sheet < .5, shot == null ? "no picture" : $"{shot.PixelWidth}x{shot.PixelHeight}{(sheet < .5 ? "" : ", empty. Is the screen asleep?")}");
-                    if (shot != null) Save(shot, Path.Combine(dir, $"{page}-{look}.png"));
+                    if (shot != null) SaveShot(shot, Path.Combine(dir, $"{page}-{look}.png"));
                 }
                 if (dark) await Costs(gpu, p, "with glass");
                 p.Close();
@@ -57,7 +57,7 @@ public partial class App
             var flat = await Open();
             await Task.Delay(1200);
             Is("switched off: no glass", flat.GlassPieces == 0);
-            if (await Shot(gpu, flat) is { } f) Save(f, Path.Combine(dir, "flat.png"));
+            if (await WindowShot(gpu, flat) is { } f) SaveShot(f, Path.Combine(dir, "flat.png"));
             await Idle(gpu, flat, "without glass"); // dragging it draws nothing at all: Windows moves the finished picture
             flat.Close();
             _panel = null;
@@ -116,44 +116,46 @@ public partial class App
             double s = sw.Elapsed.TotalSeconds;
             Is($"left alone, {how}: hardly draws", frames / s < 6, $"{frames / s:0.0} pictures a second, {(me.TotalProcessorTime - cpu).TotalSeconds / s * 100:0.0}% of one core, {me.PrivateMemorySize64 >> 20} MB");
         }
+    }
 
-        static async Task<BitmapSource?> Shot(VideoGpu gpu, ControlPanel p)
-        {
-            using var tap = new WindowTap(gpu, new WindowInteropHelper(p).Handle);
-            nint now = Dx.Texture(gpu.Device, tap.W, tap.H, 87, 0x28), read = Dx.Texture(gpu.Device, tap.W, tap.H, 87, 0, 3, 0x20000);
-            try
-            {
-                bool any = false;
-                for (int i = 0; i < 40 && !(any && i > 12); i++) { await Task.Delay(25); while (tap.Next(now, out _)) any = true; }
-                return any ? Read(gpu, now, read, tap.W, tap.H) : null;
-            }
-            finally { Dx.Release(ref now); Dx.Release(ref read); }
-        }
+    // ---------- one window, as the graphics card drew it ----------
 
-        static unsafe BitmapSource Read(VideoGpu gpu, nint now, nint read, int w, int h)
+    static async Task<BitmapSource?> WindowShot(VideoGpu gpu, ControlPanel p)
+    {
+        using var tap = new WindowTap(gpu, new WindowInteropHelper(p).Handle);
+        nint now = Dx.Texture(gpu.Device, tap.W, tap.H, 87, 0x28), read = Dx.Texture(gpu.Device, tap.W, tap.H, 87, 0, 3, 0x20000);
+        try
         {
-            Dx.Copy(gpu.Context, read, now);
-            var m = Dx.Map(gpu.Context, read, 1);
-            var b = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgr32, null, (nint)m.Data, (int)(m.Row * h), (int)m.Row);
-            b.Freeze();
-            Dx.Unmap(gpu.Context, read);
-            return b;
+            bool any = false;
+            for (int i = 0; i < 40 && !(any && i > 12); i++) { await Task.Delay(25); while (tap.Next(now, out _)) any = true; }
+            return any ? ReadShot(gpu, now, read, tap.W, tap.H) : null;
         }
+        finally { Dx.Release(ref now); Dx.Release(ref read); }
+    }
 
-        // How much of it is one and the same colour. With the screen asleep Windows draws nothing, and that's nearly all of it.
-        static double OneColour(BitmapSource b)
-        {
-            var px = new int[b.PixelWidth * b.PixelHeight];
-            b.CopyPixels(px, b.PixelWidth * 4, 0);
-            return px.GroupBy(c => c).Max(g => g.Count()) / (double)px.Length;
-        }
+    static unsafe BitmapSource ReadShot(VideoGpu gpu, nint now, nint read, int w, int h)
+    {
+        Dx.Copy(gpu.Context, read, now);
+        var m = Dx.Map(gpu.Context, read, 1);
+        var b = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgr32, null, (nint)m.Data, (int)(m.Row * h), (int)m.Row);
+        b.Freeze();
+        Dx.Unmap(gpu.Context, read);
+        return b;
+    }
 
-        static void Save(BitmapSource b, string file)
-        {
-            var e = new PngBitmapEncoder();
-            e.Frames.Add(BitmapFrame.Create(b));
-            using var f = File.Create(file);
-            e.Save(f);
-        }
+    // How much of it is one and the same colour. With the screen asleep Windows draws nothing, and that's nearly all of it.
+    static double OneColour(BitmapSource b)
+    {
+        var px = new int[b.PixelWidth * b.PixelHeight];
+        b.CopyPixels(px, b.PixelWidth * 4, 0);
+        return px.GroupBy(c => c).Max(g => g.Count()) / (double)px.Length;
+    }
+
+    static void SaveShot(BitmapSource b, string file)
+    {
+        var e = new PngBitmapEncoder();
+        e.Frames.Add(BitmapFrame.Create(b));
+        using var f = File.Create(file);
+        e.Save(f);
     }
 }
