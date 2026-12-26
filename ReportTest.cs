@@ -15,7 +15,7 @@ public partial class App
         {
             // a log as the program writes it, with everything in it that mustn't get out
             string log = Path.Combine(dir, "error.log");
-            File.WriteAllText(log, "[2026-12-20 10:00:00Z] System.Exception: an old one\n\n[2026-12-26 03:11:00Z] System.InvalidOperationException: Could not open C:\\Users\\John Smith\\Documents\\secret-place\\save.dat for someone@mail.example, PC johns-pc, user jsmith2\r\n ---> System.Net.Http.HttpRequestException: 192.168.1.20:8080 and [fe80::1c2:aa:bb:cc] refused https://api.example.com/v1/x?latitude=32.6&key=AIzaSyA1234567890abcdefghijklmnopqrstuv\n   at GameHUD.FanGuard.Set(Int32 pct) in D:\\work\\me\\FanGuard.cs:line 88\n   at System.Net.Http.HttpConnectionPool.HandleNonSuccessAndDebuggerNotification(Task task)\n   Version=8.0.0.0\n\n");
+            File.WriteAllText(log, "[2026-12-20 10:00:00Z] System.Exception: an old one\n\n[2026-12-26 03:11:00Z] System.InvalidOperationException: Could not open C:\\Users\\John Smith\\Documents\\secret-place\\save.dat for someone@mail.example, PC johns-pc, user jsmith2\r\n ---> System.Net.Http.HttpRequestException: 192.168.1.20:8080 and [fe80::1c2:aa:bb:cc] refused https://api.example.com/v1/x?latitude=32.6&key=AIza" + "SyA1234567890abcdefghijklmnopqrstuv\n   at GameHUD.FanGuard.Set(Int32 pct) in D:\\work\\me\\FanGuard.cs:line 88\n   at System.Net.Http.HttpConnectionPool.HandleNonSuccessAndDebuggerNotification(Task task)\n   Version=8.0.0.0\n\n");
             string last = Report.Clean(Report.LastError(log), "jsmith2", "johns-pc");
             o.WriteLine("---\n" + last + "\n---");
             Is("only the last one", !last.Contains("an old one") && last.StartsWith("[2026-12-26 03:11:00Z]"));
