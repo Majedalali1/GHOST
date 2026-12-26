@@ -46,6 +46,9 @@
 - بيكتشف اللعبة لحاله وبيطلع وقت تلعب بس (أو دايماً، أو مطفي).
 
 #### الجديد بنسخة 3.2
+- **الزجاج بياخد لون يلي وراه**: صار ياخد لون النوافذ المفتوحة ورا البرنامج، مو بس سطح المكتب. الألوان مغبّشة والصورة ما بتطلع من جهازك وما بتنحفظ، ووقت اللعب بيوقف لحاله. بتقدر تطفيه من الإعدادات: «ياخد لون النوافذ يلي وراه».
+- **لعبك يوم بيوم**: الساعات صارت مكتوبة فوق كل يوم من آخر 7 أيام. اكبس على اليوم بتشوف شو لعبت فيه، وقديش، ومن أي ساعة لأي ساعة.
+- **القوائم صارت زجاج**: قائمة اللغة وباقي القوائم ونتائج البحث ولوحة الألوان صارت بنفس شكل البرنامج.
 - **مواقيت الصلاة لأي مدينة بالعالم**: اكتب اسم مدينتك بأي لغة، أو اكبس «حدّد موقعي». إذا جهازك على توقيت سوريا بتضل مواقيت درعا متل ما هي، وغير هيك اختار مدينتك من صفحة «التنبيهات».
 - **طريقة الحساب على كيفك**: البرنامج بيختار طريقة بلدك لحاله، وبتقدر تغيّرها، وتختار العصر الحنفي، وتزيد أو تنقّص دقايق لتطابق مسجدك.
 - **بلّغ عن مشكلة**: زر جديد بصفحة «عام». بيجهّز البلاغ مع رقم النسخة وآخر خطأ، وبتشوفه كامل قبل ما تبعته. ما بينبعت شي لحاله.
@@ -174,6 +177,9 @@
 - Auto-detects games and shows only while you play (or always, or off).
 
 #### New in 3.2
+- **The glass takes the colour of what's behind it**: the windows open behind the program too, not only the desktop. The colours are blurred, the picture never leaves your PC and isn't saved, and it stops by itself while you play. You can switch it off in the settings: “Takes the colour of the windows behind it”.
+- **Your play time, day by day**: the hours are now written over each of the last 7 days. Click a day to see what you played, for how long, and from when to when.
+- **Menus made of glass**: the language menu, the other menus, the search results and the colour picker now match the rest of the program.
 - **Prayer times for any city in the world**: type your city's name in any language, or press “Find my city”. If your PC is on Syria time, the Daraa times stay as they are; otherwise choose your city on the Alerts page.
 - **Worked out your way**: the program picks your country's method by itself. You can change it, choose the Hanafi Asr, and add or take away minutes to match your mosque.
 - **Report a problem**: a new button on the General page. It prepares the report with the version and the last error, and you see all of it before you send it. Nothing is sent by itself.
