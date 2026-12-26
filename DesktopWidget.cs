@@ -72,7 +72,7 @@ public static class WidgetKinds
             new[] { "date", "prayer", "gpu", "cpu", "ram", "net", "battery", "download" }),
         new("Clock", Tr("ساعة"), Tr("ساعة كبيرة مع التاريخ الميلادي والهجري"), "\uE823",
             new[] { "date", "prayer" }, new[] { "date" }),
-        new("Prayer", Tr("مواقيت الصلاة"), Tr("الصلوات الخمس بتوقيت درعا مع العد التنازلي"), "\uE706",
+        new("Prayer", Tr("مواقيت الصلاة"), Tr("الصلوات الخمس بتوقيت مدينتك مع العد التنازلي"), "\uE706",
             Array.Empty<string>(), Array.Empty<string>()),
         new("Gauges", Tr("عدّادات"), Tr("دوائر للكرت والمعالج والرام"), "\uEC4A",
             new[] { "gpu", "cpu", "ram", "vram" }, new[] { "gpu", "cpu", "ram" }),
@@ -234,7 +234,7 @@ public sealed class WidgetView : Grid
 
         if (c.Has("date")) AddDates(p, 12, HorizontalAlignment.Left);
 
-        if (c.Has("prayer"))
+        if (c.Has("prayer") && PrayerShown)
         {
             p.Children.Add(Sep());
             p.Children.Add(PrayerBlock());
@@ -319,20 +319,34 @@ public sealed class WidgetView : Grid
                 hijri.Text = Hijri(n, true);
             });
         }
-        if (c.Has("prayer"))
+        if (c.Has("prayer") && PrayerShown)
         {
             var pr = T(13); pr.HorizontalAlignment = HorizontalAlignment.Center; pr.Margin = new Thickness(0, 10, 0, 0);
             p.Children.Add(pr);
-            _up.Add(_ => { var (i, at) = PrayerTimes.Next(); pr.Text = Tf($"🕌 {PrayerTimes.Names[i]} بعد {Wait(at - PrayerTimes.NowDaraa)}"); });
+            _up.Add(_ => pr.Text = NextPrayer(out string said) is { } left ? Tf($"🕌 {said} بعد {left}") : NoCity);
         }
         return p;
+    }
+
+    static string NoCity => Tr("🕌 اختار مدينتك");
+    /// <summary>In the widgets that show more than prayers: the reminder to choose a city is only for those who use the program in Arabic.</summary>
+    static bool PrayerShown => PrayerTimes.Ready || Rtl;
+
+    /// <summary>How long until the next prayer, or null when no city was chosen.</summary>
+    static string? NextPrayer(out string name)
+    {
+        name = "";
+        if (!PrayerTimes.Ready) return null;
+        var (i, at, _) = PrayerTimes.Next();
+        name = PrayerTimes.Names[i];
+        return Wait(at - PrayerTimes.Now);
     }
 
     UIElement Prayer()
     {
         var p = new StackPanel { Width = 236 };
         var head = new DockPanel();
-        var city = T(11, _dim); city.Text = Tr("درعا"); DockPanel.SetDock(city, Dock.Right); city.VerticalAlignment = VerticalAlignment.Center;
+        var city = T(11, _dim); city.MaxWidth = 110; city.TextTrimming = TextTrimming.CharacterEllipsis; DockPanel.SetDock(city, Dock.Right); city.VerticalAlignment = VerticalAlignment.Center;
         head.Children.Add(city);
         var title = T(15, weight: FontWeights.SemiBold); title.Text = Tr("🕌 مواقيت الصلاة");
         head.Children.Add(title);
@@ -359,16 +373,22 @@ public sealed class WidgetView : Grid
             cells.Add((bg, name, time, left));
         }
         p.Children.Add(rows);
+        var none = T(13, _dim); none.Text = Tr("اختار مدينتك من صفحة «التنبيهات»."); none.TextWrapping = TextWrapping.Wrap; none.Margin = new Thickness(0, 10, 0, 0);
+        p.Children.Add(none);
         var (bar, setBar) = Bar(3);
         bar.Margin = new Thickness(0, 10, 0, 0);
         p.Children.Add(bar);
 
         _up.Add(_ =>
         {
-            var now = PrayerTimes.NowDaraa;
-            var (next, at) = PrayerTimes.Next();
-            bool tomorrow = at.Date > now.Date; // after Isha: show tomorrow's times
-            var t = PrayerTimes.For(at.Date);
+            city.Text = PrayerTimes.City;
+            rows.Visibility = bar.Visibility = PrayerTimes.Ready ? Visibility.Visible : Visibility.Collapsed;
+            none.Visibility = PrayerTimes.Ready ? Visibility.Collapsed : Visibility.Visible;
+            if (!PrayerTimes.Ready) return;
+            var now = PrayerTimes.Now;
+            var (next, at, day) = PrayerTimes.Next();
+            bool tomorrow = day > now.Date; // after Isha: show tomorrow's times
+            var t = PrayerTimes.For(day);
             for (int i = 0; i < 6; i++)
             {
                 var (bg, name, time, left) = cells[i];
@@ -383,8 +403,7 @@ public sealed class WidgetView : Grid
                 left.Foreground = _accent;
             }
             // How far between the last prayer and the next one.
-            var today = PrayerTimes.For(now.Date);
-            var prev = PrayerTimes.Prayers.Select(i => today[i]).Where(x => x <= now).DefaultIfEmpty(PrayerTimes.For(now.Date.AddDays(-1))[5]).Max();
+            var prev = PrayerTimes.Last();
             double span = (at - prev).TotalSeconds;
             setBar(span > 0 ? (now - prev).TotalSeconds / span : 0, _accent);
         });
@@ -545,7 +564,7 @@ public sealed class WidgetView : Grid
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         void Seg(string key, Func<WidgetData, (string label, string val, Brush? heat)> read, bool arabic = false)
         {
-            if (!c.Has(key)) return;
+            if (!c.Has(key) || key == "prayer" && !PrayerShown) return;
             if (row.Children.Count > 0)
                 row.Children.Add(new Ellipse { Width = 4, Height = 4, Fill = _dim, Margin = new Thickness(11, 0, 11, 0), VerticalAlignment = VerticalAlignment.Center });
             var l = T(12, _accent); l.Margin = new Thickness(0, 1, 6, 0); l.VerticalAlignment = VerticalAlignment.Center;
@@ -556,7 +575,7 @@ public sealed class WidgetView : Grid
             _up.Add(d => { var (a, b, h) = read(d); l.Text = a; v.Text = b; v.Foreground = h ?? _text; l.Visibility = a == "" ? Visibility.Collapsed : Visibility.Visible; });
         }
         Seg("time", _ => { var n = DateTime.Now; return ("", Time(n) + (c.Clock24 ? "" : " " + AmPm(n)), null); }, arabic: true);
-        Seg("prayer", _ => { var (i, at) = PrayerTimes.Next(); return (PrayerTimes.Names[i], Wait(at - PrayerTimes.NowDaraa), null); }, arabic: true);
+        Seg("prayer", _ => NextPrayer(out string said) is { } left ? (said, left, null) : ("", NoCity, null), arabic: true);
         Seg("gpu", d => ("GPU", Deg(d.Hw.GpuTemp), Heat(d.Hw.GpuTemp, 75, 83)));
         Seg("cpu", d => ("CPU", Deg(d.Hw.CpuTemp), Heat(d.Hw.CpuTemp, 80, 90)));
         Seg("ram", d => ("RAM", $"{d.Hw.RamLoad}%", Full(d.Hw.RamLoad)));
@@ -595,12 +614,14 @@ public sealed class WidgetView : Grid
         p.Children.Add(bar);
         _up.Add(_ =>
         {
-            var now = PrayerTimes.NowDaraa;
-            var (i, t) = PrayerTimes.Next();
+            bar.Visibility = at.Visibility = PrayerTimes.Ready ? Visibility.Visible : Visibility.Collapsed;
+            if (!PrayerTimes.Ready) { name.Text = NoCity; name.FontSize = 12; return; }
+            name.FontSize = 14;
+            var now = PrayerTimes.Now;
+            var (i, t, _) = PrayerTimes.Next();
             name.Text = Tf($"🕌 {PrayerTimes.Names[i]} بعد {Wait(t - now)}");
             at.Text = Tf($"الأذان {t.ToString("h:mm", CultureInfo.InvariantCulture)}");
-            var today = PrayerTimes.For(now.Date);
-            var prev = PrayerTimes.Prayers.Select(k => today[k]).Where(x => x <= now).DefaultIfEmpty(PrayerTimes.For(now.Date.AddDays(-1))[5]).Max();
+            var prev = PrayerTimes.Last();
             double span = (t - prev).TotalSeconds;
             set(span > 0 ? (now - prev).TotalSeconds / span : 0, _accent);
         });

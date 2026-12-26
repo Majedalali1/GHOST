@@ -17,7 +17,8 @@ public partial class App
     static Settings DocSettings()
     {
         Settings.NoSave = true;
-        return new Settings { FirstRun = false, Mode = DisplayMode.Always, Details = true, GpuActive = 1, InstalledAt = DateTime.Now.AddMonths(-8) };
+        return new Settings { FirstRun = false, Mode = DisplayMode.Always, Details = true, GpuActive = 1, InstalledAt = DateTime.Now.AddMonths(-8),
+            Prayer = new() { City = new() { Name = Tr("مكة المكرمة"), Region = Tr("السعودية"), Country = "SA", Lat = 21.4266, Lng = 39.8256, Zone = "Asia/Riyadh" } } };
     }
 
     async Task DocShots(string dir)

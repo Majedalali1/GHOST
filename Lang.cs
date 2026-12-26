@@ -31,6 +31,9 @@ public static class Lang
     /// <summary>For the names of days and months.</summary>
     public static readonly CultureInfo Dates = CultureInfo.GetCultureInfo(Code == English ? "en-GB" : "ar-SY");
 
+    /// <summary>For comparing what someone types: the same Arabic word is written with a hamza or without, with ة or ه, with ى or ي.</summary>
+    public static string Plain(string s) => System.Text.RegularExpressions.Regex.Replace(s, @"[\u064B-\u0652\u0640]", "").Replace('أ', 'ا').Replace('إ', 'ا').Replace('آ', 'ا').Replace('ؤ', 'و').Replace('ئ', 'ي').Replace('ة', 'ه').Replace('ى', 'ي').ToLowerInvariant();
+
     public static string Tr(string text)
     {
         if (Words == null) return text;

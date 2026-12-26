@@ -25,7 +25,7 @@ sealed unsafe class WindowTap : IDisposable
     public int W { get; }
     public int H { get; }
 
-    static nint Factory(string name, in Guid iid)
+    internal static nint Factory(string name, in Guid iid)
     {
         Dx.Ok(WindowsCreateString(name, name.Length, out nint h), "capture");
         try { Dx.Ok(RoGetActivationFactory(h, iid, out nint f), "capture"); return f; } finally { WindowsDeleteString(h); }

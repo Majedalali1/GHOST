@@ -127,6 +127,8 @@ public sealed class Settings
     // ---- Alerts / privacy ----
     /// <summary>Master switch: no warning boxes or status messages in game (the HUD numbers stay).</summary>
     public bool AlertsOff { get; set; }
+    /// <summary>The city of the prayer times and how they're worked out.</summary>
+    public PrayerSettings? Prayer { get; set; }
     /// <summary>Keep the HUD out of screenshots, recordings and streams (only you see it).</summary>
     public bool HideFromCapture { get; set; } = true;
 
@@ -238,6 +240,9 @@ public sealed class Settings
             s.ThemeDark = new(); s.ThemeLight = new();
             s.Look = 1;
         }
+        // Until 3.1 the times were only for Daraa: those who had it there keep it, the rest choose their city.
+        s.Prayer ??= new() { City = !s.FirstRun && TimeZoneInfo.Local.Id == "Syria Standard Time" ? PrayerCity.Daraa() : null };
+        s.Prayer.Clean();
         s.GlassClear = double.IsFinite(s.GlassClear) ? Math.Clamp(s.GlassClear, 0, 1) : 0.6;
         s.Wall = (s.Wall ?? new()).Clean();
         s.GpuSelected = Math.Clamp(s.GpuSelected, 0, 2);

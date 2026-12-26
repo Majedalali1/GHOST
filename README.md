@@ -45,6 +45,12 @@
 - **الشكل:** طولي أو عرضي، ألوان قابلة للتعديل وثيمات جاهزة (نيون، أحمر غيمنغ، ماتريكس، ذهبي…).
 - بيكتشف اللعبة لحاله وبيطلع وقت تلعب بس (أو دايماً، أو مطفي).
 
+#### الجديد بنسخة 3.2
+- **مواقيت الصلاة لأي مدينة بالعالم**: اكتب اسم مدينتك بأي لغة، أو اكبس «حدّد موقعي». إذا جهازك على توقيت سوريا بتضل مواقيت درعا متل ما هي، وغير هيك اختار مدينتك من صفحة «التنبيهات».
+- **طريقة الحساب على كيفك**: البرنامج بيختار طريقة بلدك لحاله، وبتقدر تغيّرها، وتختار العصر الحنفي، وتزيد أو تنقّص دقايق لتطابق مسجدك.
+- **بلّغ عن مشكلة**: زر جديد بصفحة «عام». بيجهّز البلاغ مع رقم النسخة وآخر خطأ، وبتشوفه كامل قبل ما تبعته. ما بينبعت شي لحاله.
+- **بحث أسهل**: بتلاقي الإعداد حتى لو كتبته بلا همزة أو بالهاء بدل التاء المربوطة.
+
 #### الجديد بنسخة 3.1
 - **لعبتك بأول صفحة**: صورة اللعبة الحقيقية جنب اسمها، مع زر «العب». الصورة بتيجي من Steam اللي عندك.
 - **لعبة جديدة؟** أول ما يخلص تنزيلها بتطلع صورتها لحالها. وإذا اللعبة من متجر تاني وما إلها صورة، بتحط إنت وحدة بكبسة.
@@ -166,6 +172,12 @@
 - **RAM/VRAM app manager:** see which apps use memory and close them right from the panel.
 - **Looks:** vertical or horizontal layout, custom colors and presets.
 - Auto-detects games and shows only while you play (or always, or off).
+
+#### New in 3.2
+- **Prayer times for any city in the world**: type your city's name in any language, or press “Find my city”. If your PC is on Syria time, the Daraa times stay as they are; otherwise choose your city on the Alerts page.
+- **Worked out your way**: the program picks your country's method by itself. You can change it, choose the Hanafi Asr, and add or take away minutes to match your mosque.
+- **Report a problem**: a new button on the General page. It prepares the report with the version and the last error, and you see all of it before you send it. Nothing is sent by itself.
+- **Easier search**: in Arabic you find a setting even if you leave out the hamza or write ه for ة.
 
 #### New in 3.1
 - **Your game on the first page**: its real picture next to its name, with a Play button. The picture comes from the Steam on your own PC.

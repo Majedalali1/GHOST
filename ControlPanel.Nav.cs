@@ -37,9 +37,9 @@ public partial class ControlPanel
         ("look", Tr("الشكل والألوان hud الأوفرلي ثيمات")),
         ("wall", Tr("الخلفيات خلفية متحركة لايف live wallpaper engine فيديو سطح المكتب gif 4k 8k")),
         ("widgets", Tr("الويدجت سطح المكتب ساعة widget")),
-        ("alerts", Tr("التنبيهات الصلاة مواقيت اذان تنبيه")),
+        ("alerts", Tr("التنبيهات الصلاة مواقيت اذان تنبيه مدينة موقع")),
         ("light", Tr("الإضاءة rgb برق ترحيبية الوان البورد")),
-        ("general", Tr("عام التحديث الوضع الليلي النهاري ثيم داكن فاتح ألوان الوان لون دائرة شكل البرنامج ثيمات جاهزة كود مشاركة نسخة احتياطية استرجاع فورمات backup اختصارات تشغيل مع ويندوز")),
+        ("general", Tr("عام التحديث الوضع الليلي النهاري ثيم داكن فاتح ألوان الوان لون دائرة شكل البرنامج ثيمات جاهزة كود مشاركة نسخة احتياطية استرجاع فورمات backup اختصارات تشغيل مع ويندوز بلّغ بلاغ مشكلة خطأ عطل")),
         ("phone", Tr("شاشة الموبايل الجوال تلفون qr")),
     };
 
@@ -62,6 +62,7 @@ public partial class ControlPanel
         SearchBox.LostFocus += (_, _) => SearchHint.Visibility = SearchBox.Text == "" ? Visibility.Visible : Visibility.Collapsed;
         UpdateThemeButton();
         BuildLanguages();
+        BuildReport();
         BuildThemeSegs();
         BuildGlass();
         BuildThemeColors();
@@ -115,9 +116,9 @@ public partial class ControlPanel
         string q = SearchBox.Text.Trim();
         SearchResults.Children.Clear();
         if (q == "") { SearchPopup.IsOpen = false; return; }
-        var words = q.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var words = Lang.Plain(q).Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var hits = SearchWords
-            .Select(w => (w.Page, Score: words.Count(x => w.Words.Contains(x, StringComparison.OrdinalIgnoreCase) || LabelOf(w.Page).Contains(x, StringComparison.OrdinalIgnoreCase))))
+            .Select(w => (w.Page, All: Lang.Plain(w.Words + " " + LabelOf(w.Page)))).Select(w => (w.Page, Score: words.Count(w.All.Contains)))
             .Where(h => h.Score > 0).OrderByDescending(h => h.Score).Take(6).ToList();
         if (hits.Count == 0)
             SearchResults.Children.Add(new TextBlock { Text = Tr("ما لقيت شي"), Style = (Style)FindResource("DimText"), Margin = new Thickness(10, 8, 10, 8) });

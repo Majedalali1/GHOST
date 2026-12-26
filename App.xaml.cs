@@ -259,7 +259,7 @@ public partial class App : Application, IHudHost
         if (wp >= 0 && wp + 1 < e.Args.Length && int.TryParse(e.Args[wp + 1], out int oldPid))
             try { using var old = Process.GetProcessById(oldPid); old.WaitForExit(15000); } catch { }
 
-        string[] testModes = { "--shots", "--nettest", "--boosttest", "--dualtest", "--phonetest", "--updatetest", "--dltest", "--remotetest", "--ctltest", "--battest", "--welcometest", "--widgetshots", "--panelshots", "--stresstest", "--scantest", "--aitest", "--chattest", "--themetest", "--backuptest", "--wallbench", "--walltest", "--walllive", "--walljobs", "--wallmake", "--greettest", "--greetlive", "--filmtest", "--wallfilm", "--glasstest", "--docshots" };
+        string[] testModes = { "--shots", "--nettest", "--boosttest", "--dualtest", "--phonetest", "--updatetest", "--dltest", "--remotetest", "--ctltest", "--battest", "--welcometest", "--widgetshots", "--panelshots", "--stresstest", "--scantest", "--aitest", "--chattest", "--themetest", "--backuptest", "--wallbench", "--walltest", "--walllive", "--walljobs", "--wallmake", "--greettest", "--greetlive", "--filmtest", "--wallfilm", "--glasstest", "--docshots", "--praytest", "--reporttest" };
         string? testMode = e.Args.FirstOrDefault(testModes.Contains);
         bool testRun = testMode != null;
         _testRun = testRun;
@@ -282,6 +282,7 @@ public partial class App : Application, IHudHost
 
         if (!testRun) RestoreNote = Backup.ApplyPending(Settings.Dir); // before anything reads those files
         _settings = testMode == "--docshots" ? DocSettings() : Settings.Load();
+        PrayerTimes.Use(_settings.Prayer ??= new());
         ApplyTheme();
         if (!testRun)
         {
@@ -504,6 +505,10 @@ public partial class App : Application, IHudHost
         }
         int gt = Array.FindIndex(e.Args, a => a is "--greettest" or "--greetlive");
         if (gt >= 0 && gt + 1 < e.Args.Length) { _timer.Stop(); Settings.NoSave = true; _ = GreetTest(e.Args[gt + 1], e.Args[gt] == "--greetlive"); return; }
+        int pr = Array.IndexOf(e.Args, "--praytest");
+        if (pr >= 0 && pr + 1 < e.Args.Length) { _timer.Stop(); Settings.NoSave = true; _ = PrayerTest(e.Args[pr + 1]); return; }
+        int rpt = Array.IndexOf(e.Args, "--reporttest");
+        if (rpt >= 0 && rpt + 1 < e.Args.Length) { _timer.Stop(); Settings.NoSave = true; _ = ReportTest(e.Args[rpt + 1]); return; }
         int gl = Array.IndexOf(e.Args, "--glasstest");
         if (gl >= 0 && gl + 1 < e.Args.Length) { _timer.Stop(); Settings.NoSave = true; _ = GlassTest(e.Args[gl + 1], (e.Args.ElementAtOrDefault(gl + 2) ?? "home").Split(',')); return; }
         int ds = Array.IndexOf(e.Args, "--docshots");
@@ -1243,35 +1248,37 @@ public partial class App : Application, IHudHost
         _panel?.SelectWidget(id);
     }
 
-    // ---------- Prayer times (always on, Daraa time) ----------
+    // ---------- Prayer times (once a city is chosen, on its clock) ----------
 
     readonly HashSet<string> _prayerFired = new();
+
+    /// <summary>After a change to the prayer settings.</summary>
+    public void PrayerChanged(bool city)
+    {
+        PrayerTimes.Use(_settings.Prayer!);
+        _settings.Save();
+        if (!city) return;
+        _prayerFired.Clear();
+        if (!_testRun) WidgetsChanged(); // the line may come or go
+    }
 
     /// <summary>10 minutes before each prayer, and when it's time. Shown even with alerts off or the HUD hidden.</summary>
     void CheckPrayer()
     {
-        if (_testRun) return;
-        var now = PrayerTimes.NowDaraa;
-        var times = PrayerTimes.For(now.Date);
-        string day = now.ToString("yyyyMMdd");
-        _prayerFired.RemoveWhere(k => !k.StartsWith(day));
-        foreach (int i in PrayerTimes.Prayers)
+        if (_testRun || !PrayerTimes.Ready) return;
+        foreach (var (i, at, m) in PrayerTimes.Due(PrayerTimes.Now, _prayerFired))
         {
-            var at = times[i];
             string name = PrayerTimes.Names[i];
-            double left = (at - now).TotalMinutes;
-            if (left > 0 && left <= 10 && _prayerFired.Add($"{day}-{i}-soon"))
+            if (m > 0)
             {
-                int m = (int)Math.Ceiling(left);
                 string when = m == 1 ? Tr("دقيقة") : m == 2 ? Tr("دقيقتين") : Tf($"{m} دقايق");
                 Flash(Tf($"🕌 صلاة {name} بعد {when} ({at:h:mm})"), 20);
-                Balloon(Tf($"🕌 صلاة {name} بعد {when}"), Tf($"الأذان الساعة {at:h:mm} بتوقيت درعا."), () => OpenPanel("alerts"));
+                Balloon(Tf($"🕌 صلاة {name} بعد {when}"), Tf($"الأذان الساعة {at:h:mm} بتوقيت {PrayerTimes.City}."), () => OpenPanel("alerts"));
             }
-            else if (left <= 0 && left > -5 && _prayerFired.Add($"{day}-{i}-now"))
+            else
             {
-                _prayerFired.Add($"{day}-{i}-soon");
                 Flash(Tf($"🕌 حان وقت صلاة {name}"), 30);
-                Balloon(Tf($"🕌 حان وقت صلاة {name}"), Tf($"الساعة {at:h:mm} بتوقيت درعا."), () => OpenPanel("alerts"));
+                Balloon(Tf($"🕌 حان وقت صلاة {name}"), Tf($"الساعة {at:h:mm} بتوقيت {PrayerTimes.City}."), () => OpenPanel("alerts"));
             }
         }
     }

@@ -14,6 +14,7 @@ namespace GameHUD;
 public interface IHudHost
 {
     Settings Settings { get; }
+    void PrayerChanged(bool city);
     HwSnapshot Hw { get; }
     bool PawnIoInstalled { get; }
     NetSnapshot Net { get; }
@@ -789,24 +790,6 @@ public partial class ControlPanel : Window
         sp.Children.Add(new TextBlock { Text = value, FontSize = 17, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 3, 0, 0), FlowDirection = UiExt.DirectionOf(value), HorizontalAlignment = HorizontalAlignment.Left });
         if (sub != null) sp.Children.Add(new TextBlock { Text = sub, FontSize = 11, Foreground = (Brush)FindResource("Dim"), TextWrapping = TextWrapping.Wrap, FlowDirection = UiExt.DirectionOf(sub), HorizontalAlignment = HorizontalAlignment.Left });
         return sp;
-    }
-
-    // ---------- Prayer times (Alerts page) ----------
-
-    void BuildPrayer()
-    {
-        if (PrayerGrid == null) return;
-        PrayerGrid.Children.Clear();
-        var times = PrayerTimes.For(PrayerTimes.NowDaraa.Date);
-        var next = PrayerTimes.Next();
-        for (int i = 0; i < times.Length; i++)
-        {
-            bool isNext = i == next.Index && times[i] == next.At;
-            var sp = new StackPanel { Margin = new Thickness(0, 0, 6, 0) };
-            sp.Children.Add(new TextBlock { Text = PrayerTimes.Names[i], FontSize = 12, Foreground = isNext ? (Brush)FindResource("Accent") : (Brush)FindResource("Dim") });
-            sp.Children.Add(new TextBlock { Text = times[i].ToString("h:mm"), FontSize = 17, FontWeight = isNext ? FontWeights.Bold : FontWeights.SemiBold, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = NumSide, Foreground = isNext ? (Brush)FindResource("Accent") : (Brush)FindResource("Text") });
-            PrayerGrid.Children.Add(sp);
-        }
     }
 
     // ---------- Welcome lightning (Tools page) ----------
