@@ -31,7 +31,9 @@ sealed unsafe class WindowTap : IDisposable
         try { Dx.Ok(RoGetActivationFactory(h, iid, out nint f), "capture"); return f; } finally { WindowsDeleteString(h); }
     }
 
-    public WindowTap(VideoGpu g, nint hwnd)
+    /// <param name="buffers">How many pictures wait at most until they're taken.</param>
+    /// <param name="unseen">Only if Windows leaves out the frame it otherwise draws round the window.</param>
+    public WindowTap(VideoGpu g, nint hwnd, int buffers = 6, bool unseen = false)
     {
         _g = g;
         RoInitialize(1);
@@ -50,13 +52,13 @@ sealed unsafe class WindowTap : IDisposable
             _device = Dx.Query(plain, Device);
             Dx.Release(ref factory);
             factory = Factory("Windows.Graphics.Capture.Direct3D11CaptureFramePool", Pools);
-            Dx.Ok(((delegate* unmanaged<nint, nint, int, int, Size, nint*, int>)Dx.V(factory)[6])(factory, _device, 87, 6, size, &p), "capture");
+            Dx.Ok(((delegate* unmanaged<nint, nint, int, int, Size, nint*, int>)Dx.V(factory)[6])(factory, _device, 87, buffers, size, &p), "capture");
             _pool = p;
             Dx.Ok(((delegate* unmanaged<nint, nint, nint*, int>)Dx.V(_pool)[10])(_pool, _item, &p), "capture");
             _session = p;
-            void Off(Guid what) { nint s = Dx.Query(_session, what); if (s != 0) ((delegate* unmanaged<nint, byte, int>)Dx.V(s)[7])(s, 0); Dx.Release(ref s); }
+            bool Off(Guid what) { nint s = Dx.Query(_session, what); bool ok = s != 0 && ((delegate* unmanaged<nint, byte, int>)Dx.V(s)[7])(s, 0) >= 0; Dx.Release(ref s); return ok; }
             Off(Cursor);
-            Off(Border); // the yellow frame Windows draws round a window that's being recorded
+            if (!Off(Border) && unseen) throw new NotSupportedException(); // the yellow frame Windows draws round a window that's being recorded
             nint often = Dx.Query(_session, Often);
             if (often != 0) ((delegate* unmanaged<nint, long, int>)Dx.V(often)[7])(often, 10_000); // no more than 60 a second otherwise
             Dx.Release(ref often);
@@ -67,7 +69,8 @@ sealed unsafe class WindowTap : IDisposable
     }
 
     /// <summary>The next picture if there is one, copied onto "to"; the time is in 100 ns.</summary>
-    public bool Next(nint to, out long time)
+    /// <param name="sizes">"to" has smaller sizes of itself too: only its largest is filled.</param>
+    public bool Next(nint to, out long time, bool sizes = false)
     {
         time = 0;
         nint frame = 0, surface = 0, inside = 0, texture = 0, p;
@@ -85,7 +88,7 @@ sealed unsafe class WindowTap : IDisposable
             var iid = Texture2D;
             Dx.Ok(((delegate* unmanaged<nint, Guid*, nint*, int>)Dx.V(inside)[3])(inside, &iid, &p), "capture");
             texture = p;
-            Dx.Copy(_g.Context, to, texture);
+            if (sizes) Dx.CopyPart(_g.Context, to, texture); else Dx.Copy(_g.Context, to, texture);
             return true;
         }
         finally { Dx.Release(ref texture); Dx.Release(ref inside); Dx.Release(ref surface); Close(ref frame); }

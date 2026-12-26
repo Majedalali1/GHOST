@@ -100,6 +100,27 @@ public sealed class PlayLog
         lock (_lock) return _entries.Sum(e => Math.Max(0, ((e.E < next ? e.E : next) - (e.S > day ? e.S : day)).TotalMinutes));
     }
 
+    public sealed record DayGame(string Game, double Minutes, List<(DateTime From, DateTime To)> Times);
+
+    /// <summary>What was played on one day and when, the most played first. A night is split at midnight, as in On.</summary>
+    public List<DayGame> Day(DateTime day)
+    {
+        var next = day.AddDays(1);
+        var games = new Dictionary<string, List<(DateTime From, DateTime To)>>();
+        lock (_lock)
+            foreach (var e in _entries.OrderBy(e => e.S))
+            {
+                DateTime from = e.S > day ? e.S : day, to = e.E < next ? e.E : next;
+                if (to <= from) continue;
+                if (!games.TryGetValue(e.G, out var times)) games[e.G] = times = new();
+                // Closed and opened again within five minutes is one stretch to look at.
+                if (times.Count > 0 && (from - times[^1].To).TotalMinutes < 5) times[^1] = (times[^1].From, to > times[^1].To ? to : times[^1].To);
+                else times.Add((from, to));
+            }
+        double Minutes(string g) { lock (_lock) return _entries.Where(e => e.G == g).Sum(e => Math.Max(0, ((e.E < next ? e.E : next) - (e.S > day ? e.S : day)).TotalMinutes)); }
+        return games.Select(g => new DayGame(g.Key, Minutes(g.Key), g.Value)).Where(g => g.Minutes >= 1).OrderByDescending(g => g.Minutes).ToList();
+    }
+
     public Summary Summarize()
     {
         lock (_lock)

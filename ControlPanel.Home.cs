@@ -78,6 +78,9 @@ public partial class ControlPanel
         cols.Children.Add(HomeWeek());
         cols.Children.Add(HomeGpu());
         HomePage.Children.Add(cols);
+        _homeDays = Card(new StackPanel());
+        HomePage.Children.Add(_homeDays);
+        FillHomeDays();
 
         // Things that need you: only there when something does
         var alerts = new StackPanel();
@@ -168,40 +171,148 @@ public partial class ControlPanel
         info.Children.Add(btns);
         all.Children.Add(info);
         all.SizeChanged += (_, _) => name.MaxWidth = Math.Max(180, all.ActualWidth * (picture == null ? .6 : .38)); // stays off the picture
-        var menu = new ContextMenu { FlowDirection = Dir };
+        var menu = NewMenu();
         PictureItems(menu, g);
         _homeGame.ContextMenu = menu;
         _homeGame.Child = all;
     }
 
-    /// <summary>The last seven days, a bar for each.</summary>
+    DateTime? _homeDay;   // the day whose bar was pressed
+    bool _homeDaysOpen;
+    Border? _homeDays;
+    TextBlock? _homeDaysArrow;
+    readonly List<Border> _homeBars = new();
+
+    static string DayName(DateTime day)
+    {
+        if (day == DateTime.Now.Date) return Tr("اليوم");
+        return System.Globalization.CultureInfo.GetCultureInfo(Lang.Rtl ? "ar" : "en").DateTimeFormat.GetDayName(day.DayOfWeek);
+    }
+
+    /// <summary>Short enough to stand over a bar.</summary>
+    static string Short(double minutes) => minutes < 1 ? "" : minutes < 60 ? Tf($"{Math.Floor(minutes):0} د") : Tf($"{minutes / 60:0.#} س");
+
+    /// <summary>The last seven days, a bar for each with its hours over it. Pressed, it tells what was played that day.</summary>
     FrameworkElement HomeWeek()
     {
         var today = DateTime.Now.Date;
         var mins = Enumerable.Range(0, 7).Select(i => _host.Play.On(today.AddDays(i - 6))).ToArray();
+        bool any = mins.Any(m => m >= 1);
         var box = new StackPanel();
-        var head = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
-        head.Children.Add(H2(Tr("لعبك بآخر 7 أيام")).WithMargin(0, 0, 10, 0));
-        head.Children.Add(new TextBlock { Text = mins.Sum() >= 1 ? Insights.Hours(mins.Sum()) : "", Style = (Style)FindResource("DimText"), VerticalAlignment = VerticalAlignment.Center });
+        var head = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+        _homeDaysArrow = null;
+        _homeBars.Clear();
+        if (any)
+        {
+            _homeDaysArrow = new TextBlock { FontFamily = (FontFamily)FindResource("IconFont"), FontSize = 10, Margin = new Thickness(8, 1, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            var text = new StackPanel { Orientation = Orientation.Horizontal };
+            text.Children.Add(new TextBlock { Text = Tr("يوم بيوم"), FontSize = 12 });
+            text.Children.Add(_homeDaysArrow);
+            var more = new Button { Style = (Style)FindResource("Btn"), Content = text, Padding = new Thickness(12, 4, 12, 4), VerticalAlignment = VerticalAlignment.Top };
+            more.Click += (_, _) => { _homeDaysOpen = !_homeDaysOpen; _homeDay = null; FillHomeDays(true); };
+            DockPanel.SetDock(more, Dock.Right);
+            head.Children.Add(more);
+        }
+        head.Children.Add(H2(Tr("لعبك بآخر 7 أيام")).WithMargin(0, 3, 10, 0));
+        head.Children.Add(new TextBlock { Text = any ? Insights.Hours(mins.Sum()) : "", Style = (Style)FindResource("DimText"), Margin = new Thickness(0, 4, 0, 0) });
         box.Children.Add(head);
-        var bars = new UniformGrid { Columns = 7, FlowDirection = FlowDirection.LeftToRight };
+        var bars = new UniformGrid { Columns = 7, FlowDirection = FlowDirection.LeftToRight, Margin = new Thickness(-6, 0, -6, 0) };
         double max = Math.Max(60, mins.Max());
-        var names = System.Globalization.CultureInfo.GetCultureInfo(Lang.Rtl ? "ar" : "en").DateTimeFormat;
         for (int i = 0; i < 7; i++)
         {
             var day = today.AddDays(i - 6);
-            var one = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, ToolTip = mins[i] >= 1 ? Insights.Hours(mins[i]) : null };
-            var bar = new Border { Height = Math.Max(3, 78 * mins[i] / max), Width = 26, CornerRadius = new CornerRadius(5) };
+            var one = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom };
+            one.Children.Add(new TextBlock { Text = Short(mins[i]), FontSize = 11, FontWeight = i == 6 ? FontWeights.SemiBold : FontWeights.Normal, FlowDirection = Dir, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 4), TextWrapping = TextWrapping.NoWrap });
+            var bar = new Border { Height = Math.Max(3, 66 * mins[i] / max), Width = 26, CornerRadius = new CornerRadius(5) };
             bar.SetResourceReference(Border.BackgroundProperty, i == 6 ? "MainFill" : "Bar");
             one.Children.Add(bar);
-            one.Children.Add(new TextBlock { Text = i == 6 ? Tr("اليوم") : Lang.Rtl ? names.GetDayName(day.DayOfWeek) : names.GetAbbreviatedDayName(day.DayOfWeek), Style = (Style)FindResource("DimText"), FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.NoWrap });
-            bars.Children.Add(one);
+            one.Children.Add(new TextBlock { Text = i == 6 || Lang.Rtl ? DayName(day) : DayName(day)[..3], Style = (Style)FindResource("DimText"), FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.NoWrap });
+            var spot = new Border { Child = one, Padding = new Thickness(0, 6, 0, 6), CornerRadius = new CornerRadius(12), Background = Brushes.Transparent, Tag = day };
+            if (any)
+            {
+                spot.Cursor = System.Windows.Input.Cursors.Hand;
+                spot.MouseEnter += (_, _) => spot.SetResourceReference(Border.BackgroundProperty, "Hover");
+                spot.MouseLeave += (_, _) => MarkHomeDay(spot);
+                spot.MouseLeftButtonUp += (_, _) =>
+                {
+                    bool again = _homeDaysOpen && _homeDay == day;
+                    (_homeDaysOpen, _homeDay) = (!again, again ? null : day);
+                    FillHomeDays(true);
+                };
+            }
+            _homeBars.Add(spot);
+            bars.Children.Add(spot);
         }
         box.Children.Add(bars);
+        if (!any) box.Children.Add(Dim(Tr("بس تلعب بيطلع هون كم ساعة لعبت كل يوم.")).WithMargin(0, 8, 0, 0));
         var card = Card(box);
         card.Margin = new Thickness(0, 0, 10, 12);
         return card;
     }
+
+    /// <summary>For tests: as if the bar of a day was pressed.</summary>
+    internal void OpenHomeDay(DateTime? day) { (_homeDaysOpen, _homeDay) = (true, day); FillHomeDays(true); }
+
+    void MarkHomeDay(Border spot)
+    {
+        if (_homeDaysOpen && _homeDay is { } d && (DateTime)spot.Tag == d) spot.SetResourceReference(Border.BackgroundProperty, "PickFill");
+        else spot.Background = Brushes.Transparent;
+    }
+
+    /// <summary>Every one of the seven days by itself: its hours, its games, and from when to when.</summary>
+    void FillHomeDays(bool show = false)
+    {
+        foreach (var b in _homeBars) MarkHomeDay(b);
+        if (_homeDaysArrow != null) _homeDaysArrow.Text = _homeDaysOpen ? "\uE70E" : "\uE70D";
+        if (_homeDays == null) return;
+        _homeDays.Visibility = _homeDaysOpen ? Visibility.Visible : Visibility.Collapsed;
+        _homeDays.Child = null;
+        if (!_homeDaysOpen) return;
+        var dim = (Style)FindResource("DimText");
+        var list = new StackPanel();
+        FrameworkElement? picked = null;
+        for (int i = 0; i < 7; i++)
+        {
+            var day = DateTime.Now.Date.AddDays(-i);
+            var games = _host.Play.Day(day);
+            double all = _host.Play.On(day);
+            var row = new Grid();
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(118) });
+            row.ColumnDefinitions.Add(new ColumnDefinition());
+            var name = new StackPanel();
+            name.Children.Add(new TextBlock { Text = DayName(day), FontWeight = FontWeights.SemiBold });
+            name.Children.Add(new TextBlock { Text = $"{day:d/M}", Style = dim, FontSize = 11, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Left });
+            row.Children.Add(name);
+            var what = new StackPanel();
+            Grid.SetColumn(what, 1);
+            row.Children.Add(what);
+            if (games.Count == 0) what.Children.Add(new TextBlock { Text = Tr("ما لعبت"), Style = dim });
+            else if (games.Count > 1) what.Children.Add(new TextBlock { Text = Tf($"المجموع {Insights.Hours(all)}"), Style = dim, Margin = new Thickness(0, 0, 0, 4) });
+            foreach (var g in games)
+            {
+                var one = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+                var long_ = new TextBlock { Text = Insights.Hours(g.Minutes), FontWeight = FontWeights.SemiBold, Margin = new Thickness(16, 0, 0, 0) };
+                DockPanel.SetDock(long_, Dock.Right);
+                one.Children.Add(long_);
+                string title = g.Game == "" ? Tr("لعبة") : g.Game;
+                var left = new StackPanel();
+                left.Children.Add(new TextBlock { Text = title, FlowDirection = UiExt.DirectionOf(title), HorizontalAlignment = HorizontalAlignment.Left, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = title });
+                var times = new WrapPanel();
+                foreach (var (from, to) in g.Times.Where(t => (t.To - t.From).TotalMinutes >= 1))
+                    times.Children.Add(new TextBlock { Text = $"{Clock(from)} – {Clock(to)}", Style = dim, FontSize = 11, FlowDirection = FlowDirection.LeftToRight, Margin = new Thickness(0, 1, 14, 0) });
+                left.Children.Add(times);
+                one.Children.Add(left);
+                what.Children.Add(one);
+            }
+            var spot = new Border { Child = row, CornerRadius = (CornerRadius)FindResource("RoundBtn"), Padding = new Thickness(12, 9, 12, games.Count == 0 ? 9 : 3), Margin = new Thickness(-12, 0, -12, 2) };
+            if (day == _homeDay) { spot.SetResourceReference(Border.BackgroundProperty, "PickFill"); picked = spot; }
+            list.Children.Add(spot);
+        }
+        _homeDays.Child = list;
+        if (show) Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () => (picked ?? _homeDays).BringIntoView());
+    }
+
+    static string Clock(DateTime t) => t.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
 
     FrameworkElement HomeGpu()
     {

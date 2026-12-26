@@ -133,6 +133,10 @@ public partial class ControlPanel
             sp.Children.Add(where);
             sp.Children.Add(new TextBlock { Text = LabelOf(p), FontWeight = FontWeights.SemiBold });
             row.Content = sp;
+            row.Background = Brushes.Transparent; // as in the menus: lit only under the mouse
+            row.Resources["BtnRim"] = Brushes.Transparent;
+            row.MouseEnter += (_, _) => row.SetResourceReference(BackgroundProperty, "Hover");
+            row.MouseLeave += (_, _) => row.Background = Brushes.Transparent;
             row.Click += (_, _) => GoSearch(p);
             SearchResults.Children.Add(row);
         }
@@ -175,17 +179,21 @@ public partial class ControlPanel
         }
     }
 
-    void Lang_Click(object sender, RoutedEventArgs e)
+    void Lang_Click(object sender, RoutedEventArgs e) => LangMenu().IsOpen = true;
+
+    internal ContextMenu LangMenu()
     {
-        var menu = new ContextMenu { FlowDirection = Dir, PlacementTarget = LangButton, Placement = PlacementMode.Top };
+        var menu = NewMenu();
+        // Right above its button and as wide; the menu has a margin of 20 around it for its shadow.
+        (menu.PlacementTarget, menu.Placement, menu.MinWidth, menu.HorizontalOffset, menu.VerticalOffset) = (LangButton, PlacementMode.Top, LangButton.ActualWidth + 40, -20, 14);
         foreach (var (id, name) in Lang.All)
         {
             var l = id;
-            var mi = new MenuItem { Header = new TextBlock { Text = name, FlowDirection = UiExt.DirectionOf(name) }, IsChecked = Code == l };
+            var mi = new MenuItem { Header = new TextBlock { Text = name, FlowDirection = UiExt.DirectionOf(name), HorizontalAlignment = HorizontalAlignment.Left }, IsChecked = Code == l };
             mi.Click += (_, _) => _host.SetLanguage(l);
             menu.Items.Add(mi);
         }
-        menu.IsOpen = true;
+        return menu;
     }
 
     // ---------- light / dark ----------

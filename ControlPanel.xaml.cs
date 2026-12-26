@@ -14,6 +14,7 @@ namespace GameHUD;
 public interface IHudHost
 {
     Settings Settings { get; }
+    bool GameRunning { get; }
     void PrayerChanged(bool city);
     HwSnapshot Hw { get; }
     bool PawnIoInstalled { get; }
@@ -143,6 +144,7 @@ public partial class ControlPanel : Window
             if (PageGpu.Visibility == Visibility.Visible) UpdateGpuLive();
             if (PageBoard.Visibility == Visibility.Visible) UpdateBoardLive();
             if (PageHome.Visibility == Visibility.Visible) UpdateHome();
+            if (_behind != null) _behind.Game = _host.GameRunning;
             LogoImage.Source = App.LevelPicture(App.LevelOf(_host.Hw)) ?? LogoImage.Source;
         };
         _widgetTimer.Start();
@@ -172,7 +174,7 @@ public partial class ControlPanel : Window
     {
         var h = new WindowInteropHelper(this).Handle;
         if (h == IntPtr.Zero) return;
-        var bg = CaptionColor();
+        var bg = _caption = CaptionColor();
         int on = App.Readable(bg) == Colors.White ? 1 : 0, caption = bg.R | bg.G << 8 | bg.B << 16; // BGR
         DwmSetWindowAttribute(h, 20, ref on, 4);       // immersive dark mode
         DwmSetWindowAttribute(h, 35, ref caption, 4);  // caption color

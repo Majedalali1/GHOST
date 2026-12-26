@@ -300,7 +300,7 @@ public partial class ControlPanel
     /// <summary>What can be done with one that isn't wanted any more.</summary>
     ContextMenu WallBin(WallItem i)
     {
-        var menu = new ContextMenu { FlowDirection = Dir };
+        var menu = NewMenu();
         void Item(string text, Action a) { var m = new MenuItem { Header = text, IsEnabled = !_wallBusy }; m.Click += (_, _) => a(); menu.Items.Add(m); }
         if (Wallpapers.CanDelete(i)) Item(Tr("احذفها مع ملفها (عسلة المحذوفات)"), () => _ = WallDelete(i));
         Item(Tr("شيلها من القائمة بس"), () => WallForget(i));

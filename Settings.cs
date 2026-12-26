@@ -89,6 +89,8 @@ public sealed class Settings
     /// <summary>The panel in liquid glass, and how clear it is (0–1; it never gets too clear to read).</summary>
     public bool Glass { get; set; } = true;
     public double GlassClear { get; set; } = 0.6;
+    /// <summary>The glass takes the colours of the windows behind the panel, not only the wallpaper's.</summary>
+    public bool GlassWindows { get; set; } = true;
     /// <summary>Back up a game's saves when it starts.</summary>
     public bool SaveAuto { get; set; } = true;
     /// <summary>Games whose saves aren't backed up automatically (library key).</summary>

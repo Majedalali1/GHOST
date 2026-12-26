@@ -12,7 +12,7 @@ namespace GameHUD;
 
 /// <summary>
 /// The panel's liquid glass. Behind the window's content lies a still of the wallpaper, exactly where the wallpaper really is,
-/// and every card is a piece of glass that bends it at its edges. Nothing here runs by itself: a piece is drawn anew only
+/// with the colours of the windows behind the panel over it (GlassBehind), and every card is a piece of glass that bends it at its edges. Nothing here runs by itself: a piece is drawn anew only
 /// when it moves, changes size or has the mouse on it, and nothing exists while the panel is closed.
 /// </summary>
 public static class Glass
@@ -69,25 +69,102 @@ public sealed class GlassPicture
     public required BitmapSource Through { get; init; }
 
     Brush? _brush, _pane;
+    WriteableBitmap? _windows;
     public Brush Brush => _brush ??= Keep(Picture);
     /// <summary>For the pieces of glass.</summary>
     public Brush Pane => _pane ??= Keep(Through);
 
     /// <summary>For the window's own thread. It's kept on the graphics card once and whole, for all the pieces of glass together.</summary>
-    static Brush Keep(BitmapSource pic)
+    Brush Keep(BitmapSource pic)
     {
+        _windows ??= new WriteableBitmap(SoftW, SoftH, 96, 96, PixelFormats.Pbgra32, null);
+        var all = new Rect(0, 0, pic.PixelWidth, pic.PixelHeight);
         var v = new DrawingVisual();
-        using (var dc = v.RenderOpen()) dc.DrawImage(pic, new Rect(0, 0, pic.PixelWidth, pic.PixelHeight));
+        using (var dc = v.RenderOpen()) { dc.DrawImage(pic, all); dc.DrawImage(_windows, all); }
         return new BitmapCacheBrush(v) { BitmapCache = new BitmapCache(1) };
     }
 
-    /// <summary>Average colour of each of 16 bands from the top down, for the title bar.</summary>
-    public Color[] Bands { get; init; } = Array.Empty<Color>();
+    /// <summary>Its soft copy: so many squares across and down, blue, green, red (0–255).</summary>
+    public int SoftW { get; }
+    public int SoftH { get; }
+    public bool Dark { get; }
+    readonly float[] _soft;
 
-    /// <summary>How bright it is as the eye measures it, in coarse squares.</summary>
-    readonly byte[] _light;
+    /// <summary>How bright it is as the eye measures it, in coarse squares, and the colours themselves in fine ones: with the windows over it.</summary>
+    byte[] _light, _colours;
     readonly int _lw, _lh;
-    GlassPicture(byte[] light, int lw, int lh) => (_light, _lw, _lh) = (light, lw, lh);
+
+    GlassPicture(float[] soft, int sw, int sh, bool dark)
+    {
+        (_soft, SoftW, SoftH, Dark, _lw, _lh) = (soft, sw, sh, dark, Math.Max(1, sw / 2), Math.Max(1, sh / 2));
+        Over = new float[sw * sh * 4];
+        var l = NewLayer();
+        Fill(l);
+        (_light, _colours) = (l.Light, l.Colours);
+    }
+
+    // ---------- the windows between the panel and the desktop ----------
+
+    /// <summary>How they look at one moment.</summary>
+    public sealed class Layer
+    {
+        public required GlassPicture Of { get; init; }
+        public required byte[] Pixels { get; init; }
+        public required byte[] Light { get; init; }
+        public required byte[] Colours { get; init; }
+    }
+
+    public Layer NewLayer() => new() { Of = this, Pixels = new byte[SoftW * SoftH * 4], Light = new byte[_lw * _lh], Colours = new byte[SoftW * SoftH * 3] };
+
+    /// <summary>What's shown of them now: blue, green, red (0–255, times how solid) and how solid (0–1). Only GlassBehind writes it.</summary>
+    public float[] Over { get; }
+
+    static readonly double[] Linear = Enumerable.Range(0, 256).Select(v => Lum(v, v, v)).ToArray();
+
+    /// <summary>Works out a layer from Over, on any thread.</summary>
+    public void Fill(Layer l)
+    {
+        for (int i = 0, o = 0, c = 0; i < SoftW * SoftH; i++, o += 4, c += 3)
+        {
+            float stays = 1 - Over[o + 3];
+            for (int k = 0; k < 3; k++)
+            {
+                l.Pixels[o + k] = (byte)Math.Clamp(Over[o + k] + .5f, 0, 255);
+                l.Colours[c + k] = (byte)Math.Clamp(_soft[c + k] * stays + Over[o + k] + .5f, 0, 255);
+            }
+            l.Pixels[o + 3] = (byte)Math.Clamp(Over[o + 3] * 255 + .5f, 0, 255);
+        }
+        for (int y = 0; y < _lh; y++)
+            for (int x = 0; x < _lw; x++)
+            {
+                int r = 0, g = 0, b = 0, n = 0;
+                for (int yy = y * 2; yy < Math.Min(SoftH, y * 2 + 2); yy++) for (int xx = x * 2; xx < Math.Min(SoftW, x * 2 + 2); xx++, n++) { int o = (yy * SoftW + xx) * 3; b += l.Colours[o]; g += l.Colours[o + 1]; r += l.Colours[o + 2]; }
+                l.Light[y * _lw + x] = (byte)Math.Round(Coded(.2126 * Linear[r / n] + .7152 * Linear[g / n] + .0722 * Linear[b / n]) * 255);
+            }
+    }
+
+    /// <summary>On the window's own thread: this is what lies behind the glass now.</summary>
+    public void Show(Layer l)
+    {
+        Buffer.BlockCopy(l.Light, 0, _light, 0, _light.Length);
+        Buffer.BlockCopy(l.Colours, 0, _colours, 0, _colours.Length);
+        _windows ??= new WriteableBitmap(SoftW, SoftH, 96, 96, PixelFormats.Pbgra32, null);
+        _windows.WritePixels(new Int32Rect(0, 0, SoftW, SoftH), l.Pixels, SoftW * 4, 0);
+    }
+
+    /// <summary>The average colour of a part of it.</summary>
+    public Color Average(Rect part)
+    {
+        int x0 = Math.Clamp((int)(part.X * SoftW), 0, SoftW - 1), x1 = Math.Clamp((int)Math.Ceiling(part.Right * SoftW), x0 + 1, SoftW);
+        int y0 = Math.Clamp((int)(part.Y * SoftH), 0, SoftH - 1), y1 = Math.Clamp((int)Math.Ceiling(part.Bottom * SoftH), y0 + 1, SoftH);
+        int r = 0, g = 0, b = 0, n = (x1 - x0) * (y1 - y0);
+        for (int y = y0; y < y1; y++) for (int i = (y * SoftW + x0) * 3, e = (y * SoftW + x1) * 3; i < e; i += 3) { b += _colours[i]; g += _colours[i + 1]; r += _colours[i + 2]; }
+        return Color.FromRgb((byte)(r / n), (byte)(g / n), (byte)(b / n));
+    }
+
+    /// <summary>By how much something has to be turned down (on the light look: how much of its darkness goes) so that writing on it reads.</summary>
+    /// <param name="most">How bright its light parts may stay on the dark look.</param>
+    public static float Down(double low, double high, bool dark, double most = .33) => (float)(dark ? Math.Min(1, most / Math.Max(.02, high)) : Math.Min(1, .34 / Math.Max(.02, 1 - low)));
 
     /// <summary>The darkest and the lightest larger spots (0–1, coded like a colour) in a part of it; the whole picture is 0,0,1,1.</summary>
     public (double Low, double High) Range(Rect part)
@@ -105,7 +182,7 @@ public sealed class GlassPicture
 
     /// <summary>How much of what's behind a pane stays sharp.</summary>
     public const double Sharp = .62;
-    const int W = 1920, SoftW = 320;
+    const int W = 1920, SoftMost = 320;
 
     public static GlassPicture? FromFile(string file, double aspect, bool dark, double sharp = Sharp)
     {
@@ -141,7 +218,7 @@ public sealed class GlassPicture
         var px = new byte[cw * ch * 4];
         cut.CopyPixels(px, cw * 4, 0);
 
-        int sw = Math.Min(SoftW, cw), sh = Math.Max(1, (int)Math.Round(sw / aspect));
+        int sw = Math.Min(SoftMost, cw), sh = Math.Max(1, (int)Math.Round(sw / aspect));
         var soft = Shrink(px, cw, ch, sw, sh);
         var grey = new double[sw * sh];
         for (int i = 0; i < grey.Length; i++) grey[i] = (soft[i * 3 + 2] * .3 + soft[i * 3 + 1] * .59 + soft[i * 3] * .11) / 255;
@@ -150,7 +227,7 @@ public sealed class GlassPicture
         // One that's nearly the same all over would only be a grey sheet behind the glass: its light and dark are pulled apart.
         double lo = At(.02), wide = Math.Max(.02, At(.98) - lo), now = wide < .3 ? Math.Min(.57, wide * 1.9) : wide, from = (1 - now) * lo / Math.Max(.01, 1 - wide);
         double Pull(double v) => wide < .3 ? Math.Clamp(from + (v - lo) * now / wide, 0, 1) : v;
-        double by = dark ? Math.Min(1, .33 / Math.Max(.02, Pull(At(.95)))) : Math.Min(1, .34 / Math.Max(.02, 1 - Pull(At(.05))));
+        double by = Down(Pull(At(.05)), Pull(At(.95)), dark);
         double Tone(double v) => (dark ? Pull(v / 255) * by : 1 - (1 - Pull(v / 255)) * by) * 255;
         var tone = new byte[256];
         for (int v = 0; v < 256; v++) tone[v] = (byte)Math.Round(Tone(v));
@@ -158,28 +235,11 @@ public sealed class GlassPicture
         for (int i = 0; i < soft.Length; i++) soft[i] = (float)Tone(soft[i]);
 
         for (int i = 0; i < 2; i++) soft = Blur(soft, sw, sh, 2);
-        var bands = new Color[16];
-        for (int b = 0; b < 16; b++)
-        {
-            int y0 = b * sh / 16, y1 = Math.Max(y0 + 1, (b + 1) * sh / 16);
-            double r = 0, g = 0, bl = 0; int n = 0;
-            for (int y = y0; y < Math.Min(y1, sh); y++) for (int x = 0; x < sw; x++, n++) { int o = (y * sw + x) * 3; bl += soft[o]; g += soft[o + 1]; r += soft[o + 2]; }
-            if (n > 0) bands[b] = Color.FromRgb((byte)(r / n), (byte)(g / n), (byte)(bl / n));
-        }
-        int lw = Math.Max(1, sw / 2), lh = Math.Max(1, sh / 2);
-        var light = new byte[lw * lh];
-        for (int y = 0; y < lh; y++)
-            for (int x = 0; x < lw; x++)
-            {
-                double r = 0, g = 0, b = 0; int n = 0;
-                for (int yy = y * 2; yy < Math.Min(sh, y * 2 + 2); yy++) for (int xx = x * 2; xx < Math.Min(sw, x * 2 + 2); xx++, n++) { int o = (yy * sw + xx) * 3; b += soft[o]; g += soft[o + 1]; r += soft[o + 2]; }
-                light[y * lw + x] = (byte)Math.Round(Coded(Lum(r / n, g / n, b / n)) * 255);
-            }
         BitmapSource Made(byte[] p) { var m = BitmapSource.Create(cw, ch, 96, 96, PixelFormats.Bgr32, null, p, cw * 4); m.Freeze(); return m; }
         if (small) Mix(px, cw, ch, soft, sw, sh, .35f);
         var pane = (byte[])px.Clone();
         Mix(pane, cw, ch, soft, sw, sh, (float)Math.Clamp(sharp, 0, 1));
-        return new(light, lw, lh) { Picture = Made(px), Through = Made(pane), Bands = bands };
+        return new(soft, sw, sh, dark) { Picture = Made(px), Through = Made(pane) };
     }
 
     static void Mix(byte[] px, int w, int h, float[] soft, int sw, int sh, float clear)
@@ -224,21 +284,22 @@ public sealed class GlassPicture
         return o;
     }
 
-    static float[] Blur(float[] a, int w, int h, int r)
+    /// <param name="n">Numbers for each point.</param>
+    public static float[] Blur(float[] a, int w, int h, int r, int n = 3)
     {
         var t = new float[a.Length]; var o = new float[a.Length];
         float k = 1f / (2 * r + 1);
-        for (int y = 0; y < h; y++) for (int c = 0; c < 3; c++)
+        for (int y = 0; y < h; y++) for (int c = 0; c < n; c++)
         {
             float s = 0; int row = y * w;
-            for (int i = -r; i <= r; i++) s += a[(row + Math.Clamp(i, 0, w - 1)) * 3 + c];
-            for (int x = 0; x < w; x++) { t[(row + x) * 3 + c] = s * k; s += a[(row + Math.Min(x + r + 1, w - 1)) * 3 + c] - a[(row + Math.Max(x - r, 0)) * 3 + c]; }
+            for (int i = -r; i <= r; i++) s += a[(row + Math.Clamp(i, 0, w - 1)) * n + c];
+            for (int x = 0; x < w; x++) { t[(row + x) * n + c] = s * k; s += a[(row + Math.Min(x + r + 1, w - 1)) * n + c] - a[(row + Math.Max(x - r, 0)) * n + c]; }
         }
-        for (int x = 0; x < w; x++) for (int c = 0; c < 3; c++)
+        for (int x = 0; x < w; x++) for (int c = 0; c < n; c++)
         {
             float s = 0;
-            for (int i = -r; i <= r; i++) s += t[(Math.Clamp(i, 0, h - 1) * w + x) * 3 + c];
-            for (int y = 0; y < h; y++) { o[(y * w + x) * 3 + c] = s * k; s += t[(Math.Min(y + r + 1, h - 1) * w + x) * 3 + c] - t[(Math.Max(y - r, 0) * w + x) * 3 + c]; }
+            for (int i = -r; i <= r; i++) s += t[(Math.Clamp(i, 0, h - 1) * w + x) * n + c];
+            for (int y = 0; y < h; y++) { o[(y * w + x) * n + c] = s * k; s += t[(Math.Min(y + r + 1, h - 1) * w + x) * n + c] - t[(Math.Max(y - r, 0) * w + x) * n + c]; }
         }
         return o;
     }
@@ -447,7 +508,7 @@ public sealed class GlassLayer : FrameworkElement
     /// <summary>The window moved or the page scrolled: the pieces on screen look through at another part of the picture.</summary>
     public void Moved()
     {
-        if (_all.Count == 0 || _pic == null || PresentationSource.FromVisual(this) is not HwndSource { Handle: not 0 } src || Window.GetWindow(this) is not { } win) return;
+        if (_all.Count == 0 || _pic == null || PresentationSource.FromVisual(this) is not HwndSource { Handle: not 0, RootVisual: FrameworkElement win } src) return;
         var (view, from) = (_view, _from);
         try
         {
@@ -477,6 +538,13 @@ public sealed class GlassLayer : FrameworkElement
             }
         }
         catch (InvalidOperationException) { } // between two windows
+    }
+
+    /// <summary>What lies behind changed: is the writing on every piece still easy to read?</summary>
+    public void Relight()
+    {
+        foreach (Piece p in _all) p.Shown = false;
+        Moved();
     }
 
     /// <summary>The light under the mouse, on the one piece it's over. Null: it left.</summary>

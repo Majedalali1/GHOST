@@ -178,6 +178,12 @@ public static unsafe class Dx
 
     public static void Copy(nint context, nint to, nint from) => ((delegate* unmanaged<nint, nint, nint, void>)V(context)[47])(context, to, from);
 
+    /// <summary>One size of a texture onto the largest of another.</summary>
+    public static void CopyPart(nint context, nint to, nint from, uint size = 0) => ((delegate* unmanaged<nint, nint, uint, uint, uint, uint, nint, uint, void*, void>)V(context)[46])(context, to, 0, 0, 0, 0, from, size, null);
+    public static nint View(nint device, nint texture) { nint v; Ok(((delegate* unmanaged<nint, nint, void*, nint*, int>)V(device)[7])(device, texture, null, &v), "view"); return v; }
+    /// <summary>The card works out the smaller sizes of a texture from its largest.</summary>
+    public static void Smaller(nint context, nint view) => ((delegate* unmanaged<nint, nint, void>)V(context)[54])(context, view);
+
     [StructLayout(LayoutKind.Sequential)] public struct Mapped { public byte* Data; public uint Row, Depth; }
     public static Mapped Map(nint context, nint texture, int type)
     {

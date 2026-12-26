@@ -78,6 +78,7 @@ public partial class App : Application, IHudHost
     public Trend Trend { get; } = new();
     public GameBoost Boost => _boost!;
     public SessionTracker Sessions => _sessions!;
+    public bool GameRunning => _gamePid != 0;
     public SettingsLab Lab => _lab;
     public DualNet Dual => _dual!;
     public PhoneServer Phone => _phone!;
@@ -259,10 +260,11 @@ public partial class App : Application, IHudHost
         if (wp >= 0 && wp + 1 < e.Args.Length && int.TryParse(e.Args[wp + 1], out int oldPid))
             try { using var old = Process.GetProcessById(oldPid); old.WaitForExit(15000); } catch { }
 
-        string[] testModes = { "--shots", "--nettest", "--boosttest", "--dualtest", "--phonetest", "--updatetest", "--dltest", "--remotetest", "--ctltest", "--battest", "--welcometest", "--widgetshots", "--panelshots", "--stresstest", "--scantest", "--aitest", "--chattest", "--themetest", "--backuptest", "--wallbench", "--walltest", "--walllive", "--walljobs", "--wallmake", "--greettest", "--greetlive", "--filmtest", "--wallfilm", "--glasstest", "--docshots", "--praytest", "--reporttest" };
+        string[] testModes = { "--behindtest", "--shots", "--nettest", "--boosttest", "--dualtest", "--phonetest", "--updatetest", "--dltest", "--remotetest", "--ctltest", "--battest", "--welcometest", "--widgetshots", "--panelshots", "--stresstest", "--scantest", "--aitest", "--chattest", "--themetest", "--backuptest", "--wallbench", "--walltest", "--walllive", "--walljobs", "--wallmake", "--greettest", "--greetlive", "--filmtest", "--wallfilm", "--glasstest", "--docshots", "--praytest", "--reporttest" };
         string? testMode = e.Args.FirstOrDefault(testModes.Contains);
         bool testRun = testMode != null;
         _testRun = testRun;
+        if (testRun) GlassBehind.Only = new(); // a test never looks at the user's windows
         if (testRun) EtwService.SessionName = "GameHUD-Test" + testMode;   // different tests may run side by side
         _mutex = new Mutex(true, testRun ? @"Global\GameHUD_Test" + testMode : @"Global\GameHUD_SingleInstance", out bool first);
         if (!first)
@@ -509,6 +511,8 @@ public partial class App : Application, IHudHost
         if (pr >= 0 && pr + 1 < e.Args.Length) { _timer.Stop(); Settings.NoSave = true; _ = PrayerTest(e.Args[pr + 1]); return; }
         int rpt = Array.IndexOf(e.Args, "--reporttest");
         if (rpt >= 0 && rpt + 1 < e.Args.Length) { _timer.Stop(); Settings.NoSave = true; _ = ReportTest(e.Args[rpt + 1]); return; }
+        int bh = Array.IndexOf(e.Args, "--behindtest");
+        if (bh >= 0 && bh + 1 < e.Args.Length) { _timer.Stop(); Settings.NoSave = true; _ = BehindTest(e.Args[bh + 1]); return; }
         int gl = Array.IndexOf(e.Args, "--glasstest");
         if (gl >= 0 && gl + 1 < e.Args.Length) { _timer.Stop(); Settings.NoSave = true; _ = GlassTest(e.Args[gl + 1], (e.Args.ElementAtOrDefault(gl + 2) ?? "home").Split(',')); return; }
         int ds = Array.IndexOf(e.Args, "--docshots");

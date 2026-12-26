@@ -11,13 +11,16 @@ public partial class ControlPanel
 {
     bool _glass;
     GlassPicture? _pic;
+    GlassBehind? _behind;
     double _backBy;
-    int _band = -1;
+    Color _caption;
     static (string Key, WeakReference<GlassPicture> Pic)? _last; // the panel is often opened again soon
 
     /// <summary>For --glasstest. An empty picture: as if there were none.</summary>
     public static string? TestPicture;
     public int GlassPieces => SideGlass.Count + PageGlass.Count;
+    internal GlassBehind? Behind => _behind;
+    internal GlassPicture? GlassNow => _pic;
     public string? GlassFrom { get; private set; }
 
     void InitGlass()
@@ -60,6 +63,28 @@ public partial class ControlPanel
         PageScroll.ScrollChanged += (_, _) => PageGlass.Moved();
         MouseMove += (_, e) => GlassLight(e);
         MouseLeave += (_, _) => { SideGlass.Light(null); PageGlass.Light(null); };
+        Activated += (_, _) => _behind?.Wake();
+        Closed += (_, _) => { _behind?.Dispose(); _behind = null; };
+        r["MenuFill"] = Brushes.Transparent; r["MenuRim"] = Brushes.Transparent; r["RoundMenu"] = new CornerRadius(MenuRound);
+        SearchPopup.Opened += (_, _) => Frost(SearchGlass);
+        ColorPopup.Opened += (_, _) => Frost(ColorGlass);
+    }
+
+    // ---------- menus and what else opens over the panel ----------
+
+    const double MenuRound = 21;
+
+    void Frost(GlassLayer over) { if (_glass && _pic != null) over.Use(_pic, Looks(), GlassDim, App.IsDark ? 5 : 4.8); }
+
+    /// <summary>A menu that looks like the rest of the panel: a piece of its glass, or a plain card when it isn't glass.</summary>
+    ContextMenu NewMenu()
+    {
+        var menu = new ContextMenu { FlowDirection = Dir };
+        if (!_glass) return menu;
+        // It opens in a window of its own and doesn't find the panel's see-through colours by itself.
+        foreach (var k in new[] { "Dim", "Hover", "Stroke", "Edge", "RoundBtn", "MenuFill", "MenuRim", "RoundMenu" }) menu.Resources[k] = Resources[k];
+        menu.Loaded += (_, _) => { if (menu.Template.FindName("Pane", menu) is GlassLayer pane) Frost(pane); };
+        return menu;
     }
 
     const double CardRound = 22;
@@ -78,20 +103,24 @@ public partial class ControlPanel
         BackGlass.InvalidateVisual();
         SideGlass.Moved();
         PageGlass.Moved();
-        int band = Band();
-        if (band != _band) { _band = band; PaintCaption(); }
+        FollowCaption();
     }
 
-    /// <summary>Which strip of the picture the title bar lies on.</summary>
-    int Band()
+    /// <summary>The title bar in the colour of what lies behind it.</summary>
+    Color CaptionColor()
     {
         var h = new System.Windows.Interop.WindowInteropHelper(this).Handle;
-        if (h == 0 || !Native.GetWindowRect(h, out var w)) return 0;
+        if (_pic == null || h == 0 || !Native.GetWindowRect(h, out var w)) return App.Shade("Bg");
         var m = Native.MonitorRect(Native.MonitorFromWindow(h, Native.MONITOR_DEFAULTTONEAREST));
-        return Math.Clamp((w.Top + 16 - m.Top) * 16 / Math.Max(1, m.Bottom - m.Top), 0, 15);
+        double mw = Math.Max(1, m.Width), mh = Math.Max(1, m.Height);
+        return App.Mix(_pic.Average(new Rect((w.Left - m.Left) / mw, (w.Top - m.Top) / mh, Math.Max(1, w.Width) / mw, 40 / mh)), App.Shade("Bg"), _backBy);
     }
 
-    Color CaptionColor() => _pic is { Bands.Length: 16 } p ? App.Mix(p.Bands[Band()], App.Shade("Bg"), _backBy) : App.Shade("Bg");
+    void FollowCaption()
+    {
+        var c = CaptionColor();
+        if (Math.Abs(c.R - _caption.R) + Math.Abs(c.G - _caption.G) + Math.Abs(c.B - _caption.B) > 4) PaintCaption();
+    }
 
     /// <summary>The slider: up to its usual place the tint goes away, beyond it the pane gets sharper too.</summary>
     const double Usual = .6;
@@ -119,29 +148,73 @@ public partial class ControlPanel
             if (!IsLoaded) return;
             _pic = pic;
             UseGlass();
+            SeeBehind();
         }
         catch (Exception ex) { App.Note(ex); }
+    }
+
+    /// <summary>The windows behind the panel colour the glass too, unless that's switched off.</summary>
+    void SeeBehind()
+    {
+        if (_pic is not { } p) return;
+        if (S.GlassWindows && GlassBehind.Can)
+        {
+            _behind ??= new(new System.Windows.Interop.WindowInteropHelper(this).Handle, Dispatcher, l =>
+            {
+                if (_pic != l.Of || !IsLoaded) return;
+                l.Of.Show(l);
+                TintBack();
+                SideGlass.Relight();
+                PageGlass.Relight();
+                FollowCaption();
+            }) { Game = _host.GameRunning };
+            _behind.Use(p);
+            return;
+        }
+        _behind?.Dispose();
+        _behind = null;
+        Array.Clear(p.Over);
+        var none = p.NewLayer();
+        p.Fill(none);
+        p.Show(none);
+        UseGlass();
+    }
+
+    double Less => Math.Max(0, Usual - S.GlassClear) * 1.1; // how much more tint than usual the user wants
+
+    void TintBack()
+    {
+        var (low, high) = _pic!.Range(new Rect(0, 0, 1, 1));
+        double by = Glass.TintFor(App.Shade("Bg"), GlassDim, App.IsDark ? high : low, Less, 4.6);
+        if (Math.Abs(by - _backBy) < .004) return;
+        _backBy = by;
+        BackGlass.Use(_pic, App.Shade("Bg"), by);
+    }
+
+    /// <summary>Clear glass: hardly any tint, an edge that bends what's behind it, and light only where the mouse is.</summary>
+    Dictionary<string, GlassLook> Looks()
+    {
+        bool dark = App.IsDark;
+        double less = Less;
+        Color bg = App.Shade("Bg"), card = App.Shade("Card"), side = App.Shade("Side");
+        return new()
+        {
+            ["card"] = dark ? new(CardRound, 22, 46, bg, .02 + less, .90, .62, .05, .34, 1.2, 3.4) : new(CardRound, 20, 40, card, .10 + less, .84, .90, .10, .20, 1.2, .9),
+            ["nav"] = dark ? new(26, 26, 54, bg, .04 + less, .88, .62, .05, .40, 1.2, 3.4) : new(26, 26, 50, side, .12 + less, .80, .90, .12, .28, 1.2, .9),
+            // It lies on top of the others: a deeper shadow, a brighter edge.
+            ["menu"] = dark ? new(MenuRound, 18, 40, bg, .16 + less, .86, .85, .07, .62, 1.2, 3.4) : new(MenuRound, 18, 36, card, .22 + less, .80, 1, .10, .34, 1.2, .9),
+        };
     }
 
     void UseGlass()
     {
         if (_pic is not { } p) return;
-        bool dark = App.IsDark;
-        double less = Math.Max(0, Usual - S.GlassClear) * 1.1; // how much more tint than usual the user wants
-        Color bg = App.Shade("Bg"), card = App.Shade("Card"), side = App.Shade("Side");
-        var (low, high) = p.Range(new Rect(0, 0, 1, 1));
-        _backBy = Glass.TintFor(bg, GlassDim, dark ? high : low, less, 4.6);
-        // Clear glass: hardly any tint, an edge that bends what's behind it, and light only where the mouse is.
-        var looks = new Dictionary<string, GlassLook>
-        {
-            ["card"] = dark ? new(CardRound, 22, 46, bg, .02 + less, .90, .62, .05, .34, 1.2, 3.4) : new(CardRound, 20, 40, card, .10 + less, .84, .90, .10, .20, 1.2, .9),
-            ["nav"] = dark ? new(26, 26, 54, bg, .04 + less, .88, .62, .05, .40, 1.2, 3.4) : new(26, 26, 50, side, .12 + less, .80, .90, .12, .28, 1.2, .9),
-        };
-        double need = dark ? 5 : 4.8;
-        BackGlass.Use(p, bg, _backBy);
+        var looks = Looks();
+        double need = App.IsDark ? 5 : 4.8;
+        _backBy = -1;
+        TintBack();
         SideGlass.Use(p, looks, GlassDim, need);
         PageGlass.Use(p, looks, GlassDim, need);
-        _band = Band();
         PaintCaption();
     }
 
@@ -151,7 +224,7 @@ public partial class ControlPanel
         var on = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = S.Glass, IsEnabled = Glass.Can };
         var what = new StackPanel();
         what.Children.Add(new TextBlock { Text = Tr("واجهة زجاجية"), FontWeight = FontWeights.SemiBold });
-        what.Children.Add(Dim(Glass.Can ? Tr("خلفية سطح مكتبك بتبين من ورا البرنامج، وحوافه بتكسر الضو متل الزجاج. بتشتغل بس وهالنافذة مفتوحة.") : Tr("كرت الشاشة هون ما بيرسم الزجاج، فالشكل العادي شغّال.")));
+        what.Children.Add(Dim(Glass.Can ? Tr("يلي ورا البرنامج بيبين منه، وحوافه بتكسر الضو متل الزجاج. بتشتغل بس وهالنافذة مفتوحة.") : Tr("كرت الشاشة هون ما بيرسم الزجاج، فالشكل العادي شغّال.")));
         on.Content = what;
         on.Click += (_, _) => { S.Glass = on.IsChecked == true; S.Save(); _host.ReopenPanel(); };
         GlassBody.Children.Add(on);
@@ -167,5 +240,13 @@ public partial class ControlPanel
         row.Children.Add(clear);
         GlassBody.Children.Add(row);
         GlassBody.Children.Add(Dim(Tr("إذا خلفيتك فاتحة، البرنامج بيغمّق الزجاج لحاله لتضل الكتابة واضحة.")));
+        if (!GlassBehind.Can) return;
+        var windows = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = S.GlassWindows, Margin = new Thickness(0, 12, 0, 0) };
+        var why = new StackPanel();
+        why.Children.Add(new TextBlock { Text = Tr("ياخد لون النوافذ يلي وراه"), FontWeight = FontWeights.SemiBold });
+        why.Children.Add(Dim(Tr("ألوانها بس، والكتابة يلي فيها ما بتنقرا. ما بينحفظ ولا بينبعت منها شي. وإذا في لعبة شغّالة بيشوف مرة وحدة لما تفتح البرنامج وبيوقف، كرمال الأداء.")));
+        windows.Content = why;
+        windows.Click += (_, _) => { S.GlassWindows = windows.IsChecked == true; S.Save(); SeeBehind(); };
+        GlassBody.Children.Add(windows);
     }
 }

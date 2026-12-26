@@ -162,7 +162,7 @@ public partial class ControlPanel
         card.MouseLeave += (_, _) => hover.Opacity = 0;
         card.MouseLeftButtonUp += (_, _) => PlayGame(g);
 
-        var menu = new ContextMenu { FlowDirection = Dir };
+        var menu = NewMenu();
         void Item(string text, Action a) { var mi = new MenuItem { Header = text }; mi.Click += (_, _) => a(); menu.Items.Add(mi); }
         Item(Tr("شغّل"), () => PlayGame(g));
         Item(Tr("افتح المجلد"), () => GameLibrary.OpenFolder(g));

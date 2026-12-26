@@ -111,7 +111,7 @@ public partial class ControlPanel
         }, true);
         var restore = B(Tr("رجّع نسخة ▾"), () => { });
         if (t.Backups.Count == 0) restore.IsEnabled = false;
-        var menu = new ContextMenu { FlowDirection = Dir };
+        var menu = NewMenu();
         foreach (var bk in t.Backups)
         {
             var item = new MenuItem { Header = $"{bk.When:yyyy/MM/dd  HH:mm}  ·  {SaveBackups.Size(bk.Size)}" + (bk.Why != "" ? $"  ·  {bk.Why}" : "") };

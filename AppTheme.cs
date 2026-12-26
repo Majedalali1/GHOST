@@ -120,6 +120,7 @@ public partial class App
         theme["AccentGrad"] = grad;
         // What the glass look replaces with something see-through, in the panel only.
         theme["Solid"] = theme["Card"]; theme["CardRim"] = theme["Stroke"]; theme["BtnRim"] = Brushes.Transparent;
+        theme["MenuFill"] = theme["Card"]; theme["MenuRim"] = theme["Stroke"];
         theme["Bar"] = theme["Hover"];
         theme["MainFill"] = theme["Accent"]; theme["PickFill"] = theme["Hover"]; theme["NavBar"] = grad;
     }
